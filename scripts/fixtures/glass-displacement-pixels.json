@@ -1,0 +1,314 @@
+[
+  {
+    "input": [
+      270,
+      69,
+      24,
+      "lens"
+    ],
+    "sha256": "1574eddf57699887c76a440d0b52d1585b4e536c9d07846841fc1503a1eaeb0f",
+    "maxScale": 7.441087250621008,
+    "width": 270,
+    "height": 69
+  },
+  {
+    "input": [
+      344,
+      114,
+      24,
+      "lens"
+    ],
+    "sha256": "1cc89ae8f3767b61226868c5d6938a81533db68848a935e7a5ceca32ce24f726",
+    "maxScale": 9.810056686762074,
+    "width": 344,
+    "height": 114
+  },
+  {
+    "input": [
+      741,
+      112,
+      28,
+      "lens"
+    ],
+    "sha256": "20e8158bc042caf6840d3948c37b98bdf1a82b6e440326633f9c01ccc9c54e68",
+    "maxScale": 9.699703972052914,
+    "width": 741,
+    "height": 112
+  },
+  {
+    "input": [
+      1140,
+      640,
+      36,
+      "lens"
+    ],
+    "sha256": "032412a5349058a3b92a25e261d29e2794112f005e040dccb3cf29fa5cd2e02d",
+    "maxScale": 9.685157197052295,
+    "width": 1140,
+    "height": 640
+  },
+  {
+    "input": [
+      281,
+      115,
+      0,
+      "lens"
+    ],
+    "sha256": "48b0de4896ebed4d6a8a63f41996fe05c429fce2d09ea49e5b691a4e7afef868",
+    "maxScale": 9.701253452653052,
+    "width": 281,
+    "height": 115
+  },
+  {
+    "input": [
+      31,
+      29,
+      999,
+      "lens"
+    ],
+    "sha256": "edd6bac31541b6f32ff2d22ff629f3ec6bec17c711bdd5d4e5db39ac6ec2f2f0",
+    "maxScale": 2.8206830616453673,
+    "width": 31,
+    "height": 29
+  },
+  {
+    "input": [
+      1,
+      1,
+      0,
+      "lens"
+    ],
+    "sha256": "79dfad351f79ef0e65a11fff0a9ed44bf628f9390ff06b92ee4ee5e2477616ea",
+    "maxScale": 1,
+    "width": 1,
+    "height": 1
+  },
+  {
+    "input": [
+      18.5,
+      27.5,
+      12.5,
+      "lens"
+    ],
+    "sha256": "fc9212b357bf767ccdd987d4af93c4a45c506cfa74bfcc608ba9424810fd1e44",
+    "maxScale": 1.952678817092424,
+    "width": 19,
+    "height": 28
+  },
+  {
+    "input": [
+      320,
+      192,
+      16,
+      "lens"
+    ],
+    "sha256": "31a980e320fa77735c085e768370f6a1edc642d5f0478b694f50a6e0248494c8",
+    "maxScale": 9.784799324022668,
+    "width": 320,
+    "height": 192
+  },
+  {
+    "input": [
+      800,
+      600,
+      28,
+      "lens"
+    ],
+    "sha256": "41844eb89477029bfc0540a4d9a61a764460fc90c163695879e1ad88a177ef10",
+    "maxScale": 9.785596085007569,
+    "width": 800,
+    "height": 600
+  },
+  {
+    "input": [
+      88,
+      40,
+      20,
+      "lens"
+    ],
+    "sha256": "38dbb7f1b6a05e6aba3b0612d6bb56aa12174b546f16cbe218029a912170f8fe",
+    "maxScale": 4.26082378056166,
+    "width": 88,
+    "height": 40
+  },
+  {
+    "input": [
+      1200,
+      90,
+      40,
+      "lens"
+    ],
+    "sha256": "785c7d86fcb340dfe7c9c5641ea5723f2abfc09b4ff213564c4385f02bbc5dc5",
+    "maxScale": 9.746523186308533,
+    "width": 1200,
+    "height": 90
+  },
+  {
+    "input": [
+      640,
+      400,
+      999,
+      "lens"
+    ],
+    "sha256": "b183fdabc1e2de3b96da49a307c5b27edc6a21cb1c205aa1fc04ded4ecbdca06",
+    "maxScale": 9.549305025522765,
+    "width": 640,
+    "height": 400
+  },
+  {
+    "input": [
+      270,
+      69,
+      24,
+      "liquid"
+    ],
+    "sha256": "ac5d8c0cd6e8c5e6785dc1b3e19885d63ff4300fea98368885ec9d5da29685fa",
+    "maxScale": 67.25,
+    "width": 270,
+    "height": 69
+  },
+  {
+    "input": [
+      344,
+      114,
+      24,
+      "liquid"
+    ],
+    "sha256": "ef5b49117a80045591554fbb17fff401bbf8203e5e96e69b673656e7a6826f41",
+    "maxScale": 85.73125,
+    "width": 344,
+    "height": 114
+  },
+  {
+    "input": [
+      741,
+      112,
+      28,
+      "liquid"
+    ],
+    "sha256": "e3ad8380975782dc8af614d49dcb6c5298ba4378039a78346d46909428058a7c",
+    "maxScale": 184.67109374999998,
+    "width": 741,
+    "height": 112
+  },
+  {
+    "input": [
+      1140,
+      640,
+      36,
+      "liquid"
+    ],
+    "sha256": "fb0d3513ba36ff9eae60cff43e900411acc956f8b103b6dde7894e4ff2d39983",
+    "maxScale": 284.109375,
+    "width": 1140,
+    "height": 640
+  },
+  {
+    "input": [
+      281,
+      115,
+      0,
+      "liquid"
+    ],
+    "sha256": "0408661ce6df4fd4c02d13e425045990f10198ded37eae6eb1cae2081b236f6f",
+    "maxScale": 70,
+    "width": 281,
+    "height": 115
+  },
+  {
+    "input": [
+      31,
+      29,
+      999,
+      "liquid"
+    ],
+    "sha256": "0c05eb6f4dd2d49869547713123bba106c929a5c4a9969743d4ffddcdff1c5af",
+    "maxScale": 7.5,
+    "width": 31,
+    "height": 29
+  },
+  {
+    "input": [
+      1,
+      1,
+      0,
+      "liquid"
+    ],
+    "sha256": "79dfad351f79ef0e65a11fff0a9ed44bf628f9390ff06b92ee4ee5e2477616ea",
+    "maxScale": 1,
+    "width": 1,
+    "height": 1
+  },
+  {
+    "input": [
+      18.5,
+      27.5,
+      12.5,
+      "liquid"
+    ],
+    "sha256": "a9de82246dfdcf977f9cd7c6fdead8baafa7aeb827ace9994f12b1b99a17135f",
+    "maxScale": 6.75,
+    "width": 19,
+    "height": 28
+  },
+  {
+    "input": [
+      320,
+      192,
+      16,
+      "liquid"
+    ],
+    "sha256": "5e5a52cc115a6f0354d1a298b37a351190c63548c0eb75f428450e6fcc10eb62",
+    "maxScale": 79.75,
+    "width": 320,
+    "height": 192
+  },
+  {
+    "input": [
+      800,
+      600,
+      28,
+      "liquid"
+    ],
+    "sha256": "24e647606d084f173514f594dfb63daed9c43a4ce457dde7d676a0c100f9a8cf",
+    "maxScale": 197.96058210785304,
+    "width": 800,
+    "height": 600
+  },
+  {
+    "input": [
+      88,
+      40,
+      20,
+      "liquid"
+    ],
+    "sha256": "5f5625842aacba60ca0ec6d3a085c357fe8289e08ada6a5d7bf499a56658cfb3",
+    "maxScale": 21.75,
+    "width": 88,
+    "height": 40
+  },
+  {
+    "input": [
+      1200,
+      90,
+      40,
+      "liquid"
+    ],
+    "sha256": "4514c0e6c677892179e110ceb66154d988f30caa7d9a77eb6bd9d0adaa4cad35",
+    "maxScale": 299.0625,
+    "width": 1200,
+    "height": 90
+  },
+  {
+    "input": [
+      640,
+      400,
+      999,
+      "liquid"
+    ],
+    "sha256": "dc8a29d806bb727e05028feaeeef48e16e143b267ff1446275e0e53710e36d18",
+    "maxScale": 159.375,
+    "width": 640,
+    "height": 400
+  }
+]

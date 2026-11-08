@@ -1,0 +1,41 @@
+// Interface skins are opt-in. Default keeps the existing layout and palette.
+.interface-style-section { margin-bottom: 26px; }
+.interface-style-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:12px;
+  label { font-size:14px; font-weight:600; color:var(--text-primary); }
+  > span { font-size:11px; color:var(--text-tertiary); }
+}
+.interface-style-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.interface-style-card { position:relative; padding:0; overflow:hidden; text-align:left; cursor:pointer; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-secondary); color:var(--text-primary); transition:border-color .15s, box-shadow .15s;
+  &:hover { border-color:var(--primary); }
+  &:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+  &.selected { border-color:var(--primary); box-shadow:0 0 0 1px var(--primary); }
+}
+.style-miniature { display:block; position:relative; height:112px; margin:10px 10px 0; background:#f7f8fa; border:1px solid #cfd5df; border-radius:5px; overflow:hidden;
+  i { display:block; position:absolute; }
+  .mini-top { left:0; right:0; top:0; height:11px; background:#e6eaf0; border-bottom:1px solid #d6dbe5; }
+  .mini-rail { top:12px; bottom:0; left:0; width:36px; background:#edf0f5; border-right:1px solid #d6dbe5; }
+  .mini-heading { left:47px; top:24px; height:5px; width:43%; background:#4c5668; border-radius:2px; }
+  .mini-line { left:47px; top:36px; height:3px; width:55%; background:#bfc7d3; }
+  .mini-cell { top:52px; bottom:15px; border:1px solid #dde2ea; background:white; border-radius:4px; }
+  .mini-cell.a { left:47px; width:30%; }
+  .mini-cell.b { left:calc(30% + 55px); right:12px; }
+  .mini-accent { width:23px; height:8px; background:#7fa7f2; top:25px; left:6px; border-radius:3px; }
+}
+.style-card-meta { display:flex; flex-direction:column; gap:5px; padding:13px 15px 16px;
+  small { font:9px/1.2 ui-monospace,Consolas,monospace; letter-spacing:.12em; color:var(--text-tertiary); }
+  strong { font-size:14px; font-weight:600; }
+  > span { font-size:11px; color:var(--text-secondary); }
+}
+.style-selection { position:absolute; right:13px; bottom:39px; width:17px; height:17px; border:1px solid var(--border-color); border-radius:50%; display:grid; place-items:center; }
+.interface-style-card.selected .style-selection { color:var(--on-primary); background:var(--primary); border-color:var(--primary); }
+.interface-style-card.rhine-lab .style-miniature { border-radius:0; background-color:#edf1e6; background-image:linear-gradient(#6b765a12 1px,transparent 1px),linear-gradient(90deg,#6b765a12 1px,transparent 1px); background-size:12px 12px; border-color:#a4af96;
+  .mini-top { background:#18251e; border-color:#18251e; border-bottom:2px solid #d5e346; }
+  .mini-rail { background:#28362a; border-color:#44533e; }
+  .mini-heading { background:#293a2b; border-radius:0; }
+  .mini-line { background:#9faa8e; }
+  .mini-cell { border-radius:0; background:#f7f9f2; border-color:#bbc5aa; border-top:2px solid #526544; }
+  .mini-accent { background:#d5e346; border-radius:0; left:0; width:35px; }
+}
+.interface-palette-note { color:var(--text-secondary); font-size:12px; margin:0 0 20px; }
+
+@media(max-width:580px) { .interface-style-picker { grid-template-columns:1fr; } .interface-style-heading { align-items:flex-start; flex-direction:column; gap:4px; } }

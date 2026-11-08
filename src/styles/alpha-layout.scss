@@ -1,0 +1,49 @@
+// Independently recreated layout tokens measured from Alpha 0.3.5.
+// WeFlow implementation remains licensed under CC BY-NC-SA 4.0.
+html[data-mode="dark"] {
+  --primary: #7fa7f2 !important;
+  --primary-rgb: 127, 167, 242;
+  --primary-hover: #98b9f7;
+  --primary-light: #1c2a45 !important;
+  --bg-primary: #1a1c21;
+  --bg-secondary: #1d1f25;
+  --bg-secondary-solid: #1d1f25;
+  --bg-tertiary: #23262d;
+  --bg-sidebar: #16181d;
+  --bg-hover: #282d38;
+  --bg-gradient: linear-gradient(#1a1c21, #1a1c21);
+  --card-bg: #23262d;
+  --card-inner-bg: #1d1f25;
+  --text-primary: #e6e9ef;
+  --text-secondary: #a7afbd;
+  --text-tertiary: #838c9c;
+  --border-color: #383e4a;
+  --sidebar-width: 200px;
+  --border-radius: 8px;
+}
+
+.app-container .title-bar { height: 40px; background: var(--bg-sidebar); }
+.window-drag-region { height: 40px; }
+.content, [data-mode="dark"] .content { background: var(--bg-primary); border-radius: 0; box-shadow: none; }
+.content .chat-page { gap: 0; }
+.sidebar:not(.collapsed) { width: 200px; }
+.nav-menu { padding: 8px; gap: 0; }
+.sidebar .nav-item { min-height: 40px; height: 40px; margin: 0; padding: 0 12px; border-radius: 6px; gap: 10px; }
+.sidebar .nav-item.active { color: var(--primary); background: var(--primary-light); font-weight: 500; }
+.sidebar .nav-item.active::before { display: none; }
+.sidebar .nav-icon { width: 20px; height: 20px; }
+.sidebar .nav-label { font-size: 14px; }
+.app-container .session-sidebar { flex: 0 0 250px; min-width: 250px; max-width: 250px; border-radius: 0; border-right: 1px solid var(--border-color); }
+.session-item { border-radius: 0; }
+.sidebar .nav-menu > .nav-item { order: 20; }
+.sidebar .nav-menu > [href="#/tasks"] { order: 0; }
+.sidebar .nav-menu > [href="#/chat"] { order: 1; }
+.sidebar .nav-menu > [href="#/contacts"] { order: 2; }
+.sidebar .nav-menu > [href="#/sns"] { order: 3; }
+.sidebar .nav-menu > [href="#/resources"] { order: 4; }
+.sidebar .nav-menu > [href="#/analytics"] { order: 5; }
+.sidebar .nav-menu > [href="#/annual-report"] { order: 6; }
+.sidebar .nav-menu > [href="#/advanced"] { order: 7; }
+.sidebar .nav-menu > [href="#/biz"] { order: 8; }
+.sidebar .nav-menu > [href="#/ai"] { order: 9; }
+.sidebar .nav-menu > [href="#/export"] { order: 10; }

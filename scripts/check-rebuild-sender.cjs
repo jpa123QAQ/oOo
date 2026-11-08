@@ -1,0 +1,106 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),Module=require('node:module'),{buildSync}=require('esbuild');
+function load(file){const m=new Module(file,module);m.filename=file;m.paths=module.paths;m._compile(buildSync({entryPoints:[file],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text,file);return m.exports}
+const {WeChatSendCoordinator}=load(path.resolve(__dirname,'../electron/services/wechatSender.ts'));
+test('background focus guard releases exactly once and fails without locking when no foreground exists',()=>{const {acquireSenderFocusGuard}=load(path.resolve(__dirname,'../electron/services/wechatSender.ts'));const calls=[];const api=foreground=>()=>({load(){return{func(signature){return signature.includes('GetForegroundWindow')?()=>foreground:code=>{calls.push(code);return 1}}}}});assert.equal(acquireSenderFocusGuard(api(0)),null);assert.deepEqual(calls,[]);const guard=acquireSenderFocusGuard(api(123));if(process.platform==='win32'){assert.equal(guard.window,'123');guard.release();guard.release();assert.deepEqual(calls,[1,2])}else assert.equal(guard,null)});
+test('foreground permission targets only a valid helper PID and fails closed',()=>{const {grantSenderForeground}=load(path.resolve(__dirname,'../electron/services/wechatSender.ts'));let calls=[];const loader=()=>({load(name){assert.equal(name,'user32.dll');return{func(signature){assert.match(signature,/AllowSetForegroundWindow/);return pid=>{calls.push(pid);return 1}}}}});for(const pid of [undefined,null,0,-1,1.5,'123',0xffffffff])assert.equal(grantSenderForeground(pid,loader),false);assert.deepEqual(calls,[]);assert.equal(grantSenderForeground(123,loader),process.platform==='win32');assert.deepEqual(calls,process.platform==='win32'?[123]:[]);assert.equal(grantSenderForeground(123,()=>{throw Error('unavailable')}),false)});
+function setup(extra={}){let scope='account-a',calls=[],closed=0;const transport={async request(method,value){calls.push({method,value});return {success:true,message:'submitted'}},close(){closed++}},coordinator=new WeChatSendCoordinator({scope:()=>scope,sessions:async()=>[{username:'friend',displayName:'合成测试联系人'}],open:()=>transport,...extra});return {coordinator,calls,setScope:s=>scope=s,closed:()=>closed}}
+test('soft native window failures retain their token and block sending until a healthy read',async()=>{let healthy=false,closed=0;const t=setup({open:()=>({async request(method){return method==='connect'||healthy?{success:true}:{success:false,error:'window temporarily unavailable'}},close(){closed++}})}),r=await t.coordinator.connect(1,'friend');for(let i=0;i<20;i++){assert.equal((await t.coordinator.status(1,{session:'friend',token:r.token})).recovering,true);assert.equal((await t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-001',text:'synthetic'})).success,false)}assert.equal(closed,0);healthy=true;assert.equal((await t.coordinator.status(1,{session:'friend',token:r.token})).success,true);assert.equal((await t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-001',text:'synthetic'})).success,true)});
+
+test('a healthy heartbeat restores the same token after a temporary window failure', async () => {
+  let healthy = false, closed = 0, sends = 0
+  const t = setup({open: () => ({async request(method) { if (method === 'connect') return {success: true}; if (method === 'status') return {success: healthy}; sends++; return {success: true} }, close() { closed++ }})})
+  const r = await t.coordinator.connect(1, 'friend'), input = {session: 'friend', token: r.token}
+  assert.equal((await t.coordinator.status(1, input)).recovering, true)
+  assert.equal((await t.coordinator.send(1, {...input, requestId: 'request-one', text: 'synthetic'})).success, false)
+  healthy = true
+  assert.equal((await t.coordinator.status(1, input)).success, true)
+  assert.equal((await t.coordinator.send(1, {...input, requestId: 'request-one', text: 'synthetic'})).success, true)
+  assert.equal(sends, 1); assert.equal(closed, 0)
+})
+test('an unavailable sender disconnects its token instead of retaining a false connected status',async()=>{const t=setup({open:()=>({async request(method){return method==='connect'?{success:true}:{success:false,disconnected:true,error:'component stopped'}},close(){}})}),r=await t.coordinator.connect(1,'friend');assert.equal((await t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-001',text:'synthetic'})).disconnected,true);assert.equal((await t.coordinator.status(1,{session:'friend',token:r.token})).success,false)});
+test('sending binds the exact account, renderer, conversation and token',async()=>{const t=setup(),r=await t.coordinator.connect(7,'friend');assert.equal(r.success,true);assert.equal((await t.coordinator.send(8,{session:'friend',token:r.token,requestId:'request-001',text:'synthetic'})).success,false);assert.equal((await t.coordinator.send(7,{session:'friend',token:r.token,requestId:'request-002',text:'synthetic'})).success,true);assert.equal(t.calls.filter(c=>c.method==='send').length,1)});
+test('account changes invalidate existing sender bindings before touching WeChat',async()=>{const t=setup(),r=await t.coordinator.connect(1,'friend');t.setScope('account-b');assert.equal((await t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-001',text:'synthetic'})).success,false);assert.equal(t.calls.length,1);assert.equal(t.closed(),1)});
+test('identical request IDs never invoke a send twice',async()=>{const t=setup(),r=await t.coordinator.connect(1,'friend'),request={session:'friend',token:r.token,requestId:'request-001',text:'synthetic'};await t.coordinator.send(1,request);assert.equal((await t.coordinator.send(1,request)).success,false);assert.equal(t.calls.length,2)});
+test('invalid text, unknown recipients and duplicate names do not invoke sending',async()=>{const t=setup(),r=await t.coordinator.connect(1,'friend');for(const text of ['', ' ', '\0', '中文'.repeat(2000)])assert.equal((await t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-001',text})).success,false);assert.equal(t.calls.length,1);assert.equal((await t.coordinator.connect(1,'unknown')).success,false);const duplicate=setup({sessions:async()=>[{username:'a',displayName:'同名'},{username:'b',displayName:'同名'}]});assert.equal((await duplicate.coordinator.connect(1,'a')).success,false);assert.equal(duplicate.calls.length,0)});
+test('parallel submissions are serialized by refusing a second in-flight request',async()=>{let finish;const t=setup({open:()=>({request:async(method)=>method==='connect'?{success:true}:new Promise(r=>finish=r),close(){}})}),r=await t.coordinator.connect(1,'friend');const first=t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-001',text:'one'});assert.equal((await t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-002',text:'two'})).success,false);finish({success:true});assert.equal((await first).success,true)});
+test('unknown submission outcome disconnects without automatic retry',async()=>{let sends=0;const t=setup({open:()=>({async request(method){if(method==='connect')return{success:true};sends++;throw Error('transport closed')},close(){}})}),r=await t.coordinator.connect(1,'friend');const result=await t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-001',text:'synthetic'});assert.equal(result.uncertain,true);assert.equal(sends,1);assert.equal((await t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-002',text:'synthetic'})).success,false)});
+test('a stale connect completion cannot reconnect a window after disconnect',async()=>{let finish,closed=0;const t=setup({open:()=>({request:()=>new Promise(r=>finish=r),close(){closed++}})});const connecting=t.coordinator.connect(1,'friend');await new Promise(r=>setImmediate(r));t.coordinator.disconnect(1);finish({success:true});assert.equal((await connecting).success,false);assert.equal(closed,1)});
+test('two chat windows cannot submit into the single WeChat input box concurrently',async()=>{let finish,sends=0;const t=setup({open:()=>({request:async(method)=>{if(method==='connect')return{success:true};sends++;return new Promise(r=>finish=r)},close(){}})}),a=await t.coordinator.connect(1,'friend'),b=await t.coordinator.connect(2,'friend');const sending=t.coordinator.send(1,{session:'friend',token:a.token,requestId:'request-001',text:'one'});assert.equal((await t.coordinator.send(2,{session:'friend',token:b.token,requestId:'request-002',text:'two'})).success,false);assert.equal(sends,1);finish({success:true});await sending});
+const {reconcileLiveMessages}=load(path.resolve(__dirname,'../src/utils/liveMessages.ts'));
+test('an obsolete token reports disconnection without closing a replacement connection', async () => {
+  const t = setup(), old = await t.coordinator.connect(1, 'friend'), replacement = await t.coordinator.connect(1, 'friend');
+  const closed = t.closed();
+  const stale = await t.coordinator.send(1, {session: 'friend', token: old.token, requestId: 'request-old', text: 'synthetic'});
+  assert.equal(stale.disconnected, true);
+  assert.equal(t.closed(), closed);
+  assert.equal((await t.coordinator.send(1, {session: 'friend', token: replacement.token, requestId: 'request-new', text: 'synthetic'})).success, true);
+});
+test('connecting cannot switch conversations or close a helper during a submission', async () => {
+  let finish, opened = 0, closed = 0;
+  const t = setup({open: () => { opened++; return {request: async method => method === 'connect' ? {success: true} : new Promise(resolve => { finish = resolve }), close() { closed++ }} }});
+  const connection = await t.coordinator.connect(1, 'friend');
+  const sending = t.coordinator.send(1, {session: 'friend', token: connection.token, requestId: 'request-one', text: 'synthetic'});
+  assert.equal((await t.coordinator.connect(1, 'friend')).success, false);
+  assert.equal((await t.coordinator.connect(2, 'friend')).success, false);
+  assert.equal(opened, 1);
+  assert.equal(closed, 0);
+  finish({success: true});
+  assert.equal((await sending).success, true);
+});
+test('a pending conversation connection blocks both other connections and sends', async () => {
+  let finish, opened = 0, sends = 0;
+  const t = setup({open: () => { const number = ++opened; return {async request(method) { if (method === 'connect') return number === 1 ? {success: true} : new Promise(resolve => { finish = resolve }); sends++; return {success: true} }, close() {} } }});
+  const first = await t.coordinator.connect(1, 'friend');
+  const connecting = t.coordinator.connect(2, 'friend');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await t.coordinator.connect(3, 'friend')).success, false);
+  assert.equal((await t.coordinator.send(1, {session: 'friend', token: first.token, requestId: 'request-one', text: 'synthetic'})).success, false);
+  assert.equal(opened, 2);
+  assert.equal(sends, 0);
+  finish({success: true});
+  assert.equal((await connecting).success, true);
+  assert.equal((await t.coordinator.send(1, {session: 'friend', token: first.token, requestId: 'request-two', text: 'synthetic'})).success, true);
+});
+test('cancelled session lookups never start a native connection after account or conversation changes', async () => {
+  for (const change of ['account', 'conversation']) {
+    let finish, opened = 0;
+    const t = setup({sessions: () => new Promise(resolve => { finish = resolve }), open() { opened++; throw Error('must not open') }});
+    const connecting = t.coordinator.connect(1, 'friend');
+    if (change === 'account') t.setScope('account-b'); else t.coordinator.disconnect(1);
+    finish([{username: 'friend', displayName: '合成测试联系人'}]);
+    assert.equal((await connecting).success, false);
+    assert.equal(opened, 0);
+  }
+});
+test('a completed heartbeat cannot confirm a connection for a replaced account', async () => {
+  let finish;
+  const t = setup({open: () => ({request: async method => method === 'connect' ? {success: true} : new Promise(resolve => { finish = resolve }), close() {} })});
+  const connection = await t.coordinator.connect(1, 'friend');
+  const checking = t.coordinator.status(1, {session: 'friend', token: connection.token});
+  t.setScope('account-b');
+  finish({success: true});
+  assert.equal((await checking).disconnected, true);
+});
+test('a late heartbeat error cannot interrupt an active send or cause a retry', async () => {
+  let rejectStatus, finishSend, closed = 0, sends = 0;
+  const t = setup({open: () => ({request: async method => {
+    if (method === 'connect') return {success: true};
+    if (method === 'status') return new Promise((_, reject) => { rejectStatus = reject });
+    sends++;
+    return new Promise(resolve => { finishSend = resolve });
+  }, close() { closed++ }})});
+  const connection = await t.coordinator.connect(1, 'friend');
+  const checking = t.coordinator.status(1, {session: 'friend', token: connection.token});
+  const sending = t.coordinator.send(1, {session: 'friend', token: connection.token, requestId: 'request-one', text: 'synthetic'});
+  rejectStatus(Error('stale heartbeat'));
+  assert.equal((await checking).success, true);
+  assert.equal(closed, 0);
+  finishSend({success: true});
+  assert.equal((await sending).success, true);
+  assert.equal(sends, 1);
+});
+const message=(id,extra={})=>({messageKey:'message-'+id,localId:id,serverId:0,localType:1,createTime:100,sortSeq:100,isSend:1,senderUsername:'self',parsedContent:'合成'+id,_db_path:'message_1.db',_table_name:'Msg_friend',...extra});
+test('live reconciliation updates recalls in place, adds same-second messages and deduplicates',()=>{const original=message(2),current=[original],result=reconcileLiveMessages(current,[message(2,{recallText:'你撤回了一条消息'}),message(3),message(3)]);assert.equal(result.length,2);assert.equal(result[0].recallText,'你撤回了一条消息');assert.equal(result[0].isSend,1);assert.equal(reconcileLiveMessages(result,[message(2,{recallText:'你撤回了一条消息'}),message(3)]),result)});
+test('live reconciliation keeps older reading position and separate shard identities',()=>{const current=[message(2)];const result=reconcileLiveMessages(current,[message(3),message(2,{recallText:'已撤回'})],false);assert.equal(result.length,1);assert.equal(result[0].recallText,'已撤回');assert.equal(reconcileLiveMessages(current,[message(2,{_db_path:'message_0.db'})]).length,2)});
+test('editing raw content clears obsolete media/quote fields during live refresh without duplicating rows',()=>{const before=message(2,{rawContent:'old xml',imageMd5:'old',quotedContent:'old quote',messageKey:'stable'}),after=message(2,{rawContent:'new xml',parsedContent:'new title',imageMd5:undefined});const result=reconcileLiveMessages([before],[after]);assert.equal(result.length,1);assert.equal(result[0].imageMd5,undefined);assert.equal(result[0].quotedContent,undefined);assert.equal(result[0].messageKey,'stable');assert.equal(result[0].parsedContent,'new title');assert.equal(reconcileLiveMessages(result,[after]),result)});
+test('a recent tail bypasses expensive history cursors while a large backlog still requests catch-up',()=>{const {liveTailContainsAnchor}=load(path.resolve(__dirname,'../src/utils/liveMessages.ts'));assert.equal(liveTailContainsAnchor([message(2,{recallText:'已撤回'}),message(3)],message(2)),true);assert.equal(liveTailContainsAnchor([message(2,{_db_path:'message_0.db'})],message(2)),false);assert.equal(liveTailContainsAnchor(Array.from({length:240},(_,i)=>message(i+1000)),message(2)),false)});

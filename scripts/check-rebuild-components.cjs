@@ -1,0 +1,22 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const vm = require('node:vm');
+const {stripTypeScriptTypes} = require('node:module');
+const {test,after} = require('node:test');
+const root = fs.mkdtempSync(path.join(os.tmpdir(),'weflow-rebuild-component-'));
+let compiled = stripTypeScriptTypes(fs.readFileSync(path.join(__dirname,'../electron/services/bundledRebuildComponents.ts'),'utf8'));
+compiled = compiled.replace(/^import \{([^}]+)\} from '([^']+)'/gm,(_m,items,name)=>`const {${items}} = require('${name}');`).replace(/export function /g,'function ');
+compiled += '\nmodule.exports={validateRebuildComponent};';
+const sandbox={require,module:{exports:{}},process};
+vm.runInNewContext(compiled,sandbox);
+const {validateRebuildComponent}=sandbox.module.exports;
+function fixture(name){const folder=path.join(root,name);fs.mkdirSync(folder);fs.writeFileSync(path.join(folder,'provider.dll'),'synthetic provider');const hash=crypto.createHash('sha256').update('synthetic provider').digest('hex');const manifest={files:{'provider.dll':hash},components:{wcdb:{path:'provider.dll',dependencies:[]}}};fs.writeFileSync(path.join(folder,'rebuild-components.json'),JSON.stringify(manifest));return {folder,manifest};}
+test('exact component bytes resolve without loading any native code',()=>{const {folder}=fixture('valid');assert.equal(validateRebuildComponent(folder,'wcdb'),path.join(folder,'provider.dll'));});
+test('modified component bytes are rejected',()=>{const {folder}=fixture('tampered');fs.writeFileSync(path.join(folder,'provider.dll'),'changed');assert.equal(validateRebuildComponent(folder,'wcdb'),null);});
+test('missing dependencies are rejected',()=>{const {folder,manifest}=fixture('dependency');manifest.components.wcdb.dependencies=['missing.dll'];fs.writeFileSync(path.join(folder,'rebuild-components.json'),JSON.stringify(manifest));assert.equal(validateRebuildComponent(folder,'wcdb'),null);});
+test('paths escaping the component directory are rejected',()=>{const {folder,manifest}=fixture('escape');fs.writeFileSync(path.join(root,'outside.dll'),'outside');manifest.components.wcdb.path='../outside.dll';manifest.files['../outside.dll']=crypto.createHash('sha256').update('outside').digest('hex');fs.writeFileSync(path.join(folder,'rebuild-components.json'),JSON.stringify(manifest));assert.equal(validateRebuildComponent(folder,'wcdb'),null);});
+test('the shipped enabled providers match pinned bytes; failed native database provider is explicitly disabled',()=>{const resource=path.join(__dirname,'../resources');const manifest=JSON.parse(fs.readFileSync(path.join(resource,'rebuild-components.json'),'utf8'));assert.ok(manifest.disabled_components.includes('wcdb'));assert.equal(validateRebuildComponent(resource,'wcdb'),null);for(const kind of ['image','welive','key','readonlyKey','sqlcipher','sender'])assert.ok(validateRebuildComponent(resource,kind),kind);});
+after(()=>{const target=fs.realpathSync(root);assert.equal(path.dirname(target),fs.realpathSync(os.tmpdir()));assert.ok(path.basename(target).startsWith('weflow-rebuild-component-'));fs.rmSync(target,{recursive:true,force:true});});

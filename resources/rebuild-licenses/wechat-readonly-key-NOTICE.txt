@@ -1,0 +1,5 @@
+Read-only key scanner adapted from TheRaptors/wechat-cli
+https://github.com/TheRaptors/wechat-cli/tree/6770e1e0c0847e193fb3e3b22e4cd6b93de9aacc
+Files: wechat_cli/keys/scanner_windows.py, common.py (Apache-2.0).
+Config.Cipher layout based on TANGandXUE/wcdb-key-tool (MIT), whose license is included separately.
+Changes: no injection, no dumps, bounded account-only verification, pipe protocol and no key logging.

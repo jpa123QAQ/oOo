@@ -1,0 +1,17 @@
+oOo is a local derivative of WeFlow by cc. Original author and upstream license are preserved.
+
+Qt accessibility pattern and PE inspection approach adapted from
+fanyuantaier/wechatauto-replica, Apache License 2.0.
+https://github.com/fanyuantaier/wechatauto-replica/blob/main/wechatauto/accessibility.py
+Modified for oOo: unique target required, read-back instruction validation,
+no global screen reader flag, no speculative version offsets, rollback on failure.
+
+Liquid inset-SDF refraction adapted from Shu Ding's liquid-glass (2025, MIT),
+with interaction references from xiaofangstudio/liquid-glass-web (MIT).
+https://github.com/shuding/liquid-glass
+https://github.com/xiaofangstudio/liquid-glass-web
+Modified for bounded map resolution, LRU reuse, React lifecycle, local pointer motion.
+
+ThreeUI orbital studies, Linear, Vercel Geist and time.jamecling.com were
+used as visual references. Their logos, photographs, fonts and application
+implementation code are not bundled. The oOo scene and layouts are original.

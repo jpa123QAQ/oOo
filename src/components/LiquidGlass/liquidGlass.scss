@@ -1,0 +1,63 @@
+// 液态玻璃全局兼容层
+// 所有 LiquidGlass 实例的主题适配统一由这些变量控制：
+// - --liquid-glass-tint：玻璃色调层。浅色主题用白色磨砂保证深色文字可读，
+//   深色主题用暗色磨砂保证浅色文字可读（替代原库有合成缺陷的黑色 mix-blend 压暗层）
+// - --liquid-glass-shadow：玻璃投影 + 1px 描边，浅色页面上靠它与背景分离
+// - --liquid-glass-ring：边缘高光环强度系数（0~1）。玻璃直接叠在透明窗口背景上时
+//   混合层会全强度过曝，需要调低（如独立通知窗口）
+// 个别表面需要微调时，在其玻璃节点的 class 上覆盖同名变量即可
+
+:root {
+    --liquid-glass-tint: rgba(255, 255, 255, 0.42);
+    --liquid-glass-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 12px 40px rgba(0, 0, 0, 0.24);
+    --liquid-glass-ring: 1;
+}
+
+[data-mode="dark"] {
+    --liquid-glass-tint: rgba(24, 22, 20, 0.4);
+    --liquid-glass-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Reflection is independent of the displacement texture. Keep the center clear
+   and the highlights below content; no blending/filter on the backdrop root. */
+.glass-optical-surface {
+    --glass-specular: .64;
+    --glass-depth: .3;
+    overflow: hidden;
+    z-index: 0;
+    .fluid-light, .glass-edge-depth, .glass-edge-reflection {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+    }
+    .fluid-light {
+        background: radial-gradient(ellipse farthest-side at var(--light-x,38%) var(--light-y,0%), #ffffff29, #ffffff06 42%, transparent 72%);
+        opacity: .44;
+        transition: opacity .18s ease;
+    }
+    .glass-edge-depth {
+        box-shadow: inset 0 1px 1px #ffffff52, inset 0 -1px 2px color-mix(in srgb, var(--primary, #ce8ba7) 25%, transparent), inset 1px 0 2px #ffffff16;
+        opacity: var(--glass-depth);
+    }
+    .glass-edge-reflection {
+        padding: 1.2px;
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        background:
+            radial-gradient(ellipse at var(--light-x,38%) var(--light-y,0%), #fff 0%, #ffffff1a 38%, transparent 62%),
+            linear-gradient(var(--reflection-angle,135deg), #ffffffd9 0%, #ffffff45 22%, transparent 42%, #ffffff0a 58%, #ffffff80 80%, #ffffffc9 100%);
+        opacity: var(--glass-specular);
+    }
+}
+:is(.fluid-surface, .notification-toast-container):is(:hover, :focus-within) .glass-optical-surface .fluid-light { opacity: .68; }
+[data-mode='dark'] .glass-optical-surface {
+    --glass-specular: .36;
+    --glass-depth: .24;
+    .fluid-light { background: radial-gradient(ellipse farthest-side at var(--light-x,38%) var(--light-y,0%), #ffffff18, #ffffff03 42%, transparent 72%); }
+}
+html[data-glass='off'] .glass-optical-surface { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    .glass-optical-surface .fluid-light { transition: none; }
+}

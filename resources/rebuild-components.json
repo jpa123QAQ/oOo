@@ -1,0 +1,87 @@
+{
+  "repository": "https://github.com/jacklilyhello/WeFlow",
+  "commit": "e5b7067aa0554151d2762c6f889dd47bc1bf2f46",
+  "license": "CC BY-NC-SA 4.0",
+  "scope": "Windows x64; read-only WeChat 4.1.15.56 acceptance is recorded per release",
+  "files": {
+    "wcdb/win32/x64/SDL2.dll": "de23db1694a3c7a4a735e7ecd3d214b2023cc2267922c6c35d30c7fc7370d677",
+    "wcdb/win32/x64/WCDB.dll": "de80dc7b9117076f7f77e5ab5d6ee8dc44f8d3829c10549a800af2e4e219ebf8",
+    "wcdb/win32/x64/wcdb_api.dll": "6397760da70de8062829fbe6a2ec01cf0616d6f2b334e6fe54873898f38f7ad7",
+    "wedecrypt/win32/x64/weflow-image-native-win32-x64.node": "a5d7dabe89db730a5fc225baccb290c64a8d53d6c7744f5f0921d265fea44111",
+    "key/win32/x64/wx_key.dll": "9a2f2c6a09a3219afa4748a5e7e513d99c607173c3112c5afcc888996b98248c",
+    "welive/win32/x64/welive.exe": "1c73c5cf710468f6bc400f5eb4680e1eeab149dabdba83852f493f4c5ef07bcf",
+    "welive/win32/x64/resources/win32/x64/WCDB.dll": "de80dc7b9117076f7f77e5ab5d6ee8dc44f8d3829c10549a800af2e4e219ebf8",
+    "welive/win32/x64/resources/win32/x64/wcdb_api.dll": "b7f1b97bd3931cee789f559eb7db545ad604eb67057f7c54489cb5915bc7028c",
+    "keyscan/alpha-keyscan.exe": "5768893c4c967ccceb67205f55e21606136333a0e9efd095da13cb1b43d5c0c5",
+    "sqlcipher/win32/x64/sqlite3mc_x64.dll": "683927db7e16cca301c5f2a236830de28c26b47f01d948f6abf2f0d60776ce4d",
+    "wechat-sender/alpha-wechat-sender.exe": "d5d6cf394404eda47be4a428f0098567af1327fd7178607a5fe434648c0dc9c2"
+  },
+  "components": {
+    "wcdb": {
+      "path": "wcdb/win32/x64/wcdb_api.dll",
+      "dependencies": [
+        "wcdb/win32/x64/WCDB.dll",
+        "wcdb/win32/x64/SDL2.dll"
+      ]
+    },
+    "image": {
+      "path": "wedecrypt/win32/x64/weflow-image-native-win32-x64.node",
+      "dependencies": []
+    },
+    "key": {
+      "path": "key/win32/x64/wx_key.dll",
+      "dependencies": []
+    },
+    "welive": {
+      "path": "welive/win32/x64/welive.exe",
+      "dependencies": [
+        "welive/win32/x64/resources/win32/x64/WCDB.dll",
+        "welive/win32/x64/resources/win32/x64/wcdb_api.dll"
+      ]
+    },
+    "readonlyKey": {
+      "path": "keyscan/alpha-keyscan.exe",
+      "dependencies": []
+    },
+    "sqlcipher": {
+      "path": "sqlcipher/win32/x64/sqlite3mc_x64.dll",
+      "dependencies": []
+    },
+    "sender": {
+      "dependencies": [],
+      "path": "wechat-sender/alpha-wechat-sender.exe"
+    }
+  },
+  "disabled_components": [
+    "wcdb"
+  ],
+  "disabled_reason": "Reference native database provider failed Python/Electron/packaged lifecycle tests; the independent source snapshot reader is the default.",
+  "readonly_key_source": {
+    "path": "keyscan/windows_keyscan.py",
+    "sha256": "2e6b1dc0f61cf734c650683296daea1b7b1459619b5551effd3bf1537461731f",
+    "reference": "TheRaptors/wechat-cli",
+    "commit": "6770e1e0c0847e193fb3e3b22e4cd6b93de9aacc",
+    "license": "Apache-2.0 and MIT notices included"
+  },
+  "sqlcipher_source": {
+    "provider": "SQLite3 Multiple Ciphers 2.6.1, SQLite 3.54.0",
+    "source": "https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.6.1",
+    "license": "MIT and bundled third-party notices",
+    "artifact_sha256_verified": true
+  },
+  "media_converter": {
+    "package": "ffmpeg-static path adapter + Gyan FFmpeg build",
+    "release": "9.0.2-essentials",
+    "runtime_path": "app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg.exe",
+    "sha256": "3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec",
+    "source": "https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2",
+    "license": "GPL-3.0-or-later"
+  },
+  "sender_source": {
+    "sha256": "c569a31c1f77ab96b6cd2ea6a4943320da54b2dd35735295c5e17aaaadc7271c",
+    "revision": "connection-recovery-21",
+    "path": "wechat-sender/windows_sender.py",
+    "accessibility_sha256": "3fe1469315c8273b8fd9f86629d65d72e0c9199f43013b2190e3cda01e6f273f",
+    "scope": "Read-only checks skip virtual session rows and history; replaced WeChat processes invalidate old bindings; stable empty-input receipt and no retries. Retains the rc.6 directed Return submit implementation, with its known failed live acceptance on WeChat 4.1.15.56. Rejected experimental Invoke, button-mouse and Return-character submit paths are excluded."
+  }
+}

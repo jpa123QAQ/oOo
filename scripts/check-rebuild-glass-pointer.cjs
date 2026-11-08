@@ -1,0 +1,85 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const vm = require('node:vm')
+const path = require('node:path')
+const { buildSync } = require('esbuild')
+const source = buildSync({ entryPoints: [path.resolve(__dirname, '../src/components/LiquidGlass/glassPointer.ts')], bundle: true, platform: 'node', format: 'cjs', write: false }).outputFiles[0].text
+
+function fixture(mode = 'fluid') {
+  class Events {
+    listeners = new Map()
+    addEventListener(type, fn) { if (!this.listeners.has(type)) this.listeners.set(type, new Set()); this.listeners.get(type).add(fn) }
+    removeEventListener(type, fn) { this.listeners.get(type)?.delete(fn) }
+    emit(type, fields = {}) { const event = { target: this, pointerId: 1, isPrimary: true, button: 0, buttons: 0, clientX: 60, clientY: 35, ...fields }; for (const fn of [...(this.listeners.get(type) || [])]) fn(event) }
+    count() { return [...this.listeners.values()].reduce((sum, set) => sum + set.size, 0) }
+  }
+  const values = new Map(), frames = new Map(), media = new Events(), doc = new Events(), view = new Events()
+  let next = 0, measured = 0, observed = 0, observer
+  class Element extends Events {
+    style = { transformOrigin: '18% 20%', getPropertyValue: key => values.get(key) || '', setProperty: (key, value) => values.set(key, value) }
+    ownerDocument = doc
+    contains(node) { return node === this }
+    closest() { return this.editable ? this : null }
+    getBoundingClientRect() { measured++; return { left: 10, top: 10, width: 100, height: 50 } }
+  }
+  Object.assign(view, { Node: Element, Element, matchMedia: () => media, requestAnimationFrame(fn) { const id = ++next; frames.set(id, fn); return id }, cancelAnimationFrame(id) { frames.delete(id) } })
+  Object.assign(doc, { defaultView: view, hidden: false })
+  media.matches = false
+  const module = { exports: {} }
+  vm.runInNewContext(source, { module, exports: module.exports, ResizeObserver: class { constructor(fn) { observer = fn } observe() { observed++ } disconnect() { observed-- } } })
+  const element = new Element(), cleanup = module.exports.bindGlassPointer(element, mode)
+  return { element, view, doc, media, values, frames, cleanup, measured: () => measured, observed: () => observed, resize: () => observer(), flush() { const batch = [...frames.values()]; frames.clear(); batch.forEach(fn => fn()) } }
+}
+
+test('glass pointer coalesces bursts, caches bounds and has no idle frame loop', () => {
+  const t = fixture()
+  for (let i = 0; i < 100; i++) t.element.emit('pointermove', { clientX: 10 + i })
+  assert.equal(t.frames.size, 1); assert.equal(t.measured(), 0)
+  t.flush(); assert.equal(t.values.get('--light-x'), '99.00%'); assert.equal(t.measured(), 1); assert.equal(t.frames.size, 0)
+  t.element.emit('pointermove', { clientX: 1000, clientY: -20 }); t.flush()
+  assert.equal(t.values.get('--light-x'), '100.00%'); assert.equal(t.values.get('--light-y'), '0.00%'); assert.equal(t.measured(), 1)
+  t.cleanup()
+})
+test('release outside the window cancels queued deformation and restores its origin', () => {
+  const t = fixture(); t.element.emit('pointerdown', { buttons: 1 }); t.flush()
+  assert.equal(t.values.get('--fluid-sy'), '.96'); assert.notEqual(t.element.style.transformOrigin, '18% 20%')
+  t.element.emit('pointermove', { buttons: 1, clientX: 90 }); t.view.emit('pointerup')
+  assert.equal(t.frames.size, 0); assert.equal(t.values.get('--fluid-sy'), '1'); assert.equal(t.element.style.transformOrigin, '18% 20%')
+  assert.equal(t.view.listeners.get('pointerup').size, 0); t.cleanup()
+})
+test('right clicks, secondary touches and editable fields do not deform glass', () => {
+  const t = fixture()
+  t.element.emit('pointerdown', { button: 2, buttons: 2 }); t.element.emit('pointerdown', { isPrimary: false, buttons: 1 })
+  t.element.editable = true; t.element.emit('pointerdown', { buttons: 1 })
+  assert.equal(t.frames.size, 0); assert.equal(t.values.has('--fluid-sy'), false); t.cleanup()
+})
+test('another pointer cannot release a primary press and blur always restores it', () => {
+  const t = fixture(); t.element.emit('pointerdown', { buttons: 1 }); t.view.emit('pointerup', { pointerId: 2 })
+  assert.equal(t.values.get('--fluid-sy'), '.96'); t.view.emit('blur')
+  assert.equal(t.values.get('--fluid-sy'), '1'); assert.equal(t.frames.size, 0); t.cleanup()
+})
+test('reduced motion and hidden windows stop pending pointer work', () => {
+  const t = fixture(); t.element.emit('pointerdown', { buttons: 1 }); t.media.matches = true; t.media.emit('change')
+  assert.equal(t.frames.size, 0); assert.equal(t.values.get('--fluid-sy'), '1')
+  t.element.emit('pointerdown', { buttons: 1 }); t.element.emit('pointermove'); assert.equal(t.frames.size, 0)
+  t.media.matches = false; t.element.emit('pointerdown', { buttons: 1 }); t.doc.hidden = true; t.doc.emit('visibilitychange')
+  assert.equal(t.values.get('--fluid-sy'), '1'); assert.equal(t.frames.size, 0); t.cleanup()
+})
+test('native material follows reflection without moving or scaling the backdrop', () => {
+  const t = fixture('none'); t.element.emit('pointerdown', { buttons: 1 }); t.flush()
+  assert.ok(t.values.has('--reflection-angle')); assert.equal(t.values.has('--notify-press'), false)
+  assert.equal(t.values.has('--fluid-sx'), false); assert.equal(t.values.has('--fluid-tx'), false); t.cleanup()
+})
+test('toast press uses a single scale and missing physical release resets it', () => {
+  const t = fixture('press'); t.element.emit('pointerdown', { buttons: 1 })
+  assert.equal(t.values.get('--notify-press'), '.975'); assert.equal(t.values.has('--fluid-sy'), false)
+  t.element.emit('pointermove', { buttons: 0 }); t.flush(); assert.equal(t.values.get('--notify-press'), '1'); t.cleanup()
+})
+test('layout invalidation remeasures once and cleanup removes listeners and queued work', () => {
+  const t = fixture(); t.element.emit('pointermove'); t.flush()
+  t.view.emit('scroll'); t.element.emit('pointermove'); t.flush(); assert.equal(t.measured(), 2)
+  t.resize(); t.element.emit('pointermove'); t.flush(); assert.equal(t.measured(), 3)
+  t.element.emit('pointerdown', { buttons: 1 }); t.cleanup()
+  assert.equal(t.observed(), 0); assert.equal(t.frames.size, 0)
+  assert.equal(t.view.count() + t.doc.count() + t.media.count() + t.element.count(), 0)
+})

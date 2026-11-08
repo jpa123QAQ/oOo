@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const {stripTypeScriptTypes}=require('node:module');
+const {test}=require('node:test');
+const source=fs.readFileSync(path.join(__dirname,'../src/components/ai-elements/streaming-animation.ts'),'utf8');
+const compiled=stripTypeScriptTypes(source).replace(/^export (?=(?:const|function)\b)/gm,'')+'\nmodule.exports={createIncrementalAnimatePlugin};';
+const sandbox={module:{exports:{}},Intl};
+vm.runInNewContext(compiled,sandbox);
+const {createIncrementalAnimatePlugin}=sandbox.module.exports;
+const tree=text=>({type:'root',children:[{type:'element',tagName:'p',properties:{},children:[{type:'text',value:text}]}]});
+const spans=node=>(node.type==='element'&&node.tagName==='span'?1:0)+(node.children||[]).reduce((n,c)=>n+spans(c),0);
+test('render counts can be read repeatedly without clearing state',()=>{const plugin=createIncrementalAnimatePlugin();plugin.rehypePlugin()(tree('hello'));assert.equal(plugin.getLastRenderCharCount(),5);assert.equal(plugin.getLastRenderCharCount(),5);});
+test('committing a render animates only the appended characters',()=>{const plugin=createIncrementalAnimatePlugin();plugin.rehypePlugin()(tree('hello'));plugin.commit();const next=tree('hello!');plugin.rehypePlugin()(next);assert.equal(spans(next),1);assert.equal(plugin.getLastRenderCharCount(),6);});
+test('large chunks animate a bounded suffix',()=>{const plugin=createIncrementalAnimatePlugin(4);const ast=tree('abcdefghij');plugin.rehypePlugin()(ast);assert.equal(spans(ast),4);});

@@ -1,0 +1,5125 @@
+{
+  "installer": {
+    "filename": "Alpha-0.3.5-x64-Setup.exe",
+    "sha256": "374d94b488ef214c3c784fa4b1a0cbd6d5645740dee7a54659ab9db62efe4272"
+  },
+  "scope": "静态接口清单不是完整功能验收；构建产物不能代替原始工程；原版底层EXE/DLL源码缺失",
+  "channel_count": 280,
+  "source_sha256": "3dda505f7afc673cbf476f1d040b12f7e8613f29c225ba78d8e413e7e48d8068",
+  "groups": [
+    {
+      "name": "账号与数据",
+      "description": "账号发现、数据目录、密钥导入/获取、多账号切换、头像",
+      "current": "需要独立微信数据库读取与当前版本适配",
+      "interfaces": 11
+    },
+    {
+      "name": "会话列表",
+      "description": "分页、更新版本、实时变更监听、会话检索",
+      "current": "已实现导入归档列表；实时微信源未实现",
+      "interfaces": 14
+    },
+    {
+      "name": "消息浏览与搜索",
+      "description": "分页、上下文、原始字段、按类型筛选、服务器ID定位",
+      "current": "归档编辑/搜索已有部分实现；原版实时源未实现",
+      "interfaces": 30
+    },
+    {
+      "name": "通讯录与群",
+      "description": "联系人目录/详情、群成员、置顶群消息、导出",
+      "current": "已从归档归纳发送人；完整数据源未实现",
+      "interfaces": 9
+    },
+    {
+      "name": "收藏",
+      "description": "收藏分页、媒体槽位及媒体解析",
+      "current": "未实现",
+      "interfaces": 4
+    },
+    {
+      "name": "朋友圈",
+      "description": "时间线、作者、日历统计、防删除、导出",
+      "current": "未实现",
+      "interfaces": 6
+    },
+    {
+      "name": "媒体浏览与补齐",
+      "description": "本地解析、查看器、附件、原图、视频、CDN补齐、图像密钥",
+      "current": "本地匹配和直链下载已有部分实现；微信CDN协议未实现",
+      "interfaces": 18
+    },
+    {
+      "name": "语音",
+      "description": "运行时/模型、GPU目录、下载/取消、转写、历史转写任务",
+      "current": "未实现",
+      "interfaces": 15
+    },
+    {
+      "name": "聊天与年度分析",
+      "description": "会话分析、全局聚合、年度报告、排除名单、报告导出",
+      "current": "未实现",
+      "interfaces": 11
+    },
+    {
+      "name": "导出与任务",
+      "description": "聊天/朋友圈/记录导出、任务状态、取消与历史",
+      "current": "文章与聊天归档导出已有部分实现；原版任务系统未实现",
+      "interfaces": 42
+    },
+    {
+      "name": "其他资料",
+      "description": "通用记录、支付相关记录等数据查询",
+      "current": "未实现",
+      "interfaces": 1
+    },
+    {
+      "name": "微信连接与文字发送",
+      "description": "登录态采集、当前连接、发送、未确认结果恢复",
+      "current": "当前版本UI控件不可核验；协议连接未实现",
+      "interfaces": 5
+    },
+    {
+      "name": "AI 助手",
+      "description": "会话、历史、运行、记忆、审批与取消",
+      "current": "未实现",
+      "interfaces": 50
+    },
+    {
+      "name": "HTTP API / MCP",
+      "description": "令牌、接口开关、推送过滤、外部MCP连接",
+      "current": "未实现",
+      "interfaces": 18
+    },
+    {
+      "name": "设置与桌面",
+      "description": "外观、窗口、通知、启动、存储、日志、更新、隐私",
+      "current": "窗口控制与主题已有部分实现；其他未实现",
+      "interfaces": 34
+    },
+    {
+      "name": "应用锁与授权",
+      "description": "锁定、解锁、口令管理、原版许可证状态",
+      "current": "独立版本免费；未仿冒原版授权，应用锁未实现",
+      "interfaces": 10
+    }
+  ],
+  "channels": [
+    {
+      "key": "readAccountDataKey",
+      "channel": "alpha:accounts:data-key:read",
+      "source": "out/preload/index.js",
+      "line": 15,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getHttpApiStatus",
+      "channel": "alpha:system:http-api-status",
+      "source": "out/preload/index.js",
+      "line": 16,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getHttpApiToken",
+      "channel": "alpha:system:http-api-token",
+      "source": "out/preload/index.js",
+      "line": 17,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getHttpApiPushFilter",
+      "channel": "alpha:system:http-api-push-filter",
+      "source": "out/preload/index.js",
+      "line": 18,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "updateHttpApiPushFilter",
+      "channel": "alpha:system:http-api-push-filter-update",
+      "source": "out/preload/index.js",
+      "line": 19,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getAgentSettings",
+      "channel": "alpha:agent-settings:get",
+      "source": "out/preload/index.js",
+      "line": 20,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "updateAgentSettings",
+      "channel": "alpha:agent-settings:update",
+      "source": "out/preload/index.js",
+      "line": 21,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listAgentModels",
+      "channel": "alpha:agent-settings:list-models",
+      "source": "out/preload/index.js",
+      "line": 22,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "saveAgentProvider",
+      "channel": "alpha:agent-settings:save-provider",
+      "source": "out/preload/index.js",
+      "line": 23,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "removeAgentProvider",
+      "channel": "alpha:agent-settings:remove-provider",
+      "source": "out/preload/index.js",
+      "line": 24,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "useAgentModel",
+      "channel": "alpha:agent-settings:use-model",
+      "source": "out/preload/index.js",
+      "line": 25,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "setAgentToolApproval",
+      "channel": "alpha:agent-settings:set-tool-approval",
+      "source": "out/preload/index.js",
+      "line": 26,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "saveAgentModelSettings",
+      "channel": "alpha:agent-settings:save-model-settings",
+      "source": "out/preload/index.js",
+      "line": 27,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "signInAgentChatGpt",
+      "channel": "alpha:agent-settings:chatgpt-sign-in",
+      "source": "out/preload/index.js",
+      "line": 28,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelAgentChatGptSignIn",
+      "channel": "alpha:agent-settings:chatgpt-cancel-sign-in",
+      "source": "out/preload/index.js",
+      "line": 29,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "signOutAgentChatGpt",
+      "channel": "alpha:agent-settings:chatgpt-sign-out",
+      "source": "out/preload/index.js",
+      "line": 30,
+      "module": "agent-settings",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getNetworkProxy",
+      "channel": "alpha:network-proxy:get",
+      "source": "out/preload/index.js",
+      "line": 31,
+      "module": "network-proxy",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "updateNetworkProxy",
+      "channel": "alpha:network-proxy:update",
+      "source": "out/preload/index.js",
+      "line": 32,
+      "module": "network-proxy",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "externalMcpGet",
+      "channel": "alpha:external-mcp:get",
+      "source": "out/preload/index.js",
+      "line": 33,
+      "module": "external-mcp",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "externalMcpConfiguration",
+      "channel": "alpha:external-mcp:configuration",
+      "source": "out/preload/index.js",
+      "line": 34,
+      "module": "external-mcp",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "externalMcpSave",
+      "channel": "alpha:external-mcp:save",
+      "source": "out/preload/index.js",
+      "line": 35,
+      "module": "external-mcp",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "externalMcpSetEnabled",
+      "channel": "alpha:external-mcp:set-enabled",
+      "source": "out/preload/index.js",
+      "line": 36,
+      "module": "external-mcp",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "externalMcpReconnect",
+      "channel": "alpha:external-mcp:reconnect",
+      "source": "out/preload/index.js",
+      "line": 37,
+      "module": "external-mcp",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "externalMcpRemove",
+      "channel": "alpha:external-mcp:remove",
+      "source": "out/preload/index.js",
+      "line": 38,
+      "module": "external-mcp",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "externalMcpTools",
+      "channel": "alpha:external-mcp:tools",
+      "source": "out/preload/index.js",
+      "line": 39,
+      "module": "external-mcp",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatSession",
+      "channel": "alpha:agent-chat:session",
+      "source": "out/preload/index.js",
+      "line": 40,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatThreads",
+      "channel": "alpha:agent-chat:threads",
+      "source": "out/preload/index.js",
+      "line": 41,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatHistory",
+      "channel": "alpha:agent-chat:history",
+      "source": "out/preload/index.js",
+      "line": 42,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatUpdateThread",
+      "channel": "alpha:agent-chat:update-thread",
+      "source": "out/preload/index.js",
+      "line": 43,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatDeleteThread",
+      "channel": "alpha:agent-chat:delete-thread",
+      "source": "out/preload/index.js",
+      "line": 44,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatClearThreads",
+      "channel": "alpha:agent-chat:clear-threads",
+      "source": "out/preload/index.js",
+      "line": 45,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatEvents",
+      "channel": "alpha:agent-chat:events",
+      "source": "out/preload/index.js",
+      "line": 46,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatMemory",
+      "channel": "alpha:agent-chat:memory",
+      "source": "out/preload/index.js",
+      "line": 47,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatMemoryAutoUpdate",
+      "channel": "alpha:agent-chat:memory-auto-update",
+      "source": "out/preload/index.js",
+      "line": 48,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatMemorySave",
+      "channel": "alpha:agent-chat:memory-save",
+      "source": "out/preload/index.js",
+      "line": 49,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatMemoryDelete",
+      "channel": "alpha:agent-chat:memory-delete",
+      "source": "out/preload/index.js",
+      "line": 50,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatMemoryClear",
+      "channel": "alpha:agent-chat:memory-clear",
+      "source": "out/preload/index.js",
+      "line": 51,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatMemoryInstruct",
+      "channel": "alpha:agent-chat:memory-instruct",
+      "source": "out/preload/index.js",
+      "line": 52,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatSend",
+      "channel": "alpha:agent-chat:send",
+      "source": "out/preload/index.js",
+      "line": 53,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatReadRequest",
+      "channel": "alpha:agent-chat:read-request",
+      "source": "out/preload/index.js",
+      "line": 54,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatReadRun",
+      "channel": "alpha:agent-chat:read-run",
+      "source": "out/preload/index.js",
+      "line": 55,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatCancel",
+      "channel": "alpha:agent-chat:cancel",
+      "source": "out/preload/index.js",
+      "line": 56,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatApprovals",
+      "channel": "alpha:agent-chat:approvals",
+      "source": "out/preload/index.js",
+      "line": 57,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatInspectApproval",
+      "channel": "alpha:agent-chat:inspect-approval",
+      "source": "out/preload/index.js",
+      "line": 58,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "agentChatDecide",
+      "channel": "alpha:agent-chat:decide",
+      "source": "out/preload/index.js",
+      "line": 59,
+      "module": "agent-chat",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatSummaryList",
+      "channel": "alpha:chat-summary:list",
+      "source": "out/preload/index.js",
+      "line": 60,
+      "module": "chat-summary",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatSummaryStart",
+      "channel": "alpha:chat-summary:start",
+      "source": "out/preload/index.js",
+      "line": 61,
+      "module": "chat-summary",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatSummaryRemove",
+      "channel": "alpha:chat-summary:remove",
+      "source": "out/preload/index.js",
+      "line": 62,
+      "module": "chat-summary",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatSummaryPreferences",
+      "channel": "alpha:chat-summary:preferences",
+      "source": "out/preload/index.js",
+      "line": 63,
+      "module": "chat-summary",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatSummarySetPreferences",
+      "channel": "alpha:chat-summary:set-preferences",
+      "source": "out/preload/index.js",
+      "line": 64,
+      "module": "chat-summary",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "updateHttpApi",
+      "channel": "alpha:system:http-api-update",
+      "source": "out/preload/index.js",
+      "line": 65,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getBackendStatus",
+      "channel": "alpha:system:get-backend-status",
+      "source": "out/preload/index.js",
+      "line": 66,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "retryBackend",
+      "channel": "alpha:system:retry-backend",
+      "source": "out/preload/index.js",
+      "line": 67,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getUpdateStatus",
+      "channel": "alpha:system:get-update-status",
+      "source": "out/preload/index.js",
+      "line": 68,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "refreshUpdateStatus",
+      "channel": "alpha:system:refresh-update-status",
+      "source": "out/preload/index.js",
+      "line": 69,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "downloadUpdate",
+      "channel": "alpha:system:download-update",
+      "source": "out/preload/index.js",
+      "line": 70,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "installUpdate",
+      "channel": "alpha:system:install-update",
+      "source": "out/preload/index.js",
+      "line": 71,
+      "module": "system",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "HTTP API / MCP",
+      "reference_sources": [
+        "electron/services/httpService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "discoverAccounts",
+      "channel": "alpha:accounts:discover",
+      "source": "out/preload/index.js",
+      "line": 72,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "detectAccountDataSources",
+      "channel": "alpha:accounts:detect-data-sources",
+      "source": "out/preload/index.js",
+      "line": 73,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chooseAccountDataDirectory",
+      "channel": "alpha:accounts:choose-data-directory",
+      "source": "out/preload/index.js",
+      "line": 74,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "importDatabaseKey",
+      "channel": "alpha:accounts:import-database-key",
+      "source": "out/preload/index.js",
+      "line": 75,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "readAccountAvatar",
+      "channel": "alpha:accounts:read-avatar",
+      "source": "out/preload/index.js",
+      "line": 76,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "acquireDatabaseKey",
+      "channel": "alpha:accounts:acquire-database-key",
+      "source": "out/preload/index.js",
+      "line": 77,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "watchDatabaseKeyAcquisition",
+      "channel": "alpha:accounts:watch-database-key-acquisition",
+      "source": "out/preload/index.js",
+      "line": 78,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listAccounts",
+      "channel": "alpha:accounts:list",
+      "source": "out/preload/index.js",
+      "line": 79,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "selectAccount",
+      "channel": "alpha:accounts:select",
+      "source": "out/preload/index.js",
+      "line": 80,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "removeAccount",
+      "channel": "alpha:accounts:remove",
+      "source": "out/preload/index.js",
+      "line": 81,
+      "module": "accounts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "账号与数据",
+      "reference_sources": [
+        "electron/services/config.ts",
+        "electron/services/keyProviderService.ts",
+        "src/pages/AccountManagementPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listConversations",
+      "channel": "alpha:conversations:list",
+      "source": "out/preload/index.js",
+      "line": 82,
+      "module": "conversations",
+      "status": "归档/基础功能部分实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "implementation": "messages.list",
+      "gap": "本地归档会话；缺少微信实时数据",
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "独立后端已实现会话读取；仅本地副本，原版接口参数未全部对齐"
+    },
+    {
+      "key": "listConversationPage",
+      "channel": "alpha:conversations:page",
+      "source": "out/preload/index.js",
+      "line": 83,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getDataRevision",
+      "channel": "alpha:conversations:revision",
+      "source": "out/preload/index.js",
+      "line": 84,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getMessageSource",
+      "channel": "alpha:messages:source",
+      "source": "out/preload/index.js",
+      "line": 85,
+      "module": "messages",
+      "status": "归档/基础功能部分实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "implementation": "messages.get",
+      "gap": "归档raw字段；非微信数据库原始行",
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "已支持消息行与 XML 内容读取；原版源数据语义待对齐"
+    },
+    {
+      "key": "watchLiveData",
+      "channel": "alpha:conversations:watch-live",
+      "source": "out/preload/index.js",
+      "line": 86,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "unwatchLiveData",
+      "channel": "alpha:conversations:unwatch-live",
+      "source": "out/preload/index.js",
+      "line": 87,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "liveDataChanged",
+      "channel": "alpha:data:changed",
+      "source": "out/preload/index.js",
+      "line": 88,
+      "module": "data",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 2,
+      "feature_group": "其他系统接口",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listMessages",
+      "channel": "alpha:messages:list",
+      "source": "out/preload/index.js",
+      "line": 89,
+      "module": "messages",
+      "status": "归档/基础功能部分实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "implementation": "messages.list",
+      "gap": "本地归档；尚未对齐原版分页/消息类型语义",
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "独立后端已实现消息分片与游标；微信真机兼容待验收"
+    },
+    {
+      "key": "pageMessages",
+      "channel": "alpha:messages:page",
+      "source": "out/preload/index.js",
+      "line": 90,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "resolveMessageMedia",
+      "channel": "alpha:messages:resolve-media",
+      "source": "out/preload/index.js",
+      "line": 91,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "startVoiceHistory",
+      "channel": "alpha:voice:history-start",
+      "source": "out/preload/index.js",
+      "line": 92,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getVoiceHistory",
+      "channel": "alpha:voice:history-status",
+      "source": "out/preload/index.js",
+      "line": 93,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "latestVoiceHistory",
+      "channel": "alpha:voice:history-latest",
+      "source": "out/preload/index.js",
+      "line": 94,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelVoiceHistory",
+      "channel": "alpha:voice:history-cancel",
+      "source": "out/preload/index.js",
+      "line": 95,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "searchMessages",
+      "channel": "alpha:messages:search",
+      "source": "out/preload/index.js",
+      "line": 96,
+      "module": "messages",
+      "status": "归档/基础功能部分实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "implementation": "messages.list",
+      "gap": "本地文本搜索；高级过滤尚未对齐",
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "独立后端已实现参数化文本搜索；压缩内容搜索仍需补齐"
+    },
+    {
+      "key": "searchMessagePage",
+      "channel": "alpha:messages:search-page",
+      "source": "out/preload/index.js",
+      "line": 97,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "searchConversations",
+      "channel": "alpha:messages:search-conversations",
+      "source": "out/preload/index.js",
+      "line": 98,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "searchMessageContext",
+      "channel": "alpha:messages:context",
+      "source": "out/preload/index.js",
+      "line": 99,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "applyMessageMutation",
+      "channel": "alpha:messages:mutate",
+      "source": "out/preload/index.js",
+      "line": 100,
+      "module": "messages",
+      "status": "归档/基础功能部分实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "implementation": "messages.change",
+      "gap": "归档副本编辑；不改微信数据库",
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "已实现本地副本文字/时间/XML 编辑、删除和恢复；不写回微信"
+    },
+    {
+      "key": "getPendingMessageMutation",
+      "channel": "alpha:messages:mutation-pending",
+      "source": "out/preload/index.js",
+      "line": 101,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "acknowledgeMessageMutation",
+      "channel": "alpha:messages:mutation-acknowledge",
+      "source": "out/preload/index.js",
+      "line": 102,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getPendingResourceMaintenance",
+      "channel": "alpha:messages:resource-maintenance-pending",
+      "source": "out/preload/index.js",
+      "line": 103,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "acknowledgeResourceMaintenance",
+      "channel": "alpha:messages:resource-maintenance-acknowledge",
+      "source": "out/preload/index.js",
+      "line": 104,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "inspectResourceMaintenance",
+      "channel": "alpha:messages:resource-maintenance-inspect",
+      "source": "out/preload/index.js",
+      "line": 105,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "reconcileResourceMaintenance",
+      "channel": "alpha:messages:resource-maintenance-reconcile",
+      "source": "out/preload/index.js",
+      "line": 106,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "discoverPendingResourceMaintenance",
+      "channel": "alpha:messages:resource-maintenance-discover",
+      "source": "out/preload/index.js",
+      "line": 107,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listContacts",
+      "channel": "alpha:contacts:list",
+      "source": "out/preload/index.js",
+      "line": 108,
+      "module": "contacts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "通讯录与群",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/contactExportService.ts",
+        "src/pages/ContactsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "contactDirectory",
+      "channel": "alpha:contacts:directory",
+      "source": "out/preload/index.js",
+      "line": 109,
+      "module": "contacts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "通讯录与群",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/contactExportService.ts",
+        "src/pages/ContactsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listMoments",
+      "channel": "alpha:moments:list",
+      "source": "out/preload/index.js",
+      "line": 110,
+      "module": "moments",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "朋友圈",
+      "reference_sources": [
+        "electron/services/snsService.ts",
+        "src/pages/SnsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listMomentAuthors",
+      "channel": "alpha:moments:authors",
+      "source": "out/preload/index.js",
+      "line": 111,
+      "module": "moments",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "朋友圈",
+      "reference_sources": [
+        "electron/services/snsService.ts",
+        "src/pages/SnsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "momentDayCounts",
+      "channel": "alpha:moments:day-counts",
+      "source": "out/preload/index.js",
+      "line": 112,
+      "module": "moments",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "朋友圈",
+      "reference_sources": [
+        "electron/services/snsService.ts",
+        "src/pages/SnsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getMomentsAntiDeleteStatus",
+      "channel": "alpha:moments:anti-delete-status",
+      "source": "out/preload/index.js",
+      "line": 113,
+      "module": "moments",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "朋友圈",
+      "reference_sources": [
+        "electron/services/snsService.ts",
+        "src/pages/SnsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "manageMessageAntiRecall",
+      "channel": "alpha:messages:anti-recall-manage",
+      "source": "out/preload/index.js",
+      "line": 114,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listMessageRecallRecords",
+      "channel": "alpha:messages:recall-records-list",
+      "source": "out/preload/index.js",
+      "line": 115,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "messageAntiRecallStatuses",
+      "channel": "alpha:messages:anti-recall-statuses",
+      "source": "out/preload/index.js",
+      "line": 116,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "setMomentsAntiDeleteEnabled",
+      "channel": "alpha:moments:anti-delete-set-enabled",
+      "source": "out/preload/index.js",
+      "line": 117,
+      "module": "moments",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "朋友圈",
+      "reference_sources": [
+        "electron/services/snsService.ts",
+        "src/pages/SnsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getImageMediaStatus",
+      "channel": "alpha:media:image-status",
+      "source": "out/preload/index.js",
+      "line": 118,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "readImageMedia",
+      "channel": "alpha:media:read-image",
+      "source": "out/preload/index.js",
+      "line": 119,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "readPlaybackMedia",
+      "channel": "alpha:media:read-playback",
+      "source": "out/preload/index.js",
+      "line": 120,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "saveAttachment",
+      "channel": "alpha:media:save-attachment",
+      "source": "out/preload/index.js",
+      "line": 121,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "saveImageMedia",
+      "channel": "alpha:media:save-image",
+      "source": "out/preload/index.js",
+      "line": 122,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "showImageViewer",
+      "channel": "alpha:media:show-image-viewer",
+      "source": "out/preload/index.js",
+      "line": 123,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "imageViewerLocate",
+      "channel": "alpha:media:image-viewer-locate",
+      "source": "out/preload/index.js",
+      "line": 124,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "imageViewerStep",
+      "channel": "alpha:media:image-viewer-step",
+      "source": "out/preload/index.js",
+      "line": 125,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "imageViewerFetch",
+      "channel": "alpha:media:image-viewer-fetch",
+      "source": "out/preload/index.js",
+      "line": 126,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "startCdnMediaFetch",
+      "channel": "alpha:media:cdn-fetch-start",
+      "source": "out/preload/index.js",
+      "line": 127,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getCdnMediaFetch",
+      "channel": "alpha:media:cdn-fetch-get",
+      "source": "out/preload/index.js",
+      "line": 128,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelCdnMediaFetch",
+      "channel": "alpha:media:cdn-fetch-cancel",
+      "source": "out/preload/index.js",
+      "line": 129,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "showMomentViewer",
+      "channel": "alpha:media:show-moment-viewer",
+      "source": "out/preload/index.js",
+      "line": 130,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "configureImageKeyAuto",
+      "channel": "alpha:media:image-key-auto",
+      "source": "out/preload/index.js",
+      "line": 131,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "configureImageKeyMemory",
+      "channel": "alpha:media:image-key-memory",
+      "source": "out/preload/index.js",
+      "line": 132,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "configureImageKeyManual",
+      "channel": "alpha:media:image-key-manual",
+      "source": "out/preload/index.js",
+      "line": 133,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "clearImageKey",
+      "channel": "alpha:media:image-key-clear",
+      "source": "out/preload/index.js",
+      "line": 134,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "startMaterialCapture",
+      "channel": "alpha:capture:start",
+      "source": "out/preload/index.js",
+      "line": 135,
+      "module": "capture",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "微信连接与文字发送",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "watchMaterialCapture",
+      "channel": "alpha:capture:watch",
+      "source": "out/preload/index.js",
+      "line": 136,
+      "module": "capture",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "微信连接与文字发送",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelMaterialCapture",
+      "channel": "alpha:capture:cancel",
+      "source": "out/preload/index.js",
+      "line": 137,
+      "module": "capture",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "微信连接与文字发送",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "materialCaptureComponentDownload",
+      "channel": "alpha:capture:component-download",
+      "source": "out/preload/index.js",
+      "line": 138,
+      "module": "capture",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "微信连接与文字发送",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "materialTextBundle",
+      "channel": "alpha:capture:text-bundle",
+      "source": "out/preload/index.js",
+      "line": 139,
+      "module": "capture",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "微信连接与文字发送",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listFavorites",
+      "channel": "alpha:favorites:list",
+      "source": "out/preload/index.js",
+      "line": 140,
+      "module": "favorites",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "收藏",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "favoritePage",
+      "channel": "alpha:favorites:page",
+      "source": "out/preload/index.js",
+      "line": 141,
+      "module": "favorites",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "收藏",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "resolveFavoriteMedia",
+      "channel": "alpha:favorites:media",
+      "source": "out/preload/index.js",
+      "line": 142,
+      "module": "favorites",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "收藏",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "favoriteMediaSlots",
+      "channel": "alpha:favorites:media-slots",
+      "source": "out/preload/index.js",
+      "line": 143,
+      "module": "favorites",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "收藏",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "contactProfile",
+      "channel": "alpha:contacts:profile",
+      "source": "out/preload/index.js",
+      "line": 144,
+      "module": "contacts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "通讯录与群",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/contactExportService.ts",
+        "src/pages/ContactsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chooseContactExportPath",
+      "channel": "alpha:contacts:export-path",
+      "source": "out/preload/index.js",
+      "line": 145,
+      "module": "contacts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "通讯录与群",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/contactExportService.ts",
+        "src/pages/ContactsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "exportContacts",
+      "channel": "alpha:contacts:export",
+      "source": "out/preload/index.js",
+      "line": 146,
+      "module": "contacts",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "通讯录与群",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/contactExportService.ts",
+        "src/pages/ContactsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chooseGroupMemberExportPath",
+      "channel": "alpha:group-members:export-path",
+      "source": "out/preload/index.js",
+      "line": 147,
+      "module": "group-members",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "通讯录与群",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/contactExportService.ts",
+        "src/pages/ContactsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "exportGroupMembers",
+      "channel": "alpha:group-members:export",
+      "source": "out/preload/index.js",
+      "line": 148,
+      "module": "group-members",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "通讯录与群",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/contactExportService.ts",
+        "src/pages/ContactsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listGeneralRecords",
+      "channel": "alpha:general-records:list",
+      "source": "out/preload/index.js",
+      "line": 149,
+      "module": "general-records",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "其他资料",
+      "reference_sources": [
+        "src/pages/ResourcesPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "analyzeConversation",
+      "channel": "alpha:conversations:analyze",
+      "source": "out/preload/index.js",
+      "line": 150,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "analyzeAnnual",
+      "channel": "alpha:analysis:annual",
+      "source": "out/preload/index.js",
+      "line": 151,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "startAggregateAnalysis",
+      "channel": "alpha:analysis:aggregate-start",
+      "source": "out/preload/index.js",
+      "line": 152,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "watchAggregateAnalysis",
+      "channel": "alpha:analysis:aggregate-watch",
+      "source": "out/preload/index.js",
+      "line": 153,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelAggregateAnalysis",
+      "channel": "alpha:analysis:aggregate-cancel",
+      "source": "out/preload/index.js",
+      "line": 154,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "loadSavedAggregate",
+      "channel": "alpha:analysis:aggregate-saved",
+      "source": "out/preload/index.js",
+      "line": 155,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getAnalyticsPreferences",
+      "channel": "alpha:analysis:preferences-get",
+      "source": "out/preload/index.js",
+      "line": 156,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "setAnalyticsExcluded",
+      "channel": "alpha:analysis:preferences-set-excluded",
+      "source": "out/preload/index.js",
+      "line": 157,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "captureReportRegion",
+      "channel": "alpha:analysis:report-capture",
+      "source": "out/preload/index.js",
+      "line": 158,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "saveReportImages",
+      "channel": "alpha:analysis:report-save",
+      "source": "out/preload/index.js",
+      "line": 159,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "saveReportImage",
+      "channel": "alpha:analysis:report-save-one",
+      "source": "out/preload/index.js",
+      "line": 160,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "saveReportText",
+      "channel": "alpha:analysis:report-save-text",
+      "source": "out/preload/index.js",
+      "line": 161,
+      "module": "analysis",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "聊天与年度分析",
+      "reference_sources": [
+        "electron/services/analyticsService.ts",
+        "electron/services/groupAnalyticsService.ts",
+        "electron/services/annualReportService.ts",
+        "electron/services/dualReportService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listGroupMembers",
+      "channel": "alpha:group-members:list",
+      "source": "out/preload/index.js",
+      "line": 162,
+      "module": "group-members",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "通讯录与群",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/contactExportService.ts",
+        "src/pages/ContactsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listGroupPinnedMessages",
+      "channel": "alpha:group-pins:list",
+      "source": "out/preload/index.js",
+      "line": 163,
+      "module": "group-pins",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "通讯录与群",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/contactExportService.ts",
+        "src/pages/ContactsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "locateMessageByServerId",
+      "channel": "alpha:messages:locate-by-server-id",
+      "source": "out/preload/index.js",
+      "line": 164,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "conversationDayCounts",
+      "channel": "alpha:conversations:day-counts",
+      "source": "out/preload/index.js",
+      "line": 165,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "browseConversationMessages",
+      "channel": "alpha:messages:browse-type",
+      "source": "out/preload/index.js",
+      "line": 166,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "browseAccountMedia",
+      "channel": "alpha:messages:browse-account-media",
+      "source": "out/preload/index.js",
+      "line": 167,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "openAttachment",
+      "channel": "alpha:media:open-attachment",
+      "source": "out/preload/index.js",
+      "line": 168,
+      "module": "media",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "媒体浏览与补齐",
+      "reference_sources": [
+        "electron/services/imageDecryptService.ts",
+        "electron/services/videoService.ts",
+        "electron/services/nativeImageDecrypt.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "exportRelationshipReport",
+      "channel": "alpha:conversations:export-analysis",
+      "source": "out/preload/index.js",
+      "line": 169,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "exportConversation",
+      "channel": "alpha:conversations:export",
+      "source": "out/preload/index.js",
+      "line": 170,
+      "module": "conversations",
+      "status": "归档/基础功能部分实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "implementation": "messages.export",
+      "gap": "归档四格式导出；媒体和区间尚未全对齐",
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chooseChatExportPath",
+      "channel": "alpha:conversations:export-path",
+      "source": "out/preload/index.js",
+      "line": 171,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chooseChatExportDirectory",
+      "channel": "alpha:conversations:export-directory",
+      "source": "out/preload/index.js",
+      "line": 172,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "revealChatExport",
+      "channel": "alpha:conversations:export-reveal",
+      "source": "out/preload/index.js",
+      "line": 173,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "readChatExportManifest",
+      "channel": "alpha:conversations:export-manifest",
+      "source": "out/preload/index.js",
+      "line": 174,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatExportStats",
+      "channel": "alpha:conversations:export-stats",
+      "source": "out/preload/index.js",
+      "line": 175,
+      "module": "conversations",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "会话列表",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatExportCapabilities",
+      "channel": "alpha:chat-export:capabilities",
+      "source": "out/preload/index.js",
+      "line": 176,
+      "module": "chat-export",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatExportStart",
+      "channel": "alpha:chat-export:start",
+      "source": "out/preload/index.js",
+      "line": 177,
+      "module": "chat-export",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatExportList",
+      "channel": "alpha:chat-export:list",
+      "source": "out/preload/index.js",
+      "line": 178,
+      "module": "chat-export",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatExportWatch",
+      "channel": "alpha:chat-export:watch",
+      "source": "out/preload/index.js",
+      "line": 179,
+      "module": "chat-export",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatExportUnwatch",
+      "channel": "alpha:chat-export:unwatch",
+      "source": "out/preload/index.js",
+      "line": 180,
+      "module": "chat-export",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatExportCancel",
+      "channel": "alpha:chat-export:cancel",
+      "source": "out/preload/index.js",
+      "line": 181,
+      "module": "chat-export",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chatExportSnapshot",
+      "channel": "alpha:chat-export:snapshot",
+      "source": "out/preload/index.js",
+      "line": 182,
+      "module": "chat-export",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "momentExportStart",
+      "channel": "alpha:moment-export:start",
+      "source": "out/preload/index.js",
+      "line": 183,
+      "module": "moment-export",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "朋友圈",
+      "reference_sources": [
+        "electron/services/snsService.ts",
+        "src/pages/SnsPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "recordExportStart",
+      "channel": "alpha:record-export:start",
+      "source": "out/preload/index.js",
+      "line": 184,
+      "module": "record-export",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "其他系统接口",
+      "reference_sources": [],
+      "reference_note": "未定位直接对应的 WeFlow 实现",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "startMaterialOfficialExport",
+      "channel": "alpha:jobs:start-material-official-export",
+      "source": "out/preload/index.js",
+      "line": 185,
+      "module": "jobs",
+      "status": "归档/基础功能部分实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "implementation": "articles.export",
+      "gap": "已有文章/历史清单导出；不自动枚举历史",
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "beginMaterialOfficialExport",
+      "channel": "alpha:jobs:begin-material-official-export",
+      "source": "out/preload/index.js",
+      "line": 186,
+      "module": "jobs",
+      "status": "归档/基础功能部分实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "implementation": "articles.import",
+      "gap": "已有文章/历史清单导入；不读取微信登录态",
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getMaterialOfficialExport",
+      "channel": "alpha:jobs:get-material-official-export",
+      "source": "out/preload/index.js",
+      "line": 187,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelMaterialOfficialExport",
+      "channel": "alpha:jobs:cancel-material-official-export",
+      "source": "out/preload/index.js",
+      "line": 188,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listMaterialOfficialExports",
+      "channel": "alpha:jobs:list-material-official-exports",
+      "source": "out/preload/index.js",
+      "line": 189,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "previewMaterialOfficialArticles",
+      "channel": "alpha:jobs:preview-material-official-articles",
+      "source": "out/preload/index.js",
+      "line": 190,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chooseOfficialExportDirectory",
+      "channel": "alpha:jobs:choose-official-export-directory",
+      "source": "out/preload/index.js",
+      "line": 191,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "saveOfficialExportDirectory",
+      "channel": "alpha:jobs:save-official-export-directory",
+      "source": "out/preload/index.js",
+      "line": 192,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listOfficialScheduleRecords",
+      "channel": "alpha:jobs:list-official-schedule-records",
+      "source": "out/preload/index.js",
+      "line": 193,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getOfficialScheduleRecord",
+      "channel": "alpha:jobs:get-official-schedule-record",
+      "source": "out/preload/index.js",
+      "line": 194,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelOfficialScheduleRecord",
+      "channel": "alpha:jobs:cancel-official-schedule-record",
+      "source": "out/preload/index.js",
+      "line": 195,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "archiveOfficialScheduleRecord",
+      "channel": "alpha:jobs:archive-official-schedule-record",
+      "source": "out/preload/index.js",
+      "line": 196,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listOfficialSchedulePlans",
+      "channel": "alpha:jobs:list-official-schedule-plans",
+      "source": "out/preload/index.js",
+      "line": 197,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listChatExportSchedules",
+      "channel": "alpha:jobs:list-chat-export-schedules",
+      "source": "out/preload/index.js",
+      "line": 198,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listChatExportRuns",
+      "channel": "alpha:jobs:list-chat-export-runs",
+      "source": "out/preload/index.js",
+      "line": 199,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getChatExportRun",
+      "channel": "alpha:jobs:get-chat-export-run",
+      "source": "out/preload/index.js",
+      "line": 200,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listChatExportAttempts",
+      "channel": "alpha:jobs:list-chat-export-attempts",
+      "source": "out/preload/index.js",
+      "line": 201,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getChatExportAttempt",
+      "channel": "alpha:jobs:get-chat-export-attempt",
+      "source": "out/preload/index.js",
+      "line": 202,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "retryChatExportAttempt",
+      "channel": "alpha:jobs:retry-chat-export-attempt",
+      "source": "out/preload/index.js",
+      "line": 203,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "revealChatExportRun",
+      "channel": "alpha:jobs:reveal-chat-export-run",
+      "source": "out/preload/index.js",
+      "line": 204,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "revealMaterialOfficialExport",
+      "channel": "alpha:jobs:reveal-material-official-export",
+      "source": "out/preload/index.js",
+      "line": 205,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getChatExportSchedule",
+      "channel": "alpha:jobs:get-chat-export-schedule",
+      "source": "out/preload/index.js",
+      "line": 206,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "saveChatExportSchedule",
+      "channel": "alpha:jobs:save-chat-export-schedule",
+      "source": "out/preload/index.js",
+      "line": 207,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "deleteChatExportSchedule",
+      "channel": "alpha:jobs:delete-chat-export-schedule",
+      "source": "out/preload/index.js",
+      "line": 208,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "runChatExportScheduleNow",
+      "channel": "alpha:jobs:run-chat-export-schedule-now",
+      "source": "out/preload/index.js",
+      "line": 209,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getOfficialSchedulePlan",
+      "channel": "alpha:jobs:get-official-schedule-plan",
+      "source": "out/preload/index.js",
+      "line": 210,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "saveOfficialSchedulePlan",
+      "channel": "alpha:jobs:save-official-schedule-plan",
+      "source": "out/preload/index.js",
+      "line": 211,
+      "module": "jobs",
+      "status": "归档/基础功能部分实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "implementation": "schedule.set",
+      "gap": "单一清单定时导出；非原版多计划和恢复机制",
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getPendingOfficialPlanCreate",
+      "channel": "alpha:jobs:get-pending-official-plan-create",
+      "source": "out/preload/index.js",
+      "line": 212,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "resolvePendingOfficialPlanCreate",
+      "channel": "alpha:jobs:resolve-pending-official-plan-create",
+      "source": "out/preload/index.js",
+      "line": 213,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "abandonPendingOfficialPlanCreate",
+      "channel": "alpha:jobs:abandon-pending-official-plan-create",
+      "source": "out/preload/index.js",
+      "line": 214,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "deleteOfficialSchedulePlan",
+      "channel": "alpha:jobs:delete-official-schedule-plan",
+      "source": "out/preload/index.js",
+      "line": 215,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "runOfficialSchedulePlanNow",
+      "channel": "alpha:jobs:run-official-schedule-plan-now",
+      "source": "out/preload/index.js",
+      "line": 216,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getJob",
+      "channel": "alpha:jobs:get",
+      "source": "out/preload/index.js",
+      "line": 217,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "watchJob",
+      "channel": "alpha:jobs:watch",
+      "source": "out/preload/index.js",
+      "line": 218,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelJob",
+      "channel": "alpha:jobs:cancel",
+      "source": "out/preload/index.js",
+      "line": 219,
+      "module": "jobs",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "导出与任务",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/exportRecordService.ts",
+        "src/pages/Export/ExportPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "startMaterialTextSend",
+      "channel": "alpha:messages:start-material-text",
+      "source": "out/preload/index.js",
+      "line": 220,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listPendingMaterialText",
+      "channel": "alpha:messages:list-pending-material-text",
+      "source": "out/preload/index.js",
+      "line": 221,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "recoverMaterialText",
+      "channel": "alpha:messages:recover-material-text",
+      "source": "out/preload/index.js",
+      "line": 222,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "dismissPendingMaterialText",
+      "channel": "alpha:messages:dismiss-pending-material-text",
+      "source": "out/preload/index.js",
+      "line": 223,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "watchMaterialTextSend",
+      "channel": "alpha:messages:watch-material-text",
+      "source": "out/preload/index.js",
+      "line": 224,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelMaterialTextSend",
+      "channel": "alpha:messages:cancel-material-text",
+      "source": "out/preload/index.js",
+      "line": 225,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "closeMaterialTextSession",
+      "channel": "alpha:messages:close-material-text-session",
+      "source": "out/preload/index.js",
+      "line": 226,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "materialTextChanged",
+      "channel": "alpha:messages:material-text-changed",
+      "source": "out/preload/index.js",
+      "line": 227,
+      "module": "messages",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 2,
+      "feature_group": "消息浏览与搜索",
+      "reference_sources": [
+        "electron/services/chatService.ts",
+        "electron/services/wcdbCore.ts",
+        "src/pages/ChatPage.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getTelemetryStatus",
+      "channel": "alpha:telemetry:status",
+      "source": "out/preload/index.js",
+      "line": 228,
+      "module": "telemetry",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "setTelemetryConsent",
+      "channel": "alpha:telemetry:set-consent",
+      "source": "out/preload/index.js",
+      "line": 229,
+      "module": "telemetry",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "flushTelemetry",
+      "channel": "alpha:telemetry:flush",
+      "source": "out/preload/index.js",
+      "line": 230,
+      "module": "telemetry",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getNotificationStatus",
+      "channel": "alpha:notifications:status",
+      "source": "out/preload/index.js",
+      "line": 231,
+      "module": "notifications",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "setNotificationEnabled",
+      "channel": "alpha:notifications:set-enabled",
+      "source": "out/preload/index.js",
+      "line": 232,
+      "module": "notifications",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getMessageNotificationSettings",
+      "channel": "alpha:notifications:message-settings",
+      "source": "out/preload/index.js",
+      "line": 233,
+      "module": "notifications",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "updateMessageNotificationSettings",
+      "channel": "alpha:notifications:update-message-settings",
+      "source": "out/preload/index.js",
+      "line": 234,
+      "module": "notifications",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "previewNotification",
+      "channel": "alpha:notifications:preview",
+      "source": "out/preload/index.js",
+      "line": 235,
+      "module": "notifications",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "reportNotificationView",
+      "channel": "alpha:notifications:view",
+      "source": "out/preload/index.js",
+      "line": 236,
+      "module": "notifications",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "openConversationRequested",
+      "channel": "alpha:notifications:open-conversation",
+      "source": "out/preload/index.js",
+      "line": 237,
+      "module": "notifications",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getAppLogStatus",
+      "channel": "alpha:log:status",
+      "source": "out/preload/index.js",
+      "line": 238,
+      "module": "log",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "setAppLogEnabled",
+      "channel": "alpha:log:set-enabled",
+      "source": "out/preload/index.js",
+      "line": 239,
+      "module": "log",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "revealAppLog",
+      "channel": "alpha:log:reveal",
+      "source": "out/preload/index.js",
+      "line": 240,
+      "module": "log",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "clearAppLog",
+      "channel": "alpha:log:clear",
+      "source": "out/preload/index.js",
+      "line": 241,
+      "module": "log",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "storageUsage",
+      "channel": "alpha:storage:usage",
+      "source": "out/preload/index.js",
+      "line": 242,
+      "module": "storage",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cacheDirectory",
+      "channel": "alpha:storage:cache-directory",
+      "source": "out/preload/index.js",
+      "line": 243,
+      "module": "storage",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chooseCacheDirectory",
+      "channel": "alpha:storage:choose-cache-directory",
+      "source": "out/preload/index.js",
+      "line": 244,
+      "module": "storage",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelCacheDirectoryChange",
+      "channel": "alpha:storage:cancel-cache-directory-change",
+      "source": "out/preload/index.js",
+      "line": 245,
+      "module": "storage",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelStorageUsage",
+      "channel": "alpha:storage:cancel-usage",
+      "source": "out/preload/index.js",
+      "line": 246,
+      "module": "storage",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "clearStorage",
+      "channel": "alpha:storage:clear",
+      "source": "out/preload/index.js",
+      "line": 247,
+      "module": "storage",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getWindowCloseBehavior",
+      "channel": "alpha:window:close-behavior",
+      "source": "out/preload/index.js",
+      "line": 248,
+      "module": "window",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "setWindowCloseBehavior",
+      "channel": "alpha:window:set-close-behavior",
+      "source": "out/preload/index.js",
+      "line": 249,
+      "module": "window",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getLaunchAtStartup",
+      "channel": "alpha:startup:launch-status",
+      "source": "out/preload/index.js",
+      "line": 250,
+      "module": "startup",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "setLaunchAtStartup",
+      "channel": "alpha:startup:set-launch",
+      "source": "out/preload/index.js",
+      "line": 251,
+      "module": "startup",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "setMainPageActive",
+      "channel": "alpha:window:main-page-active",
+      "source": "out/preload/index.js",
+      "line": 252,
+      "module": "window",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "rendererReady",
+      "channel": "alpha:window:renderer-ready",
+      "source": "out/preload/index.js",
+      "line": 253,
+      "module": "window",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "reportAppearance",
+      "channel": "alpha:window:report-appearance",
+      "source": "out/preload/index.js",
+      "line": 254,
+      "module": "window",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "respondWindowClose",
+      "channel": "alpha:window:respond-close",
+      "source": "out/preload/index.js",
+      "line": 255,
+      "module": "window",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "windowCloseRequested",
+      "channel": "alpha:window:close-requested",
+      "source": "out/preload/index.js",
+      "line": 256,
+      "module": "window",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "windowChromeControl",
+      "channel": "alpha:window-chrome:control",
+      "source": "out/preload/index.js",
+      "line": 259,
+      "module": "window-chrome",
+      "status": "归档/基础功能部分实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 0,
+      "implementation": "window.minimize / maximize / close",
+      "gap": "基本窗口控制已实现；事件协议未对齐",
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "窗口控制已实现；原版事件协议未完全对齐"
+    },
+    {
+      "key": "windowChromeState",
+      "channel": "alpha:window-chrome:state",
+      "source": "out/preload/index.js",
+      "line": 260,
+      "module": "window-chrome",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 0,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "windowChromeChanged",
+      "channel": "alpha:window-chrome:changed",
+      "source": "out/preload/index.js",
+      "line": 261,
+      "module": "window-chrome",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 0,
+      "feature_group": "设置与桌面",
+      "reference_sources": [
+        "src/pages/SettingsPage.tsx",
+        "electron/services/config.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getApplicationLockStatus",
+      "channel": "alpha:security:application-lock-status",
+      "source": "out/preload/index.js",
+      "line": 262,
+      "module": "security",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "应用锁与授权",
+      "reference_sources": [
+        "src/components/LockScreen.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "provisionApplicationLock",
+      "channel": "alpha:security:application-lock-provision",
+      "source": "out/preload/index.js",
+      "line": 263,
+      "module": "security",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "应用锁与授权",
+      "reference_sources": [
+        "src/components/LockScreen.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "unlockApplication",
+      "channel": "alpha:security:application-unlock",
+      "source": "out/preload/index.js",
+      "line": 264,
+      "module": "security",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "应用锁与授权",
+      "reference_sources": [
+        "src/components/LockScreen.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "lockApplication",
+      "channel": "alpha:security:application-lock",
+      "source": "out/preload/index.js",
+      "line": 265,
+      "module": "security",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "应用锁与授权",
+      "reference_sources": [
+        "src/components/LockScreen.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "configureApplicationLock",
+      "channel": "alpha:security:application-lock-configure",
+      "source": "out/preload/index.js",
+      "line": 266,
+      "module": "security",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "应用锁与授权",
+      "reference_sources": [
+        "src/components/LockScreen.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "resetApplicationLock",
+      "channel": "alpha:security:application-lock-reset",
+      "source": "out/preload/index.js",
+      "line": 267,
+      "module": "security",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "应用锁与授权",
+      "reference_sources": [
+        "src/components/LockScreen.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getCapabilities",
+      "channel": "alpha:license:capabilities",
+      "source": "out/preload/index.js",
+      "line": 268,
+      "module": "license",
+      "status": "独立替代设计",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "gap": "免费本地版本；没有原版授权功能，不提供伪造授权。",
+      "feature_group": "应用锁与授权",
+      "reference_sources": [
+        "src/components/LockScreen.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "activateLicense",
+      "channel": "alpha:license:activate",
+      "source": "out/preload/index.js",
+      "line": 269,
+      "module": "license",
+      "status": "独立替代设计",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "gap": "免费本地版本；没有原版授权功能，不提供伪造授权。",
+      "feature_group": "应用锁与授权",
+      "reference_sources": [
+        "src/components/LockScreen.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "refreshLicense",
+      "channel": "alpha:license:refresh",
+      "source": "out/preload/index.js",
+      "line": 270,
+      "module": "license",
+      "status": "独立替代设计",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "gap": "免费本地版本；没有原版授权功能，不提供伪造授权。",
+      "feature_group": "应用锁与授权",
+      "reference_sources": [
+        "src/components/LockScreen.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "deactivateLicense",
+      "channel": "alpha:license:deactivate",
+      "source": "out/preload/index.js",
+      "line": 271,
+      "module": "license",
+      "status": "独立替代设计",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "gap": "免费本地版本；没有原版授权功能，不提供伪造授权。",
+      "feature_group": "应用锁与授权",
+      "reference_sources": [
+        "src/components/LockScreen.tsx"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "inspectVoiceModel",
+      "channel": "alpha:voice:inspect-model",
+      "source": "out/preload/index.js",
+      "line": 272,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chooseVoiceModelDirectory",
+      "channel": "alpha:voice:choose-model-directory",
+      "source": "out/preload/index.js",
+      "line": 273,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "chooseVoiceGpuRuntimeDirectory",
+      "channel": "alpha:voice:choose-gpu-runtime-directory",
+      "source": "out/preload/index.js",
+      "line": 274,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "transcriptionRuntimeStatus",
+      "channel": "alpha:voice:runtime-status",
+      "source": "out/preload/index.js",
+      "line": 275,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "installTranscriptionRuntime",
+      "channel": "alpha:voice:runtime-install",
+      "source": "out/preload/index.js",
+      "line": 276,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelTranscriptionRuntime",
+      "channel": "alpha:voice:runtime-cancel",
+      "source": "out/preload/index.js",
+      "line": 277,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "voiceModelDownloadStatus",
+      "channel": "alpha:voice:model-download-status",
+      "source": "out/preload/index.js",
+      "line": 278,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "downloadVoiceModel",
+      "channel": "alpha:voice:model-download",
+      "source": "out/preload/index.js",
+      "line": 279,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelVoiceModelDownload",
+      "channel": "alpha:voice:model-download-cancel",
+      "source": "out/preload/index.js",
+      "line": 280,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "transcribeVoice",
+      "channel": "alpha:voice:transcribe",
+      "source": "out/preload/index.js",
+      "line": 281,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "transcribeVoiceBatch",
+      "channel": "alpha:voice:transcribe-batch",
+      "source": "out/preload/index.js",
+      "line": 282,
+      "module": "voice",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "语音",
+      "reference_sources": [
+        "electron/services/voiceTranscribeService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "startPersonaProfile",
+      "channel": "alpha:persona:profile-start",
+      "source": "out/preload/index.js",
+      "line": 283,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "watchPersonaProfile",
+      "channel": "alpha:persona:profile-watch",
+      "source": "out/preload/index.js",
+      "line": 284,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "cancelPersonaProfile",
+      "channel": "alpha:persona:profile-cancel",
+      "source": "out/preload/index.js",
+      "line": 285,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "createPersonaDraft",
+      "channel": "alpha:persona:draft-create",
+      "source": "out/preload/index.js",
+      "line": 286,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getPersonaDraftRecovery",
+      "channel": "alpha:persona:draft-recovery",
+      "source": "out/preload/index.js",
+      "line": 287,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "resolvePersonaDraft",
+      "channel": "alpha:persona:draft-resolve",
+      "source": "out/preload/index.js",
+      "line": 288,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "recoverPersonaDraft",
+      "channel": "alpha:persona:draft-recover",
+      "source": "out/preload/index.js",
+      "line": 289,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "getPersonaDraftResult",
+      "channel": "alpha:persona:draft-result",
+      "source": "out/preload/index.js",
+      "line": 290,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "approvePersonaDraft",
+      "channel": "alpha:persona:draft-approve",
+      "source": "out/preload/index.js",
+      "line": 291,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "rejectPersonaDraft",
+      "channel": "alpha:persona:draft-reject",
+      "source": "out/preload/index.js",
+      "line": 292,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "archivePersonaDraft",
+      "channel": "alpha:persona:draft-archive",
+      "source": "out/preload/index.js",
+      "line": 293,
+      "module": "persona",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "listAgentMemoryScopes",
+      "channel": "alpha:agent-memory:scopes-list",
+      "source": "out/preload/index.js",
+      "line": 294,
+      "module": "agent-memory",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "clearAgentMemoryScope",
+      "channel": "alpha:agent-memory:scope-clear",
+      "source": "out/preload/index.js",
+      "line": 295,
+      "module": "agent-memory",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    },
+    {
+      "key": "deleteAgentMemoryScope",
+      "channel": "alpha:agent-memory:scope-delete",
+      "source": "out/preload/index.js",
+      "line": 296,
+      "module": "agent-memory",
+      "status": "未实现",
+      "verification": "仅完成原版静态定位，未做原版运行等价验证",
+      "main_references": 1,
+      "feature_group": "AI 助手",
+      "reference_sources": [
+        "electron/services/agentModelLedService.ts",
+        "electron/services/agentMemoryService.ts"
+      ],
+      "reference_note": "存在相近模块的参考代码，尚不代表 Alpha 的该接口已复刻",
+      "source_rebuild_status": "未完成原版运行等价验收；参考源码或归档工具不能替代验收"
+    }
+  ],
+  "references": {
+    "alpha_releases": {
+      "url": "https://github.com/xunchahaha/alpha-releases",
+      "commit": "09232cbca892241fd3d2046957832a6b4d764ddc",
+      "role": "发布/文档仓库，没有可编译应用工程"
+    },
+    "weflow_main": {
+      "url": "https://github.com/hicccc77/WeFlow",
+      "commit": "b4d334d6accc7b4d92cb0c54124eaf67d61e9807",
+      "role": "应用源码；当前主分支不附带数据库、密钥等原生实现"
+    },
+    "weflow_reference": {
+      "url": "https://github.com/jacklilyhello/WeFlow",
+      "commit": "e5b7067aa0554151d2762c6f889dd47bc1bf2f46",
+      "role": "包含 Windows 原生二进制和旧密钥服务源码；待真机兼容验收"
+    }
+  },
+  "component_audit": {
+    "scope": "仅静态 PE 导出符号检查，不执行 DLL，不证明运行兼容性，不读取个人微信数据",
+    "main_commit": "b4d334d6accc7b4d92cb0c54124eaf67d61e9807",
+    "fork_commit": "e5b7067aa0554151d2762c6f889dd47bc1bf2f46",
+    "binary": "resources\\wcdb\\win32\\x64\\wcdb_api.dll",
+    "binary_sha256": "6397760da70de8062829fbe6a2ec01cf0616d6f2b334e6fe54873898f38f7ad7",
+    "requested_count": 94,
+    "available_count": 90,
+    "missing_count": 4,
+    "required_present": true,
+    "exports_available": [
+      "wcdb_ai_query_session_candidates",
+      "wcdb_check_message_anti_revoke_trigger",
+      "wcdb_check_sns_block_delete_trigger",
+      "wcdb_close_account",
+      "wcdb_close_message_cursor",
+      "wcdb_cloud_init",
+      "wcdb_cloud_report",
+      "wcdb_cloud_stop",
+      "wcdb_delete_message",
+      "wcdb_delete_sns_post",
+      "wcdb_exec_query",
+      "wcdb_export_table_snapshot",
+      "wcdb_fetch_message_batch",
+      "wcdb_free_string",
+      "wcdb_get_aggregate_stats",
+      "wcdb_get_annual_report_extras",
+      "wcdb_get_annual_report_stats",
+      "wcdb_get_available_years",
+      "wcdb_get_avatar_urls",
+      "wcdb_get_chat_room_ext_buffer",
+      "wcdb_get_contact",
+      "wcdb_get_contact_alias_map",
+      "wcdb_get_contact_friend_flags",
+      "wcdb_get_contact_status",
+      "wcdb_get_contact_type_counts",
+      "wcdb_get_contacts_compact",
+      "wcdb_get_db_status",
+      "wcdb_get_display_names",
+      "wcdb_get_dual_report_stats",
+      "wcdb_get_emoticon_caption",
+      "wcdb_get_emoticon_caption_strict",
+      "wcdb_get_emoticon_cdn_url",
+      "wcdb_get_group_member_count",
+      "wcdb_get_group_member_counts",
+      "wcdb_get_group_members",
+      "wcdb_get_group_nicknames",
+      "wcdb_get_group_stats",
+      "wcdb_get_head_image_buffers",
+      "wcdb_get_logs",
+      "wcdb_get_media_schema_summary",
+      "wcdb_get_message_by_id",
+      "wcdb_get_message_by_svrid",
+      "wcdb_get_message_count",
+      "wcdb_get_message_dates",
+      "wcdb_get_message_meta",
+      "wcdb_get_message_table_columns",
+      "wcdb_get_message_table_stats",
+      "wcdb_get_message_table_time_range",
+      "wcdb_get_message_tables",
+      "wcdb_get_messages",
+      "wcdb_get_messages_by_type",
+      "wcdb_get_monitor_pipe_name",
+      "wcdb_get_my_footprint_stats",
+      "wcdb_get_session_message_counts",
+      "wcdb_get_session_message_date_counts",
+      "wcdb_get_session_message_date_counts_batch",
+      "wcdb_get_session_message_type_stats",
+      "wcdb_get_session_message_type_stats_batch",
+      "wcdb_get_sessions",
+      "wcdb_get_sns_annual_stats",
+      "wcdb_get_sns_export_stats",
+      "wcdb_get_sns_timeline",
+      "wcdb_get_sns_usernames",
+      "wcdb_get_table_schema",
+      "wcdb_get_voice_data",
+      "wcdb_get_voice_data_batch",
+      "wcdb_import_table_snapshot",
+      "wcdb_import_table_snapshot_with_schema",
+      "wcdb_init",
+      "wcdb_install_message_anti_revoke_trigger",
+      "wcdb_install_sns_block_delete_trigger",
+      "wcdb_list_media_dbs",
+      "wcdb_list_message_dbs",
+      "wcdb_list_tables",
+      "wcdb_mark_all_sessions_read",
+      "wcdb_open_account",
+      "wcdb_open_message_cursor",
+      "wcdb_purge_memory",
+      "wcdb_resolve_image_hardlink",
+      "wcdb_resolve_image_hardlink_batch",
+      "wcdb_resolve_video_hardlink_md5",
+      "wcdb_resolve_video_hardlink_md5_batch",
+      "wcdb_scan_media_stream",
+      "wcdb_search_messages",
+      "wcdb_shutdown",
+      "wcdb_start_monitor_pipe",
+      "wcdb_stop_monitor_pipe",
+      "wcdb_uninstall_message_anti_revoke_trigger",
+      "wcdb_uninstall_sns_block_delete_trigger",
+      "wcdb_update_message"
+    ],
+    "exports_missing": [
+      "wcdb_insert_text_message",
+      "wcdb_reorder_sessions_by_time",
+      "wcdb_set_message_cursor_projection",
+      "wcdb_set_my_account_id"
+    ],
+    "dependent_dlls": [
+      "WCDB.dll",
+      "KERNEL32.dll",
+      "USER32.dll",
+      "MSVCP140.dll",
+      "WINHTTP.dll",
+      "api-ms-win-core-synch-l1-1-0.dll",
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "api-ms-win-core-processthreads-l1-1-0.dll",
+      "api-ms-win-core-sysinfo-l1-1-0.dll",
+      "api-ms-win-core-heap-l2-1-0.dll",
+      "api-ms-win-core-localization-l1-2-0.dll",
+      "api-ms-win-core-file-l1-1-0.dll",
+      "api-ms-win-core-file-l1-2-2.dll",
+      "api-ms-win-core-libraryloader-l1-2-0.dll",
+      "api-ms-win-core-file-l2-1-0.dll",
+      "api-ms-win-core-rtlsupport-l1-1-0.dll",
+      "api-ms-win-core-debug-l1-1-0.dll",
+      "api-ms-win-core-errorhandling-l1-1-0.dll",
+      "api-ms-win-core-processthreads-l1-1-1.dll",
+      "api-ms-win-core-profile-l1-1-0.dll",
+      "api-ms-win-core-interlocked-l1-1-0.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-filesystem-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-utility-l1-1-0.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll",
+      "api-ms-win-crt-time-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-locale-l1-1-0.dll",
+      "ole32.dll",
+      "OLEAUT32.dll",
+      "api-ms-win-core-winrt-l1-1-0.dll",
+      "api-ms-win-core-winrt-error-l1-1-1.dll"
+    ],
+    "license": "CC BY-NC-SA 4.0；需要保留署名和许可。Native 二进制的实现源码未随仓库提供。"
+  },
+  "development_stage": "独立源码数据库后端已接入；原生参考 WCDB 初始化失败后停用；全功能复刻未完成",
+  "independent_backend": {
+    "files": [
+      "electron/services/openDatabaseSnapshot.ts",
+      "electron/services/openWcdbCore.ts",
+      "electron/services/resilientWcdbCore.ts"
+    ],
+    "source_read_only": true,
+    "mutations": "private snapshot with durable recovery journal",
+    "real_wechat_4_1_15_56_verified": false
+  }
+}

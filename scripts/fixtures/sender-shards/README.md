@@ -1,0 +1,1 @@
+Synthetic SQLCipher 4 account. message_0 and message_1 deliberately assign different usernames to the same real_sender_id. The second shard uses Name2Id_v4 and contains an unknown sender/system message. No personal data. Key and independent generator provenance: ../sqlcipher/manifest.json.

@@ -1,0 +1,6 @@
+{
+  "source": "https://github.com/utelle/SQLite3MultipleCiphers/releases/download/v2.6.1/sqlite3mc-2.6.1-sqlite-3.54.0-win64.zip",
+  "sha256": "0183b85d2abc9e3418abd92736cb71355b2bc933f6cda6b56f91653e6628cd74",
+  "release_checksum_matched": true,
+  "note": "Matched SHA256SUMS; signature not independently verified"
+}

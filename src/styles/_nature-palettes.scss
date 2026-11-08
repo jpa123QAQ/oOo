@@ -1,0 +1,6 @@
+// Shared by the app and the independently themed assistant.
+$palettes: (
+  moss: (light: (primary:#656d5e,bg:#f8f8f4,panel:#ffffff,secondary:#f0f0ea,text:#282b27,muted:#73766e,line:#e0e2d9,hover:#edeee7,soft:#ebeee3), dark: (primary:#d0d3c3,bg:#1c1d1f,panel:#262729,secondary:#222325,text:#efefea,muted:#afb0a8,line:#3b3d3c,hover:#313331,soft:#373a34)),
+  sunset: (light: (primary:#a15e49,bg:#fcf9f5,panel:#ffffff,secondary:#f4ede6,text:#342e2b,muted:#84766e,line:#e8ded5,hover:#f2e8df,soft:#f3e3d7), dark: (primary:#e5b79e,bg:#211f20,panel:#2b2829,secondary:#262324,text:#f5eee9,muted:#bfb0a7,line:#453b39,hover:#393132,soft:#483a33)),
+  coast: (light: (primary:#48748a,bg:#f7fafb,panel:#ffffff,secondary:#edf3f5,text:#2b363c,muted:#6d7e85,line:#dce7eb,hover:#e8f1f4,soft:#e1eef3), dark: (primary:#acd0df,bg:#1a2024,panel:#242c31,secondary:#20272b,text:#edf3f5,muted:#a7b9c1,line:#37444c,hover:#2d3b42,soft:#32434c))
+);
