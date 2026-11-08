@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Home, MessageSquare, MessageSquareMore, BarChart3, FileText, Settings, Download, Aperture, UserCircle, Lock, LockOpen, ChevronUp, FolderClosed, Footprints, Users, ArchiveRestore, Sparkles, CircleHelp, Heart } from 'lucide-react'
+import { Home, MessageSquare, MessageSquareMore, BarChart3, FileText, Settings, Download, Aperture, UserCircle, Lock, LockOpen, ChevronUp, FolderClosed, Footprints, Users, ArchiveRestore, Sparkles, CircleHelp } from 'lucide-react'
 import { useAppStore } from '../stores/appStore'
 import * as configService from '../services/config'
 import { onExportSessionStatus, requestExportSessionStatus } from '../services/exportBridge'
@@ -458,12 +458,6 @@ function Sidebar({ collapsed }: SidebarProps) {
 
 
         </nav>
-        <div className="sidebar-support">
-          <NavLink to="/sponsor" className={`nav-item sponsor-nav ${isActive('/sponsor') ? 'active' : ''}`} title={collapsed ? '赞助' : undefined}>
-            <span className="nav-icon"><Heart size={20}/></span><span className="nav-label">赞助</span>
-          </NavLink>
-        </div>
-
         <div className="sidebar-footer">
           <button
             type="button"

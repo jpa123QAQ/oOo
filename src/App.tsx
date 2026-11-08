@@ -43,7 +43,6 @@ const ChatHistoryPage = lazy(() => import('./pages/ChatHistoryPage'))
 const NotificationWindow = lazy(() => import('./pages/NotificationWindow'))
 const AccountManagementPage = lazy(() => import('./pages/AccountManagementPage'))
 const BackupPage = lazy(() => import('./pages/BackupPage'))
-const SponsorPage = lazy(() => import('./pages/SponsorPage'))
 const RebuildAdvancedPage = lazy(() => import('./pages/RebuildAdvancedPage'))
 const InsightInboxPage = lazy(() => import('./pages/InsightInboxPage'))
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'))
@@ -885,10 +884,10 @@ function App() {
                 <Route path="/contacts" element={<ContactsPage />} />
                 <Route path="/resources" element={<ResourcesPage />} />
                 <Route path="/backup" element={<BackupPage />} />
-                <Route path="/sponsor" element={<SponsorPage />} />
                 <Route path="/advanced" element={<RebuildAdvancedPage />} />
                 <Route path="/chat-history/:sessionId/:messageId" element={<ChatHistoryPage />} />
                 <Route path="/chat-history-inline/:payloadId" element={<ChatHistoryPage />} />
+                <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
             </Suspense>
           </RouteGuard>

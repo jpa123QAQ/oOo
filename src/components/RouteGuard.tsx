@@ -6,7 +6,7 @@ interface RouteGuardProps {
   children: React.ReactNode
 }
 
-const PUBLIC_ROUTES = ['/', '/home', '/settings', '/account-management', '/advanced', '/sponsor']
+const PUBLIC_ROUTES = ['/', '/home', '/settings', '/account-management', '/advanced']
 
 function RouteGuard({ children }: RouteGuardProps) {
   const navigate = useNavigate()

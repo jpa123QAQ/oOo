@@ -1,11 +1,11 @@
-// Isolated renderer checks. Fixtures only; no real sender or payment action.
+// Isolated navigation, popup security, and virtualized-list checks. Fixtures only.
 module.exports = async ({app, profile}) => {
   const {BrowserWindow, ipcMain} = require('electron')
   const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict')
-  const report = {passed: false, syntheticAccountOnly: true, desktopCapture: false, checks: [], presentations: [], networkPayments: 0}
+  const report = {passed: false, syntheticAccountOnly: true, desktopCapture: false, checks: [], sidebarLayouts: [], realMessagesSent: 0}
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
   let win
-  const trace = stage => { report.stage = stage; fs.writeFileSync(path.join(profile, 'sponsor-performance-progress.json'), JSON.stringify(report)) }
+  const trace = stage => { report.stage = stage; fs.writeFileSync(path.join(profile, 'layout-performance-progress.json'), JSON.stringify(report)) }
   const until = async fn => {
     const end = Date.now() + 30000
     while (Date.now() < end) { const result = await fn(); if (result) return result; await pause(100) }
@@ -25,80 +25,53 @@ module.exports = async ({app, profile}) => {
       fs.writeFileSync(path.join(profile, name + '.png'), (await win.webContents.capturePage()).toPNG())
     }
     if (!process.argv.includes('--rebuild-list-performance-only')) {
-    trace('sponsor navigation')
-    assert.ok(await js("document.querySelector('.sidebar-support')?.previousElementSibling.classList.contains('nav-menu') && document.querySelector('.sidebar-support')?.nextElementSibling.classList.contains('sidebar-footer')"))
-    await js("document.querySelector('.sponsor-nav').click()")
-    await until(() => js("Boolean(document.querySelector('.sponsor-page'))"))
-    report.checks.push('赞助入口位于模块列表最下方，可打开独立赞助页面')
-    const layouts = new Set(), styles = ['default','rhine-lab','silicon','gravity','lens','lattice','overture','internal-beyond','orbital','nocturne','monograph','liquid-glass','moss','sunset','coast']
+    trace('removed feature link recovery')
+    await js("location.hash='/sponsor'")
+    await until(() => js("location.hash==='#/home' && Boolean(document.querySelector('[data-start-layout]'))"))
+    assert.equal(await js("Boolean(document.querySelector('.sidebar-support, .sponsor-page, .sponsor-zoom, a[href=\"#/sponsor\"]'))"), false)
+    report.checks.push('旧赞助地址返回首页；侧栏入口、独立页面及二维码弹窗均不再出现')
+    const styles = ['default','rhine-lab','silicon','gravity','lens','lattice','overture','internal-beyond','orbital','nocturne','monograph','liquid-glass','moss','sunset','coast']
     for (const style of styles) {
-      const modes = []
       for (const mode of ['light', 'dark']) {
-        trace('sponsor ' + style + ' ' + mode)
+        trace('sidebar layout ' + style + ' ' + mode)
         await js(`window.electronAPI.config.set('interfaceStyle',${JSON.stringify(style)})`)
         await js(`window.electronAPI.config.set('theme',${JSON.stringify(mode)})`)
-        await until(() => js(`document.documentElement.dataset.interfaceStyle===${JSON.stringify(style)} && document.documentElement.dataset.mode===${JSON.stringify(mode)}`))
-        await until(() => js("(()=>{const img=document.querySelector('.sponsor-card img');return img?.complete&&img.naturalWidth>100})()"))
-        const result = await js("(()=>{const page=document.querySelector('.sponsor-page'),frame=document.querySelector('.sponsor-card .sponsor-qr-frame'),img=frame.querySelector('img');return {layout:page.dataset.sponsorLayout,title:page.querySelector('h1').textContent,background:getComputedStyle(page).color,qrBackground:getComputedStyle(frame).backgroundColor,filter:getComputedStyle(img).filter,overflow:document.body.scrollWidth>innerWidth+1||page.scrollWidth>page.clientWidth+1}})()")
-        assert.equal(result.qrBackground, 'rgb(255, 255, 255)')
-        assert.equal(result.filter, 'none')
-        assert.equal(result.overflow, false)
-        assert.ok(await js("(()=>{const r=document.querySelector('.sponsor-nav').getBoundingClientRect(),sidebar=document.querySelector('.sidebar').getBoundingClientRect();return r.top>=sidebar.top&&r.bottom<=sidebar.bottom&&r.height>=36})()"))
-        layouts.add(result.layout); modes.push({mode, ...result})
-        await capture(`sponsor-${style}-${mode}`)
+        await until(() => js(`document.documentElement.dataset.interfaceStyle===${JSON.stringify(style)} && document.documentElement.dataset.mode===${JSON.stringify(mode)} && Boolean(document.querySelector('[data-start-layout="${style}"]'))`))
+        for (const [width, height] of [[1400, 900], [820, 680]]) {
+          win.setSize(width, height)
+          await pause(250)
+          const geometry = await js("(()=>{const sidebar=document.querySelector('.sidebar'),nav=sidebar.querySelector('.nav-menu'),footer=sidebar.querySelector('.sidebar-footer'),s=sidebar.getBoundingClientRect(),n=nav.getBoundingClientRect(),f=footer.getBoundingClientRect();return{overflow:document.body.scrollWidth>innerWidth+1,navigationVisible:n.left>=s.left&&n.right<=s.right+1,footerVisible:f.top>=s.top&&f.bottom<=s.bottom+1,sectionsDoNotOverlap:n.bottom<=f.top+1,removedEntry:!!sidebar.querySelector('a[href=\"#/sponsor\"]')||sidebar.textContent.includes('赞助')}})()")
+          assert.equal(geometry.overflow, false, style + ' sidebar overflow')
+          assert.equal(geometry.navigationVisible, true, style + ' navigation must fit inside sidebar')
+          assert.equal(geometry.footerVisible, true, style + ' footer must remain visible')
+          assert.equal(geometry.sectionsDoNotOverlap, true, style + ' navigation must not overlap footer')
+          assert.equal(geometry.removedEntry, false)
+          await js("document.querySelector('.title-sidebar-toggle').click()")
+          await until(() => js("document.querySelector('.sidebar').classList.contains('collapsed')"))
+          await pause(250)
+          const collapsedGeometry = await js("(()=>{const s=document.querySelector('.sidebar'),b=s.getBoundingClientRect(),f=s.querySelector('.sidebar-footer').getBoundingClientRect();return{scrollWidth:s.scrollWidth,clientWidth:s.clientWidth,footerVisible:f.top>=b.top&&f.bottom<=b.bottom+1,iconsVisible:[...s.querySelectorAll('.nav-icon')].every(icon=>{const r=icon.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right+1}),documentOverflow:document.body.scrollWidth>innerWidth+1}})()")
+          report.lastCollapsedGeometry = collapsedGeometry
+          assert.ok(collapsedGeometry.footerVisible && collapsedGeometry.iconsVisible && !collapsedGeometry.documentOverflow, style + ' collapsed navigation')
+          await js("document.querySelector('.title-sidebar-toggle').click()")
+          await until(() => js("!document.querySelector('.sidebar').classList.contains('collapsed')"))
+          await pause(250)
+          if (width === 1400) {
+            await capture(`start-${style}-${mode}`)
+          }
+          report.sidebarLayouts.push({style, mode, width, height, collapsed: collapsedGeometry, ...geometry})
+        }
       }
-      assert.notEqual(modes[0].background, modes[1].background, 'text must adapt to light and dark')
-      report.presentations.push({style, modes})
     }
-    assert.equal(layouts.size, styles.length)
-    report.checks.push('十五种赞助视觉、明暗配色、二维码纯白底及无横向溢出通过')
-    trace('enlarged QR dialog')
-    await js("document.querySelector('.sponsor-enlarge').focus();document.querySelector('.sponsor-enlarge').click()")
-    await until(() => js("document.querySelector('.sponsor-zoom').open"))
-    assert.equal(await js("getComputedStyle(document.querySelector('.sponsor-zoom')).animationName"), 'ooo-sponsor-pop')
-    await until(() => js("document.querySelector('.sponsor-zoom').getAnimations().filter(a=>a.animationName==='ooo-sponsor-pop').every(a=>a.playState==='finished')"))
-    const centered = () => js("(()=>{const r=document.querySelector('.sponsor-zoom').getBoundingClientRect();return Math.abs(r.left+r.width/2-innerWidth/2)<=1&&Math.abs(r.top+r.height/2-innerHeight/2)<=1&&r.width<=innerWidth-46&&r.height<=innerHeight-46})()")
-    assert.ok(await centered(), 'enlarged QR must be centered in the application window')
-    assert.equal(await js("document.activeElement.getAttribute('aria-label')"), '关闭二维码')
-    await capture('sponsor-enlarged')
-    win.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Escape'})
-    win.webContents.sendInputEvent({type: 'keyUp', keyCode: 'Escape'})
-    await until(() => js("!document.querySelector('.sponsor-zoom').open"))
-    assert.equal(await js("document.activeElement.className"), 'sponsor-enlarge')
-    await js("window.electronAPI.config.set('glassEffectEnabled',false)")
-    await until(() => js("document.documentElement.dataset.glass==='off'"))
-    assert.equal(await js("getComputedStyle(document.querySelector('.sponsor-card')).backdropFilter"), 'none')
-    await js("document.querySelector('.sponsor-enlarge').click()")
-    assert.equal(await js("getComputedStyle(document.querySelector('.sponsor-zoom'),'::backdrop').backdropFilter"), 'none')
-    await js("document.querySelector('[aria-label=\"关闭二维码\"]').click();window.electronAPI.config.set('glassEffectEnabled',true)")
-    report.checks.push('二维码居中弹出、淡入缩放动画、Esc关闭与焦点恢复通过；全局关闭玻璃同时关闭赞助页和弹层模糊')
-    win.setSize(820, 680)
-    for (const style of styles) {
-      trace('compact sponsor ' + style)
-      await js(`window.electronAPI.config.set('interfaceStyle',${JSON.stringify(style)})`)
-      await until(() => js(`document.documentElement.dataset.interfaceStyle===${JSON.stringify(style)}`))
-      assert.ok(await js("document.body.scrollWidth<=innerWidth+1 && document.querySelector('.sponsor-page').scrollWidth<=document.querySelector('.sponsor-page').clientWidth+1"))
-      assert.ok(await js("document.querySelector('.sponsor-nav').getBoundingClientRect().bottom<=document.querySelector('.sidebar-footer').getBoundingClientRect().top"))
-      assert.ok(await js("(()=>{const qr=document.querySelector('.sponsor-card .sponsor-qr-frame').getBoundingClientRect(),button=document.querySelector('.sponsor-enlarge').getBoundingClientRect();return qr.top>=0&&button.bottom<=innerHeight-8})()"), style + ' compact scan and enlarge controls must fit on the first screen')
-      await js("document.querySelector('.sponsor-enlarge').click()")
-      assert.ok(await centered(), style + ' compact QR dialog must remain centered')
-      await js("document.querySelector('[aria-label=\"关闭二维码\"]').click()")
-    }
-    report.qrCentering = {desktopViewport: [1400,900], compactViewport: [820,680], compactStyles: 12, centerTolerancePixels: 1, openingAnimation: 'fade and center-origin scale, 320ms'}
-    win.webContents.debugger.attach('1.3')
-    try {
-      await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]})
-      await js("document.querySelector('.sponsor-enlarge').click()")
-      await until(() => js("getComputedStyle(document.querySelector('.sponsor-zoom')).animationName==='none'"))
-      assert.ok(await centered())
-      await js("document.querySelector('[aria-label=\"关闭二维码\"]').click()")
-      report.qrCentering.reducedMotionRespected = true
-    } finally {
-      await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {features: []})
-      win.webContents.debugger.detach()
-    }
-    await capture('sponsor-compact'); win.setSize(1400, 900)
-    report.checks.push('十五种赞助页在820×680小窗口均无横向溢出')
+    report.checks.push('15种风格的明暗模式、桌面与小窗口侧栏均无溢出或重叠；菜单收起与展开正常')
+    win.setSize(1400, 900)
+    await js("window.electronAPI.config.set('interfaceStyle','coast');window.electronAPI.config.set('theme','light');window.electronAPI.config.set('aiInterfaceStyle','coast');location.hash='/ai'")
+    await until(() => js("Boolean(document.querySelector('.agent-page[data-ai-style=\"coast\"]')) && document.documentElement.dataset.mode==='light'"))
+    await capture('assistant-clean')
+    await js("location.hash='/home'")
+    await until(() => js("Boolean(document.querySelector('[data-start-layout]'))"))
+    await js("window.electronAPI.config.set('interfaceStyle','default');window.electronAPI.config.set('theme','light')")
+    await until(() => js("document.documentElement.dataset.interfaceStyle==='default' && document.documentElement.dataset.mode==='light'"))
+    await capture('navigation-clean')
 
     trace('untrusted release notes and glass lifecycle')
     win.webContents.send('app:updateAvailable', {version: '999.0.0', releaseNotes: '# 合成更新说明\n\n**正常排版**\n\n<img src="https://tracker.invalid/pixel" onerror="window.__unsafeReleaseExecuted=true">\n\n<script>window.__unsafeReleaseExecuted=true</script>\n\n[危险链接](javascript:alert%281%29)\n\n![追踪](https://tracker.invalid/pixel)'})
@@ -149,7 +122,7 @@ module.exports = async ({app, profile}) => {
     report.error = String(error?.stack || error)
     if (win && !win.isDestroyed()) try { fs.writeFileSync(path.join(profile, 'failure.png'), (await win.webContents.capturePage()).toPNG()) } catch {}
   } finally {
-    fs.writeFileSync(path.join(profile, 'sponsor-performance-result.json'), JSON.stringify(report, null, 2))
+    fs.writeFileSync(path.join(profile, 'layout-performance-result.json'), JSON.stringify(report, null, 2))
     app.exit(report.passed ? 0 : 1)
   }
 }
