@@ -8,6 +8,7 @@ import sys
 import re
 import time
 from collections import deque
+from contextlib import contextmanager
 from qt_accessibility import activate
 
 
@@ -161,8 +162,7 @@ class WeChatConnection:
             raise ValueError('微信输入框已有草稿，请处理草稿后再发送。')
         # Input and submission target the bound conversation's verified window.
         # It must not activate WeChat, move the pointer or change keyboard focus.
-        focus = None
-        try:
+        with background_submission_scope(editor, foreground):
             # Recheck before writing: the user may have edited or switched chats.
             editor, _ = self.controls(self.chat)
             if any(read_input_values(editor)):
@@ -186,9 +186,11 @@ class WeChatConnection:
                     raise ValueError('微信输入未通过核验，已保留草稿且未点击发送；请在微信中检查草稿。')
                 time.sleep(.08)
             try:
+                # Keep the Qt context through receipt checking: restoring it
+                # before posted Return events run would cancel the shortcut.
                 background_submit(button, check_editor, text=text, foreground=foreground)
-                # Qt's Invoke pattern may be a no-op. A click is not a receipt:
-                # require fresh, stable empty input before reporting submission.
+                # A queued key is not a receipt. Require fresh, stable empty
+                # input and never retry a submitted request.
                 deadline, cleared = time.monotonic() + 5.0, 0
                 while True:
                     current_editor, _ = self.controls(self.chat)
@@ -207,8 +209,6 @@ class WeChatConnection:
                 raise SubmissionUnknown('发送结果未知，请到微信核对，勿重复发送。') from error
             self.focus_preserved = foreground is not None and current_foreground() == int(foreground)
             return '已在后台提交给微信客户端' if self.focus_preserved else '已提交给微信客户端'
-        finally:
-            restore_foreground(focus)
 
 
 def clean_chat(value):
@@ -313,13 +313,81 @@ def button_action(button):
     return legacy.DoDefaultAction if legacy is not None else None
 
 
+def is_qt_chat_editor(editor):
+    return editor is not None and (
+        str(editor.ClassName).startswith('mmui::ChatInput')
+        or 'chat_input_field' in str(editor.AutomationId).split('.'))
+
+
+@contextmanager
+def background_submission_scope(editor, foreground=None):
+    """Temporarily supply Qt's input/shortcut context, without OS activation.
+
+    WM_SETFOCUS is a *notification* here, not SetFocus/SetForegroundWindow.
+    Qt's Windows plugin uses it to restore its internal focus object and
+    shortcut context. Windows keyboard focus, Z-order and cursor stay intact.
+    The Electron caller separately holds its foreground lock throughout send.
+    """
+    if not is_qt_chat_editor(editor):
+        yield
+        return
+    window = editor.GetTopLevelControl()
+    expected_foreground = current_foreground() if foreground is None else int(foreground)
+    assert_foreground(expected_foreground)
+    if not genuine_wechat(window):
+        raise SubmissionNotAttempted('微信窗口身份已变化，未提交。')
+    # Reuse the strict HWND/thread/PID checks before notifying any window.
+    try:
+        background_input_target(editor)
+    except Exception as error:
+        raise SubmissionNotAttempted(str(error)) from error
+    hwnd = window.NativeWindowHandle
+    # Do not alter an already genuine focus context.
+    if expected_foreground == hwnd or editor.HasKeyboardFocus:
+        yield
+        return
+    user32 = ctypes.windll.user32
+    user32.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t, wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t)]
+    user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+    user32.IsWindowEnabled.argtypes = [wintypes.HWND]
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    if not user32.IsWindowEnabled(hwnd) or user32.IsIconic(hwnd):
+        raise SubmissionNotAttempted('微信主窗口不可用，未提交；请关闭微信中的对话框或恢复窗口。')
+    def notify(message, other):
+        result = ctypes.c_size_t()
+        # Bounded IPC; a frozen client cannot freeze this helper indefinitely.
+        return bool(user32.SendMessageTimeoutW(hwnd, message, other or 0, 0, 0x02 | 0x20, 350, ctypes.byref(result)))
+    try:
+        if not notify(0x0007, expected_foreground):  # WM_SETFOCUS
+            raise SubmissionNotAttempted('微信未响应提交准备，文字已保留为草稿，未发送。')
+        deadline = time.monotonic() + .5
+        while not editor.HasKeyboardFocus:
+            assert_foreground(expected_foreground)
+            if time.monotonic() >= deadline:
+                raise SubmissionNotAttempted('微信未恢复发送快捷键上下文，文字已保留为草稿，未发送。')
+            time.sleep(.025)
+        assert_foreground(expected_foreground)
+        yield
+    finally:
+        # If the user actually switched to WeChat, retain its real focus. If
+        # notification timed out, also queue cleanup so a late focus-in cannot
+        # leave a stale internal active state after the window responds.
+        actual = current_foreground()
+        if actual != hwnd:
+            try:
+                restored = notify(0x0008, actual)  # WM_KILLFOCUS
+            except Exception:
+                restored = False
+            if not restored:
+                user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]
+                user32.PostMessageW(hwnd, 0x0008, actual or 0, 0)
+
+
 def background_submit(button, editor=None, *, text=None, foreground=None):
     window = button.GetTopLevelControl()
     if not genuine_wechat(window) or not button.IsEnabled:
         raise SubmissionNotAttempted('微信发送控件不可用，文字已保留，未提交。')
-    qt_editor = editor is not None and (
-        str(editor.ClassName).startswith('mmui::ChatInput')
-        or 'chat_input_field' in str(editor.AutomationId).split('.'))
+    qt_editor = is_qt_chat_editor(editor)
     if qt_editor:
         # WeChat 4.x may expose a legacy press action which returns normally but
         # does nothing in the background. Use one directed Return key pair on
@@ -408,7 +476,10 @@ def write_background_input(editor, text):
     user32 = ctypes.windll.user32
     # UIA SetValue activates this Qt client. Address only its existing focused
     # editor with UTF-16 character messages; never send Enter/key-down events.
-    data = normalize_input(text).encode('utf-16le')
+    # Bare LF is ignored by Qt's key-text path. A Unicode line separator is
+    # inserted as text, then normalizes back to LF on readback; unlike Return
+    # key events, it cannot trigger the send shortcut while composing.
+    data = normalize_input(text).replace('\n', '\u2028').encode('utf-16le')
     for offset in range(0,len(data),2):
         unit = int.from_bytes(data[offset:offset+2],'little')
         if not user32.PostMessageW(target,0x0102,unit,1):

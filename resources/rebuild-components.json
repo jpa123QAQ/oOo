@@ -14,7 +14,7 @@
     "welive/win32/x64/resources/win32/x64/wcdb_api.dll": "b7f1b97bd3931cee789f559eb7db545ad604eb67057f7c54489cb5915bc7028c",
     "keyscan/alpha-keyscan.exe": "5768893c4c967ccceb67205f55e21606136333a0e9efd095da13cb1b43d5c0c5",
     "sqlcipher/win32/x64/sqlite3mc_x64.dll": "683927db7e16cca301c5f2a236830de28c26b47f01d948f6abf2f0d60776ce4d",
-    "wechat-sender/alpha-wechat-sender.exe": "d5d6cf394404eda47be4a428f0098567af1327fd7178607a5fe434648c0dc9c2"
+    "wechat-sender/alpha-wechat-sender.exe": "3235d445f8f8bee786f53d76089338bc4954927cc706575fe8d6cc0877be6eec"
   },
   "components": {
     "wcdb": {
@@ -78,10 +78,10 @@
     "license": "GPL-3.0-or-later"
   },
   "sender_source": {
-    "sha256": "c569a31c1f77ab96b6cd2ea6a4943320da54b2dd35735295c5e17aaaadc7271c",
-    "revision": "connection-recovery-21",
+    "scope": "Candidate: scoped Qt internal input/shortcut focus notifications without SetFocus, SetForegroundWindow or global input. One directed Return pair, exact text readback, stable empty-input receipt, bounded cleanup and no retries. Local Qt fixture validation passed; live WeChat 4.1.15.56 acceptance is pending. This is not a verified live background-send claim.",
     "path": "wechat-sender/windows_sender.py",
     "accessibility_sha256": "3fe1469315c8273b8fd9f86629d65d72e0c9199f43013b2190e3cda01e6f273f",
-    "scope": "Read-only checks skip virtual session rows and history; replaced WeChat processes invalidate old bindings; stable empty-input receipt and no retries. Retains the rc.6 directed Return submit implementation, with its known failed live acceptance on WeChat 4.1.15.56. Rejected experimental Invoke, button-mouse and Return-character submit paths are excluded."
+    "revision": "qt-submit-context-22",
+    "sha256": "9a9d53d16c64c3f01a032afcea52fd558a8cb1e96569006753bd053eb1a1632b"
   }
 }

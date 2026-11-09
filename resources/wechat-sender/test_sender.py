@@ -401,7 +401,7 @@ class SenderTests(unittest.TestCase):
         with patch('windows_sender.genuine_wechat',return_value=True),patch('windows_sender.ctypes.windll.user32',user32),patch('windows_sender.time.sleep'):
             write_background_input(editor,'中\n🙂')
         self.assertEqual([c.args[1] for c in user32.PostMessageW.call_args_list],[0x0102]*4)
-        self.assertEqual([c.args[2] for c in user32.PostMessageW.call_args_list],[ord('中'),10,0xd83d,0xde42])
+        self.assertEqual([c.args[2] for c in user32.PostMessageW.call_args_list],[ord('中'),0x2028,0xd83d,0xde42])
         self.assertTrue(all(c.args[0]==99 for c in user32.PostMessageW.call_args_list))
         window.SetActive.assert_not_called();editor.SetFocus.assert_not_called()
 
@@ -498,6 +498,91 @@ class SenderTests(unittest.TestCase):
         self.assertEqual(user32.PostMessageW.call_count,2)
         button.GetInvokePattern.assert_not_called()
         user32.ScreenToClient.assert_not_called();user32.SetCursorPos.assert_not_called()
+
+
+class SubmissionScopeTests(unittest.TestCase):
+    def setUp(self):
+        self.editor = Mock(ClassName='mmui::ChatInputField', AutomationId='chat_input_field', HasKeyboardFocus=False)
+        self.editor.GetTopLevelControl.return_value = Mock(NativeWindowHandle=123)
+        self.user32 = Mock()
+        self.user32.IsWindowEnabled.return_value = True
+        self.user32.IsIconic.return_value = False
+        self.user32.SendMessageTimeoutW.side_effect = self.notify
+        self.addCleanup(patch.stopall)
+        patch('windows_sender.ctypes.windll.user32', self.user32).start()
+        patch('windows_sender.current_foreground', return_value=456).start()
+        patch('windows_sender.genuine_wechat', return_value=True).start()
+        patch('windows_sender.background_input_target', return_value=123).start()
+
+    def notify(self, _hwnd, message, *_args):
+        self.editor.HasKeyboardFocus = message == 7
+        return 1
+
+    def test_scope_restores_internal_focus_after_receipt_without_global_input(self):
+        from windows_sender import background_submission_scope
+        with background_submission_scope(self.editor, 456):
+            self.assertTrue(self.editor.HasKeyboardFocus)
+            self.assertEqual(self.user32.SendMessageTimeoutW.call_count, 1)
+        self.assertFalse(self.editor.HasKeyboardFocus)
+        self.assertEqual([call.args[1] for call in self.user32.SendMessageTimeoutW.call_args_list], [7, 8])
+        self.user32.SetForegroundWindow.assert_not_called()
+        self.user32.SetFocus.assert_not_called()
+        self.user32.SendInput.assert_not_called()
+        self.user32.PostMessageW.assert_not_called()
+
+    def test_scope_restores_on_submit_failure_without_retry(self):
+        from windows_sender import background_submission_scope
+        with self.assertRaises(SubmissionUnknown):
+            with background_submission_scope(self.editor, 456):
+                raise SubmissionUnknown('fixture failed')
+        self.assertFalse(self.editor.HasKeyboardFocus)
+        self.assertEqual(self.user32.SendMessageTimeoutW.call_count, 2)
+
+    def test_focus_timeout_never_enters_submission_and_still_restores(self):
+        from windows_sender import background_submission_scope, SubmissionNotAttempted
+        self.user32.SendMessageTimeoutW.side_effect = [0, 1]
+        entered = False
+        with self.assertRaises(SubmissionNotAttempted):
+            with background_submission_scope(self.editor, 456):
+                entered = True
+        self.assertFalse(entered)
+        self.assertEqual([call.args[1] for call in self.user32.SendMessageTimeoutW.call_args_list], [7, 8])
+
+    def test_cleanup_timeout_queues_only_focus_restoration_not_a_send(self):
+        from windows_sender import background_submission_scope
+        def notify(hwnd, message, *args):
+            if message == 8: return 0
+            return self.notify(hwnd, message, *args)
+        self.user32.SendMessageTimeoutW.side_effect = notify
+        with background_submission_scope(self.editor, 456): pass
+        self.user32.PostMessageW.assert_called_once_with(123, 8, 456, 0)
+
+    def test_actual_user_focus_in_wechat_is_not_overridden_by_cleanup(self):
+        from windows_sender import background_submission_scope
+        with background_submission_scope(self.editor, 456):
+            patch('windows_sender.current_foreground', return_value=123).start()
+        self.assertEqual(self.user32.SendMessageTimeoutW.call_count, 1)
+
+    def test_existing_internal_focus_is_left_untouched(self):
+        from windows_sender import background_submission_scope
+        self.editor.HasKeyboardFocus = True
+        with background_submission_scope(self.editor, 456): pass
+        self.user32.SendMessageTimeoutW.assert_not_called()
+
+    def test_minimized_or_modal_blocked_window_never_gets_synthetic_focus(self):
+        from windows_sender import background_submission_scope, SubmissionNotAttempted
+        for iconic, enabled in [(True, True), (False, False)]:
+            self.user32.IsIconic.return_value = iconic
+            self.user32.IsWindowEnabled.return_value = enabled
+            with self.assertRaises(SubmissionNotAttempted):
+                with background_submission_scope(self.editor, 456): self.fail('must not submit')
+        self.user32.SendMessageTimeoutW.assert_not_called()
+
+    def test_foreground_change_before_scoping_does_not_send_notifications(self):
+        from windows_sender import background_submission_scope
+        with self.assertRaisesRegex(ValueError, '窗口已切换'):
+            with background_submission_scope(self.editor, 789): self.fail('must not submit')
+        self.user32.SendMessageTimeoutW.assert_not_called()
 
 
 if __name__ == '__main__':

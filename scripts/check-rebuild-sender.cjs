@@ -1,6 +1,25 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),Module=require('node:module'),{buildSync}=require('esbuild');
 function load(file){const m=new Module(file,module);m.filename=file;m.paths=module.paths;m._compile(buildSync({entryPoints:[file],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text,file);return m.exports}
 const {WeChatSendCoordinator}=load(path.resolve(__dirname,'../electron/services/wechatSender.ts'));
+
+test('overlapping heartbeat requests share one native check and one recovery result', async () => {
+  let finish, checks = 0;
+  const t = setup({open: () => ({async request(method) {
+    if (method === 'connect') return {success: true};
+    checks++;
+    return new Promise(resolve => { finish = resolve });
+  }, close() {} })});
+  const connected = await t.coordinator.connect(1, 'friend');
+  const input = {session: 'friend', token: connected.token};
+  const pending = Array.from({length: 25}, () => t.coordinator.status(1, input));
+  assert.equal(checks, 1);
+  finish({success: false});
+  assert.ok((await Promise.all(pending)).every(result => result.recovering));
+  const next = t.coordinator.status(1, input);
+  assert.equal(checks, 2);
+  finish({success: true});
+  assert.equal((await next).success, true);
+});
 test('background focus guard releases exactly once and fails without locking when no foreground exists',()=>{const {acquireSenderFocusGuard}=load(path.resolve(__dirname,'../electron/services/wechatSender.ts'));const calls=[];const api=foreground=>()=>({load(){return{func(signature){return signature.includes('GetForegroundWindow')?()=>foreground:code=>{calls.push(code);return 1}}}}});assert.equal(acquireSenderFocusGuard(api(0)),null);assert.deepEqual(calls,[]);const guard=acquireSenderFocusGuard(api(123));if(process.platform==='win32'){assert.equal(guard.window,'123');guard.release();guard.release();assert.deepEqual(calls,[1,2])}else assert.equal(guard,null)});
 test('foreground permission targets only a valid helper PID and fails closed',()=>{const {grantSenderForeground}=load(path.resolve(__dirname,'../electron/services/wechatSender.ts'));let calls=[];const loader=()=>({load(name){assert.equal(name,'user32.dll');return{func(signature){assert.match(signature,/AllowSetForegroundWindow/);return pid=>{calls.push(pid);return 1}}}}});for(const pid of [undefined,null,0,-1,1.5,'123',0xffffffff])assert.equal(grantSenderForeground(pid,loader),false);assert.deepEqual(calls,[]);assert.equal(grantSenderForeground(123,loader),process.platform==='win32');assert.deepEqual(calls,process.platform==='win32'?[123]:[]);assert.equal(grantSenderForeground(123,()=>{throw Error('unavailable')}),false)});
 function setup(extra={}){let scope='account-a',calls=[],closed=0;const transport={async request(method,value){calls.push({method,value});return {success:true,message:'submitted'}},close(){closed++}},coordinator=new WeChatSendCoordinator({scope:()=>scope,sessions:async()=>[{username:'friend',displayName:'合成测试联系人'}],open:()=>transport,...extra});return {coordinator,calls,setScope:s=>scope=s,closed:()=>closed}}

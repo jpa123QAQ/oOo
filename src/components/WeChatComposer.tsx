@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Link2, Loader2, Send, Unplug } from 'lucide-react'
 import './WeChatComposer.scss'
 
-export default function WeChatComposer({ session, name, onSubmitted }: { session: string; name: string; onSubmitted?: () => void }) {
+const encoder = new TextEncoder()
+
+function WeChatComposer({ session, name, onSubmitted }: { session: string; name: string; onSubmitted?: () => void }) {
   const [text, setText] = useState('')
   const [token, setToken] = useState('')
   const [ready, setReady] = useState(false)
@@ -13,7 +15,7 @@ export default function WeChatComposer({ session, name, onSubmitted }: { session
   const inFlight = useRef(false), generation = useRef(0), mounted = useRef(true), paused = useRef(false)
   const connectRef = useRef<() => Promise<void>>(async () => {})
   const scheduleRef = useRef<(delay: number) => void>(() => {})
-  const bytes = new TextEncoder().encode(text).length
+  const bytes = useMemo(() => encoder.encode(text).length, [text])
 
   const updateConnection = (nextToken: string, nextReady: boolean) => {
     connection.current = { token: nextToken, ready: nextReady }
@@ -33,7 +35,7 @@ export default function WeChatComposer({ session, name, onSubmitted }: { session
     let cancelled = false, checking = false, attempts = 0
     const schedule = (delay: number) => {
       clearTimeout(timer)
-      if (!cancelled && !paused.current) timer = setTimeout(() => void tick(), delay)
+      if (!cancelled && !paused.current && document.visibilityState !== 'hidden') timer = setTimeout(() => void tick(), delay)
     }
     scheduleRef.current = schedule
     const connect = async () => {
@@ -68,7 +70,7 @@ export default function WeChatComposer({ session, name, onSubmitted }: { session
     }
     const tick = async () => {
       if (cancelled || paused.current) return
-      if (document.visibilityState === 'hidden') { schedule(5000); return }
+      if (document.visibilityState === 'hidden') return
       if (inFlight.current || checking) { schedule(1000); return }
       if (!connection.current.token) { await connect(); return }
       checking = true
@@ -103,7 +105,7 @@ export default function WeChatComposer({ session, name, onSubmitted }: { session
       }
     }
     connectRef.current = connect
-    const visible = () => { if (document.visibilityState !== 'hidden') schedule(250) }
+    const visible = () => { if (document.visibilityState === 'hidden') clearTimeout(timer); else schedule(250) }
     const unsubscribe = window.electronAPI.config.onChanged(({ key }) => {
       if (!['dbPath', 'decryptKey', 'myAccountId'].includes(key)) return
       generation.current++
@@ -143,7 +145,10 @@ export default function WeChatComposer({ session, name, onSubmitted }: { session
       if (result.success) {
         setText('')
         window.dispatchEvent(new Event('wechat-message-submitted'))
-        onSubmitted?.()
+        // A refresh callback failure cannot undo an already confirmed send.
+        // Keep it outside the transport failure handling to prevent false
+        // "unknown result" warnings and a subsequent duplicate manual send.
+        try { onSubmitted?.() } catch (error) { console.error('微信消息已提交，刷新回调失败', error) }
       } else if (result.uncertain) {
         paused.current = true
         updateConnection('', false)
@@ -176,3 +181,5 @@ export default function WeChatComposer({ session, name, onSubmitted }: { session
     </div>
   </section>
 }
+
+export default memo(WeChatComposer)

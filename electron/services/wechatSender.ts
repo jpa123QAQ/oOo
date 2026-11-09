@@ -34,7 +34,7 @@ export function acquireSenderFocusGuard(load = () => createRequire(__filename)('
 
 /** A binding belongs to one renderer, account and conversation. Nothing retries a send. */
 export class WeChatSendCoordinator {
-  private connections = new Map<number, { session: string; scope: string; token: string; helper: SenderTransport; busy: boolean; statusFailures: number; requests: Set<string> }>()
+  private connections = new Map<number, { session: string; scope: string; token: string; helper: SenderTransport; busy: boolean; statusFailures: number; requests: Set<string>; checking?: Promise<Result> }>()
   private generations = new Map<number, number>()
   private submitting = false
   private connecting = false
@@ -50,6 +50,16 @@ export class WeChatSendCoordinator {
     const binding = this.connections.get(owner)
     if (!binding || binding.scope !== this.deps.scope() || binding.session !== input?.session || binding.token !== input?.token) return { success: false, disconnected: true, error: '微信连接已失效，将自动重新连接' }
     if (binding.busy || this.submitting || this.connecting) return { success: true }
+    // Focus/visibility events and polling can arrive together. Share the
+    // entire check, including recovery bookkeeping, not only its pipe RPC.
+    if (binding.checking) return binding.checking
+    const checking = this.checkStatus(owner, binding).finally(() => {
+      if (binding.checking === checking) binding.checking = undefined
+    })
+    binding.checking = checking
+    return checking
+  }
+  private async checkStatus(owner: number, binding: NonNullable<ReturnType<typeof this.connections.get>>): Promise<Result> {
     try {
       const result = await binding.helper.request('status', '')
       if (this.connections.get(owner) !== binding) return { success: false, disconnected: true, error: '会话已切换' }
