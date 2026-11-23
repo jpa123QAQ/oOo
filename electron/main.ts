@@ -2135,18 +2135,34 @@ const runLegacySnsCacheMigration = async (
 
 // 注册 IPC 处理器
 function registerIpcHandlers() {
+  ipcMain.handle('relationshipAnalysis:load', async (_, session: unknown) => {
+    const { loadRelationshipAnalysis } = await import('./services/relationshipAnalysisService')
+    return loadRelationshipAnalysis(session)
+  })
+  ipcMain.handle('relationshipAnalysis:advise', async (_, session: unknown, goal: unknown, approved: unknown) => {
+    const { askRelationshipAdvice } = await import('./services/relationshipAnalysisService')
+    return askRelationshipAdvice(session, goal, approved)
+  })
+  ipcMain.handle('aiClone:profile', async (_, session: unknown) => {
+    const { loadCloneProfile } = await import('./services/relationshipAnalysisService')
+    return loadCloneProfile(session)
+  })
+  ipcMain.handle('aiClone:reply', async (_, session: unknown, turns: unknown, approved: unknown, trigger?: unknown) => {
+    const { requestCloneReply } = await import('./services/relationshipAnalysisService')
+    return requestCloneReply(session, turns, approved, trigger)
+  })
   const senderOwners = new Set<number>()
-  ipcMain.handle('wechatSender:connect', async (event, session: string) => {
+  ipcMain.handle('wechatSender:connect', async (event, session: string, allowSelection?: boolean, prepareBackground?: boolean) => {
     const owner = event.sender.id
     if (!senderOwners.has(owner)) {
       senderOwners.add(owner)
       event.sender.once('destroyed', () => { wechatSender.disconnect(owner); senderOwners.delete(owner) })
     }
-    return wechatSender.connect(owner, session)
+    return wechatSender.connect(owner, session, { allowSelection: allowSelection === true, prepareBackground: prepareBackground === true })
   })
   ipcMain.handle('wechatSender:send', (event, input) => wechatSender.send(event.sender.id, input))
   ipcMain.handle('wechatSender:status', (event, input) => wechatSender.status(event.sender.id, input))
-  ipcMain.handle('wechatSender:disconnect', event => wechatSender.disconnect(event.sender.id))
+  ipcMain.handle('wechatSender:disconnect', (event, reuse?: boolean) => wechatSender.disconnect(event.sender.id, reuse === true))
   const relayOneService = new RelayOneService(configService!)
   registerNotificationHandlers()
   ensureNotificationNavigateHandlerRegistered()

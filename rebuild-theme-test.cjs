@@ -1,5 +1,9 @@
 // Renderer acceptance in an isolated synthetic account. No network messages or desktop capture.
 module.exports=async({app,profile})=>{
+ if(process.argv.includes('--rebuild-conversation-tools-test'))return require('./rebuild-conversation-tools-test.cjs')({app,profile});
+ if(process.argv.includes('--rebuild-maintenance-test'))return require('./rebuild-maintenance-test.cjs')({app,profile});
+ if(process.argv.includes('--rebuild-incoming-test'))return require('./rebuild-incoming-checks.cjs')({app,profile});
+ if(process.argv.includes('--rebuild-group-test'))return require('./rebuild-group-test.cjs')({app,profile});
  if(process.argv.includes('--rebuild-popup-test'))return require('./rebuild-popup-checks.cjs')({app,profile});
  if(process.argv.includes('--rebuild-layout-performance-test'))return require('./rebuild-layout-performance-test.cjs')({app,profile});
  if(process.argv.includes('--rebuild-home-test'))return require('./rebuild-home-checks.cjs')({app,profile});

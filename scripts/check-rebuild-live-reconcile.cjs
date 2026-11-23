@@ -43,3 +43,21 @@ test('nested reaction edits and compound metadata changes are not hidden by the 
  const result=reconcile([original],[row(1,{reactions:[{members:['a']}],metadata:{voice:{duration:11}}})])
  assert.equal(result[0].reactions[0].members.length,1);assert.equal(result[0].metadata.voice.duration,11)
 })
+
+const liveSessions = {exports:{}}
+vm.runInNewContext(transformSync(fs.readFileSync(path.resolve(__dirname,'../src/utils/liveSessions.ts'),'utf8'),{loader:'ts',format:'cjs'}).code,{module:liveSessions,exports:liveSessions.exports})
+const incoming = liveSessions.exports.hasIncomingSessionActivity
+
+test('same-second messages and incoming reads with unchanged counters can notify', () => {
+  const previous = {username:'friend',lastTimestamp:100,unreadCount:1,summary:'previous',lastMsgType:1,lastMsgSender:'friend',selfAccountId:'self'}
+  assert.equal(incoming(previous, {...previous, unreadCount:2}), true)
+  assert.equal(incoming(previous, {...previous, summary:'another same-second message'}), true)
+  assert.equal(incoming(previous, {...previous, lastTimestamp:101}), true)
+  assert.equal(incoming(previous, {...previous, lastTimestamp:101, unreadCount:0}), true)
+  assert.equal(incoming(previous, {...previous, unreadCount:0}), false)
+  assert.equal(incoming(previous, {...previous}), false)
+  assert.equal(incoming(previous, {...previous, lastTimestamp:101, lastMsgSender:'accountId_self_abcd'}), false)
+  assert.equal(incoming(previous, {...previous, unreadCount:2, isMuted:true}), false)
+  assert.equal(incoming(previous, {...previous, unreadCount:2, isFolded:true}), false)
+  assert.equal(incoming(previous, {...previous, summary:'recalled',lastMsgType:10002}), false)
+})

@@ -2,7 +2,8 @@
  * the private snapshot and have a durable original-row journal for recovery.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, realpathSync, statSync, renameSync, unlinkSync, rmSync } from 'node:fs'
+import type { EventEmitter } from 'node:events'
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, realpathSync, statSync, renameSync, unlinkSync, rmSync, watch, type FSWatcher } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { DatabaseSync, constants } from 'node:sqlite'
 import { deserialize, serialize } from 'node:v8'
@@ -14,6 +15,7 @@ import { parseSnapshotSns } from './snapshotSns'
 import { snapshotMediaIdentifiers } from './snapshotMessageContent'
 import { SnapshotDualStats } from './snapshotDualStats'
 import { SnapshotFootprint, type FootprintOptions } from './snapshotFootprint'
+import { readSnapshotGroups, type SnapshotGroup } from './snapshotGroups'
 
 type Row = Record<string, any>
 type Entry = { source: string; relative: string; cached: string; db?: DatabaseSync; detached?: boolean; readers?: number; senderTable?: string | null; senderNames?: Map<string, string | null> }
@@ -24,6 +26,9 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const md5 = (value: string) => createHash('md5').update(value).digest('hex')
 const normalize = (value: any): any => typeof value === 'bigint' ? (value <= BigInt(Number.MAX_SAFE_INTEGER) && value >= BigInt(Number.MIN_SAFE_INTEGER) ? Number(value) : value.toString()) : value instanceof Uint8Array ? Buffer.from(value) : value
 const cleanRow = (row: Row): Row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, normalize(value)]))
+const SNAPSHOT_MONITOR_POLL_MS = 1000
+const SNAPSHOT_MONITOR_BATCH_MS = 40
+const watchedDatabase = /^(session|message_\d+|sns|sns_timeline)\.db$/i
 function integer(value: number, minimum = 0, maximum = Number.MAX_SAFE_INTEGER): number {
   if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new Error('查询参数超出有效范围')
   return value
@@ -33,6 +38,7 @@ export class OpenWcdbCore {
   private userDataPath = ''
   private resourcesPath = ''
   private snsCache?: { fingerprint: string; posts: ReturnType<typeof parseSnapshotSns>[]; skipped: number }
+  private groupCache?: { fingerprint: string; groups: Map<string, SnapshotGroup> }
   private root = ''
   private directory = ''
   private validationCache = ''
@@ -47,8 +53,7 @@ export class OpenWcdbCore {
   private mutationRevision = 0
   private cursors = new Map<number, Cursor>()
   private cursorViews = new Map<string, { entry: Entry; references: number }>()
-  private monitorTimer?: ReturnType<typeof setInterval>
-  private monitorCallback?: (type: string, json: string) => void
+  private stopMonitor?: () => void
 
   setPaths(resourcesPath: string, userDataPath: string): void { this.resourcesPath = resourcesPath; this.userDataPath = userDataPath }
   setMyAccountId(accountId: string): void { this.myAccountId = String(accountId || '') }
@@ -56,46 +61,102 @@ export class OpenWcdbCore {
   isReady(): boolean { return this.connected }
   getLastInitError(): string | null { return this.error }
   setMonitor(callback: (type: string, json: string) => void): boolean {
-    if (this.monitorTimer) clearInterval(this.monitorTimer)
-    this.monitorCallback = callback
+    this.stopMonitor?.()
+    this.stopMonitor = undefined
     if (!this.connected) return false
-    let previous = new Map(this.entries.map(entry => [entry.source, this.fingerprint(entry)])), pending = false, ticks = 0
-    let previousSns = new Map(this.entries.filter(entry=>/[/\\](?:sns|sns_timeline)\.db$/i.test(entry.source)).map(entry=>[entry.source,this.fingerprint(entry)])), pendingSns=false
-    this.monitorTimer = setInterval(() => {
-      if (!this.connected || this.monitorCallback !== callback) return
-      try {
-        if (++ticks % 5 === 0) {
-          // Discover newly created shards; they must authenticate before use.
-          this.keyring = loadDatabaseKeyring(this.userDataPath, dirname(this.root), this.key!.toString('hex'))
-          for (const source of this.files(this.root)) if (!this.entries.some(entry => entry.source === source)) {
-            const entry = { source, relative: relative(this.root, source), cached: join(this.directory, hash(relative(this.root, source)).slice(0, 32) + '.db') }
-            try { verifyOpenDatabaseKey(source, this.entryKey(entry)); this.entries.push(entry) } catch { /* Wait for a verified keyring, never guess another account's key. */ }
+
+    const monitorEntries = () => this.entries.filter(entry => watchedDatabase.test(basename(entry.source)))
+    const previous = new Map<string, string>()
+    for (const entry of monitorEntries()) {
+      try { previous.set(entry.source, this.fingerprint(entry)) } catch { /* Retry a rotating WAL on the first check. */ }
+    }
+    const watchers = new Map<string, FSWatcher>()
+    let settled = new Set<string>()
+    let batch: ReturnType<typeof setTimeout> | undefined
+    let discover = false, stopped = false, ticks = 0
+
+    const scan = (poll: boolean) => {
+      if (stopped) return
+      const changes = new Set<string>()
+      for (const entry of monitorEntries()) {
+        try {
+          const fingerprint = this.fingerprint(entry)
+          if (fingerprint !== previous.get(entry.source)) {
+            changes.add(basename(entry.source).toLowerCase())
+            previous.set(entry.source, fingerprint)
           }
+        } catch { /* A file can rotate between stat calls. Keep the old revision and retry. */ }
+      }
+      // Recheck once after a write event that may have arrived before commit.
+      const notify = new Set([...changes, ...(poll ? settled : [])])
+      settled = new Set([...(poll ? [] : settled), ...changes])
+      const sessionChanged = notify.has('session.db')
+      const messageChanged = [...notify].some(name => /^message_/i.test(name))
+      const source = 'open-snapshot'
+      if (sessionChanged || messageChanged) {
+        callback('update', JSON.stringify({ table: 'Session', sessionChanged, messageChanged, source, pollIntervalMs: SNAPSHOT_MONITOR_POLL_MS }))
+      }
+      if (notify.has('sns.db') || notify.has('sns_timeline.db')) {
+        callback('update', JSON.stringify({ table: 'SnsTimeLine', snsChanged: true, source, pollIntervalMs: SNAPSHOT_MONITOR_POLL_MS }))
+      }
+    }
+
+    const addWatches = () => {
+      for (const directory of new Set(monitorEntries().map(entry => dirname(entry.source)))) {
+        if (watchers.has(directory)) continue
+        try {
+          const watcher = watch(directory, { persistent: false }, (event, file) => {
+            const name = file?.replace(/-wal$/i, '')
+            if (stopped || (name && !watchedDatabase.test(name))) return
+            if (event === 'rename' && (!file || /\.db$/i.test(file))) discover = true
+            if (!batch) batch = setTimeout(() => {
+              batch = undefined
+              if (discover) refreshFiles()
+              scan(false)
+            }, SNAPSHOT_MONITOR_BATCH_MS)
+          }) as FSWatcher & EventEmitter
+          watcher.on('error', () => { watcher.close(); watchers.delete(directory) })
+          watchers.set(directory, watcher)
+        } catch { /* Polling remains active for volumes without directory notifications. */ }
+      }
+    }
+    const refreshFiles = () => {
+      discover = false
+      try {
+        // Discover new shards without trusting the name or opening another account.
+        this.keyring = loadDatabaseKeyring(this.userDataPath, dirname(this.root), this.key!.toString('hex'))
+        const existing = new Set(this.entries.map(entry => entry.source))
+        for (const source of this.files(this.root)) {
+          if (existing.has(source)) continue
+          const relativePath = relative(this.root, source)
+          const entry = { source, relative: relativePath, cached: join(this.directory, hash(relativePath).slice(0, 32) + '.db') }
+          try { verifyOpenDatabaseKey(source, this.entryKey(entry)); this.entries.push(entry) } catch { /* Await an authenticated file. */ }
         }
-        const next = new Map(this.entries.filter(entry => /(?:message_\d+|session)\.db$/i.test(entry.source)).map(entry => [entry.source, this.fingerprint(entry)]))
-        const changed = next.size !== [...previous.keys()].filter(file => /(?:message_\d+|session)\.db$/i.test(file)).length || [...next].some(([file, value]) => previous.get(file) !== value)
-        previous = next
-        if (changed || pending) callback('update', JSON.stringify({ table: 'Session', messageChanged: true, source: 'open-snapshot', pollIntervalMs: 1000 }))
-        pending = changed
-        const nextSns=new Map(this.entries.filter(entry=>/[/\\](?:sns|sns_timeline)\.db$/i.test(entry.source)).map(entry=>[entry.source,this.fingerprint(entry)]))
-        const snsChanged=nextSns.size!==previousSns.size||[...nextSns].some(([file,value])=>previousSns.get(file)!==value)
-        previousSns=nextSns
-        if(snsChanged||pendingSns)callback('update',JSON.stringify({table:'SnsTimeLine',snsChanged:true,source:'open-snapshot',pollIntervalMs:1000}))
-        pendingSns=snsChanged
-      } catch { /* A rotating WAL may disappear between stat calls; retry next tick. */ }
-    }, 1000)
-    this.monitorTimer.unref?.()
+        addWatches()
+      } catch { /* Directory may be unavailable during an account or disk transition. */ }
+    }
+    addWatches()
+    const poll = setInterval(() => {
+      if (discover || ++ticks % 5 === 0) refreshFiles()
+      scan(true)
+    }, SNAPSHOT_MONITOR_POLL_MS)
+    poll.unref?.()
+    this.stopMonitor = () => {
+      stopped = true
+      clearTimeout(batch)
+      clearInterval(poll)
+      for (const watcher of watchers.values()) watcher.close()
+    }
     return true
   }
   setLogEnabled(): void {}
   setLibPath(): void {}
-  getStatus() { return { backend: 'open-snapshot', sourceReadOnly: true, edits: 'private-snapshot', realtime: Boolean(this.monitorTimer), pollIntervalMs: 1000, unsupportedMethodsReturnFailure: true } }
+  getStatus() { return { backend: 'open-snapshot', sourceReadOnly: true, edits: 'private-snapshot', realtime: Boolean(this.stopMonitor), pollIntervalMs: SNAPSHOT_MONITOR_POLL_MS, unsupportedMethodsReturnFailure: true } }
 
   private fingerprint(entry: Entry): string {
     return [entry.source, entry.source + '-wal'].map(file => {
-      if (!existsSync(file)) return '-'
-      const value = statSync(file, { bigint: true })
-      return `${value.ino}:${value.size}:${value.mtimeNs}`
+      const value = statSync(file, { bigint: true, throwIfNoEntry: false })
+      return value ? `${value.ino}:${value.size}:${value.mtimeNs}` : '-'
     }).join('|')
   }
   private files(directory: string): string[] {
@@ -233,7 +294,7 @@ export class OpenWcdbCore {
     const expected = 'msg_' + md5(session)
     const result: Table[] = []
     for (const entry of this.entries.filter(entry => /^message_\d+\.db$/i.test(basename(entry.source)))) {
-      const name = this.tableNames(entry).find(name => name.toLowerCase() === expected)
+      const name = this.query(entry, "SELECT name FROM sqlite_master WHERE type='table' AND name=? COLLATE NOCASE LIMIT 1", [expected])[0]?.name
       if (name) result.push({ entry, name })
     }
     return result
@@ -316,9 +377,10 @@ export class OpenWcdbCore {
     }
   }
   close(): void {
-    if (this.monitorTimer) clearInterval(this.monitorTimer)
-    this.monitorTimer = undefined; this.monitorCallback = undefined
+    this.stopMonitor?.()
+    this.stopMonitor = undefined
     this.snsCache = undefined
+    this.groupCache = undefined
     for (const cursor of this.cursors.values()) this.releaseCursorSources(cursor.sources)
     this.cursors.clear()
     for (const entry of this.entries) { entry.db?.close(); entry.db = undefined }
@@ -335,6 +397,25 @@ export class OpenWcdbCore {
     const sessions = this.query(entry, `SELECT * FROM ${quote(table)}`)
     sessions.sort((a, b) => Number(b.sort_timestamp || b.last_timestamp || 0) - Number(a.sort_timestamp || a.last_timestamp || 0))
     return { success: true, sessions, ...this.getStatus() }
+  }
+
+  async getEmoticonCdnUrl(dbPath: string, md5: string) {
+    if (!/^[a-f0-9]{32}$/i.test(md5)) return { success: false, error: '表情标识无效' }
+    const entry = this.pick('emoticon', dbPath)
+    if (!/^(emoticon|emotion)\.db$/i.test(basename(entry.source))) return { success: false, error: '表情库路径无效' }
+    const urls = new Set<string>()
+    const tables = this.tableNames(entry).filter(name => /emoti(?:con|on)|emoji/i.test(name))
+    for (const table of tables) {
+      const columns = this.query(entry, `PRAGMA table_info(${quote(table)})`).map(row => String(row.name))
+      const hashColumn = columns.find(name => /^(md5|emoticon_?md5|emoji_?md5|md5_?str)$/i.test(name))
+      const urlColumn = columns.find(name => /^(cdn_?url|thumb_?url|url)$/i.test(name))
+      if (!hashColumn || !urlColumn) continue
+      const rows = this.query(entry, `SELECT DISTINCT ${quote(urlColumn)} AS url FROM ${quote(table)} WHERE ${quote(hashColumn)}=? COLLATE NOCASE LIMIT 4`, [md5])
+      for (const { url } of rows) {
+        if (typeof url === 'string' && /^https?:\/\//i.test(url)) urls.add(url)
+      }
+    }
+    return { success: true, ...(urls.size === 1 ? { url: [...urls][0] } : {}) }
   }
   async execQuery(kind: string, file: string | null, sql: string, parameters: any[] = []) {
     return { success: true, rows: this.query(this.pick(kind, file), sql, parameters) }
@@ -649,8 +730,49 @@ export class OpenWcdbCore {
   }
   async getContactsCompact(usernames: string[] = []) {
     const entry = this.pick('contact'), table = this.tableFor(entry, ['contact'])
-    const rows = this.query(entry, `SELECT * FROM ${quote(table)}`)
-    return { success: true, contacts: usernames.length ? rows.filter(row => usernames.includes(String(row.username || row.user_name))) : rows }
+    if (!usernames.length) return { success: true, contacts: this.query(entry, `SELECT * FROM ${quote(table)}`) }
+    const columns = this.query(entry, `PRAGMA table_info(${quote(table)})`).map(row => String(row.name))
+    const usernameColumn = columns.find(name => ['username', 'user_name'].includes(name.toLowerCase()))
+    if (!usernameColumn) throw Error('联系人账号字段尚未适配')
+    const names = [...new Set(usernames)], contacts: Row[] = []
+    for (let offset = 0; offset < names.length; offset += 500) {
+      const batch = names.slice(offset, offset + 500)
+      contacts.push(...this.query(entry, `SELECT * FROM ${quote(table)} WHERE ${quote(usernameColumn)} IN (${batch.map(() => '?').join(',')})`, batch))
+    }
+    return { success: true, contacts }
+  }
+  private snapshotGroups(): Map<string, SnapshotGroup> {
+    const entry = this.pick('contact'), db = this.database(entry)
+    const fingerprint = String((this.state!.prepare('SELECT fingerprint FROM snapshots WHERE source=?').get(entry.source) as Row)?.fingerprint || '')
+    if (!this.groupCache || this.groupCache.fingerprint !== fingerprint) this.groupCache = { fingerprint, groups: readSnapshotGroups(db) }
+    return this.groupCache.groups
+  }
+  async getGroupMembers(chatroomId: string) {
+    try {
+      const group = this.snapshotGroups().get(chatroomId)
+      if (!group || group.error) return { success: false, error: group?.error || '本地尚未保存该群成员资料，请在微信中查看该群后刷新' }
+      return { success: true, members: group.members.map(member => ({ ...member })) }
+    } catch (error) { return { success: false, error: String(error) } }
+  }
+  async getGroupMemberCount(chatroomId: string) {
+    const result = await this.getGroupMembers(chatroomId)
+    return result.success ? { success: true, count: result.members!.length } : { success: false, error: result.error }
+  }
+  async getGroupMemberCounts(chatroomIds: string[]) {
+    if (!chatroomIds.length) return { success: true, map: {} as Record<string, number> }
+    try {
+      const groups = this.snapshotGroups(), map: Record<string, number> = Object.create(null)
+      for (const id of new Set(chatroomIds)) { const group = groups.get(id); if (group && !group.error) map[id] = group.members.length }
+      return { success: true, map }
+    } catch (error) { return { success: false, error: String(error) } }
+  }
+  async getGroupNicknames(chatroomId: string) {
+    const result = await this.getGroupMembers(chatroomId)
+    return result.success ? { success: true, nicknames: Object.fromEntries(result.members!.filter(member => member.groupNickname).map(member => [member.username, member.groupNickname!])) } : { success: false, error: result.error }
+  }
+  async getChatRoomExtBuffer(chatroomId: string) {
+    try { const group = this.snapshotGroups().get(chatroomId); return group ? { success: true, extBuffer: group.extBuffer || '' } : { success: false, error: '本地暂无该群资料' } }
+    catch (error) { return { success: false, error: String(error) } }
   }
   async getContact(username: string) { return { success: true, contact: (await this.getContactsCompact([username])).contacts[0] || null } }
   async getContactTypeCounts() {

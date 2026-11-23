@@ -19,6 +19,7 @@ interface GroupChatInfo {
   username: string
   displayName: string
   memberCount: number
+  memberCountKnown?: boolean
   avatarUrl?: string
 }
 
@@ -1127,7 +1128,7 @@ function GroupAnalyticsPage() {
               </div>
               <div className="group-info">
                 <span className="group-name">{group.displayName}</span>
-                <span className="group-members">{group.memberCount} 位成员</span>
+                <span className="group-members">{group.memberCountKnown === false ? '人数未读取' : `${group.memberCount} 位成员`}</span>
               </div>
             </div>
           ))
@@ -1146,7 +1147,7 @@ function GroupAnalyticsPage() {
         <div className="selected-group-meta">
           <span className="group-summary-label">已选择群聊</span>
           <h2>{selectedGroup?.displayName}</h2>
-          <p>{selectedGroup?.memberCount} 位成员</p>
+          <p>{selectedGroup?.memberCountKnown === false ? '人数未读取' : `${selectedGroup?.memberCount ?? 0} 位成员`}</p>
         </div>
       </div>
       <div className="function-grid">

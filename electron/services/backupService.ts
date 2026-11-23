@@ -142,6 +142,26 @@ function hasResourceOptions(options: BackupOptions): boolean {
   return options.includeImages === true || options.includeVideos === true || options.includeFiles === true
 }
 
+function parseBackupManifest(contents: string): BackupManifest {
+  const manifest = JSON.parse(contents) as Partial<BackupManifest> | null
+  if (manifest?.type !== 'weflow-db-snapshots' || manifest.version !== 1) {
+    throw new Error('不支持的备份包格式')
+  }
+  const resources = manifest.resources
+  if (!manifest.source || typeof manifest.source.accountId !== 'string' ||
+    (manifest.appVersion !== undefined && typeof manifest.appVersion !== 'string') ||
+    !Array.isArray(manifest.databases) || manifest.databases.some(db =>
+      !db || typeof db.id !== 'string' || typeof db.kind !== 'string' || typeof db.relativePath !== 'string' ||
+      !Array.isArray(db.tables) || db.tables.some(table =>
+        !table || typeof table.name !== 'string' || typeof table.snapshotPath !== 'string')) ||
+    [resources?.images, resources?.videos, resources?.files].some(bucket =>
+      bucket !== undefined && (!Array.isArray(bucket) || bucket.some(entry =>
+        !entry || typeof entry.archivePath !== 'string' || typeof entry.targetRelativePath !== 'string')))) {
+    throw new Error('备份包清单不完整或损坏')
+  }
+  return manifest as BackupManifest
+}
+
 function normalizeArchivePath(value: string): string {
   return String(value || '').replace(/\\/g, '/')
 }
@@ -792,6 +812,10 @@ export class BackupService {
         }
       }
 
+      if (tableJobs.length === 0) {
+        throw new Error('当前连接没有可备份的数据库表。可在导出中心保存聊天记录。')
+      }
+
       let current = 0
       for (const job of tableJobs) {
         current++
@@ -888,11 +912,7 @@ export class BackupService {
       } as any)
       const manifestPath = join(extractDir, 'manifest.json')
       if (!existsSync(manifestPath)) return { success: false, error: '备份包缺少 manifest.json' }
-      const manifest = JSON.parse(await readFileAsync(manifestPath, 'utf8')) as BackupManifest
-      if (manifest?.type !== 'weflow-db-snapshots' || manifest.version !== 1) {
-        emitBackupProgress({ phase: 'failed', message: '不支持的备份包格式' })
-        return { success: false, error: '不支持的备份包格式' }
-      }
+      const manifest = parseBackupManifest(await readFileAsync(manifestPath, 'utf8'))
       emitBackupProgress({ phase: 'done', message: '备份包已读取' })
       return { success: true, manifest }
     } catch (e) {
@@ -1022,10 +1042,7 @@ export class BackupService {
       } as any)
       const manifestPath = join(extractDir, 'manifest.json')
       if (!existsSync(manifestPath)) return { success: false, error: '备份包缺少 manifest.json' }
-      const manifest = JSON.parse(await readFileAsync(manifestPath, 'utf8')) as BackupManifest
-      if (manifest?.type !== 'weflow-db-snapshots' || manifest.version !== 1) {
-        return { success: false, error: '不支持的备份包格式' }
-      }
+      const manifest = parseBackupManifest(await readFileAsync(manifestPath, 'utf8'))
       const rawTargetAccountId = String(manifest.source?.accountId || '').trim()
       const legacyAbsoluteAccountDir = rawTargetAccountId && (isAbsolute(rawTargetAccountId) || win32.isAbsolute(rawTargetAccountId) || posix.isAbsolute(rawTargetAccountId))
         ? (win32.isAbsolute(rawTargetAccountId) ? win32.basename(rawTargetAccountId) : posix.basename(rawTargetAccountId))
@@ -1053,6 +1070,9 @@ export class BackupService {
       emitBackupProgress({ phase: 'preparing', message: '正在连接目标数据库', detail: targetAccountId })
       const connected = await this.ensureConnected(configuredAccountId, configuredAccountDirName)
       if (!connected.success || !connected.dbStorage) return { success: false, error: connected.error || '数据库未连接' }
+      if ((await this.wcdbService.getBackendStatus())?.backend === 'open-snapshot') {
+        throw new Error('当前为本地只读副本，无法载入数据库备份。')
+      }
 
       const tableJobs = manifest.databases.flatMap(db => db.tables.map(table => ({ db, table })))
       const imageJobs = manifest.resources?.images || []
@@ -1061,6 +1081,7 @@ export class BackupService {
         ...(manifest.resources?.files || [])
       ]
       const totalRestoreJobs = tableJobs.length + imageJobs.length + plainResourceJobs.length
+      if (totalRestoreJobs === 0) throw new Error('备份包没有可载入的数据库表或资源')
       let inserted = 0
       let ignored = 0
       let skipped = 0

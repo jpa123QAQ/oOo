@@ -27,10 +27,28 @@ test('helper startup is bounded and queued unsent text is never reported as unce
   assert.equal(t.stats().focus,0);assert.equal(t.stats().stops,1);assert.equal(t.timers.size,0)
 })
 test('only the ready worker receives foreground selection permission',async()=>{
-  const t=fixture(),connect=t.api.request('connect','合成会话');t.ready()
+  const t=fixture(),connect=t.api.request('connect','合成会话',{allowSelection:true});t.ready()
   assert.deepEqual(t.grants,[77]);assert.equal(t.writes[0].allowSelection,true)
   t.reply({success:true,processId:77});assert.equal((await connect).success,true)
   t.api.close();assert.equal(t.timers.size,0)
+})
+test('automatic discovery never requests foreground selection permission', async () => {
+  const t = fixture(), connect = t.api.request('connect', '合成会话')
+  t.ready()
+  assert.deepEqual(t.grants, [])
+  assert.equal(t.writes[0].allowSelection, false)
+  t.reply({success: false, reason: 'controls-unavailable', error: '微信未提供发送控件'})
+  assert.equal((await connect).reason, 'controls-unavailable')
+  t.api.close()
+})
+test('a background connection can restore a minimized window without foreground permission', async () => {
+  const t = fixture(), connect = t.api.request('connect', '合成会话', {prepareBackground: true})
+  t.ready()
+  assert.deepEqual(t.grants, [])
+  assert.deepEqual(t.writes[0], {id: 1, method: 'connect', chat: '合成会话', allowSelection: false, prepareBackground: true})
+  t.reply({success: true, foregroundPreserved: true})
+  assert.equal((await connect).foregroundPreserved, true)
+  t.api.close()
 })
 test('duplicate heartbeats share one native request and send gets its own full deadline',async()=>{
   const t=fixture();t.ready();const a=t.api.request('status',''),b=t.api.request('status','')
@@ -50,9 +68,10 @@ test('a heartbeat timeout cannot dispatch or mislabel a queued send',async()=>{
 })
 test('a soft heartbeat failure cancels waiting input and allows read-only recovery',async()=>{
   const t=fixture();t.ready();const status=t.api.request('status',''),send=t.api.request('send','synthetic')
-  t.reply({success:false,error:'temporary window rebuild'})
+  t.reply({success:false,reason:'controls-unavailable',error:'temporary window rebuild'})
   assert.equal((await status).success,false);const result=await send
   assert.equal(result.recovering,true);assert.equal(result.uncertain,false);assert.equal(t.writes.length,1)
+  assert.equal(result.reason,'controls-unavailable')
   const probe=t.api.request('status','');t.reply();assert.equal((await probe).success,true)
   assert.equal(t.writes.length,2,'recovery must not replay the cancelled text');t.api.close()
 })

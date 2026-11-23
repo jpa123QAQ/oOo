@@ -1,5 +1,32 @@
 import type { ChatSession } from '../types/models'
 
+export function hasSessionActivity(previous: ChatSession | undefined, session: ChatSession): boolean {
+  return !previous || previous.lastTimestamp !== session.lastTimestamp ||
+    previous.summary !== session.summary || previous.lastMsgType !== session.lastMsgType ||
+    previous.lastMsgSender !== session.lastMsgSender || previous.unreadCount !== session.unreadCount
+}
+
+function normalizeAccountId(value?: string): string {
+  return String(value ?? '').trim().toLowerCase().replace(/^accountid_/, '').replace(/_[a-z0-9]{4}$/, '')
+}
+
+export function hasIncomingSessionActivity(previous: ChatSession | undefined, session: ChatSession): boolean {
+  if (!session.lastTimestamp || session.isMuted || session.isFolded ||
+    session.username.toLowerCase().includes('placeholder_foldgroup')) return false
+  const sender = normalizeAccountId(session.lastMsgSender)
+  const self = normalizeAccountId(session.selfAccountId)
+  if (sender && self && sender === self) return false
+  if (!previous) return session.unreadCount > 0
+  if (session.lastTimestamp < previous.lastTimestamp) return false
+  if (session.unreadCount > previous.unreadCount) return true
+  // An unread counter can stay the same after an older message was read.
+  // A desktop conversation can also mark a new incoming message read at once.
+  if (session.lastTimestamp > previous.lastTimestamp) return session.unreadCount > 0 || Boolean(sender && self)
+  return session.unreadCount > 0 &&
+    (session.summary !== previous.summary || session.lastMsgSender !== previous.lastMsgSender) &&
+    session.lastMsgType !== 10000 && session.lastMsgType !== 10002
+}
+
 function sameSession(previous: ChatSession, next: ChatSession): boolean {
   if (previous === next) return true
   // Session rows contain scalar metadata. A future object field is compared by

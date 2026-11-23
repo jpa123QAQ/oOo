@@ -103,7 +103,7 @@ const extractJsonObject = (raw: string): unknown => {
  */
 export const redactRelationshipJourneyTurn = (value: string): string => String(value || '')
   .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
-  .replace(/\baccountId_[a-z0-9_-]+\b/gi, '[账号]')
+  .replace(/\b(?:accountId|wxid)_[a-z0-9_-]+\b/gi, '[账号]')
   .replace(/https?:\/\/\S+|www\.\S+/gi, '[链接]')
   .replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, '[邮箱]')
   .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[地址]')

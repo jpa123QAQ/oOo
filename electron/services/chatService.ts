@@ -505,6 +505,7 @@ class ChatService {
   private readonly sessionDetailExtraCacheTtlMs = 5 * 60 * 1000
   private sessionStatusCache = new Map<string, { isFolded?: boolean; isMuted?: boolean; updatedAt: number }>()
   private readonly sessionStatusCacheTtlMs = 10 * 60 * 1000
+  private sessionRowsPending?: { scope: string; epoch: number; promise: ReturnType<typeof wcdbService.getSessions> }
   private sessionStatsCacheScope = ''
   private sessionStatsMemoryCache = new Map<string, SessionStatsCacheEntry>()
   private sessionStatsPendingBasic = new Map<string, Promise<ExportSessionStats>>()
@@ -1255,6 +1256,16 @@ class ChatService {
     }
   }
 
+  private readSessionRows(scope: string, epoch: number) {
+    const pending = this.sessionRowsPending
+    if (pending?.scope === scope && pending.epoch === epoch) return pending.promise
+    const promise = wcdbService.getSessions().finally(() => {
+      if (this.sessionRowsPending?.promise === promise) this.sessionRowsPending = undefined
+    })
+    this.sessionRowsPending = { scope, epoch, promise }
+    return promise
+  }
+
   /**
    * 获取会话列表（优化：先返回基础数据，不等待联系人信息加载）
    */
@@ -1272,11 +1283,11 @@ class ChatService {
       }
       this.refreshSessionMessageCountCacheScope()
 
-      let result = await wcdbService.getSessions()
+      let result = await this.readSessionRows(accountScope, accountCacheEpoch)
       if (!result.success && this.isMissingNativeContextError(result.error)) {
         // -2 is emitted by wcdb_api.dll when its process-wide native context is null.
         // Reopen once so pages recover from a stale context instead of remaining broken.
-        if (await this.recoverMissingNativeContext()) result = await wcdbService.getSessions()
+        if (await this.recoverMissingNativeContext()) result = await this.readSessionRows(accountScope, accountCacheEpoch)
       }
       if (!isCurrentAccount()) {
         return { success: false, error: '账号已切换，已丢弃过期会话结果' }
@@ -1397,8 +1408,8 @@ class ChatService {
           messageCountHint,
           displayName,
           avatarUrl,
-          lastMsgSender: row.last_msg_sender,
-          lastSenderDisplayName: row.last_sender_display_name,
+          lastMsgSender: row.last_msg_sender || row.lastMsgSender,
+          lastSenderDisplayName: row.last_sender_display_name || row.lastSenderDisplayName,
           selfAccountId: myAccountId
         }
 
@@ -3175,53 +3186,41 @@ class ChatService {
   /**
    * 尝试从 emoticon.db / emotion.db 恢复表情包 CDN URL
    */
-  private async fallbackEmoticon(msg: Message): Promise<void> {
-    if (!msg.emojiMd5) return
+  private async fallbackEmoticon(msg: Pick<Message, 'emojiMd5' | 'emojiCdnUrl' | 'emojiLocalPath'>): Promise<void> {
+    const md5 = String(msg.emojiMd5 || '').toLowerCase()
+    if (!/^[a-f0-9]{32}$/.test(md5)) return
+    const accountScope = this.getCacheAccountScope(), epoch = this.emojiCacheEpoch
+    if (!this.isEmojiCacheContextCurrent(accountScope, epoch)) return
+    this.findEmojiInLocalCache(msg)
+    if (msg.emojiLocalPath) return
 
     try {
       const dbPath = await this.findInternalEmoticonDb()
-      if (!dbPath) {
-        console.warn(`[ChatService] 表情包数据库未找到，无法恢复: md5=${msg.emojiMd5}`)
-        return
-      }
-
-      const urlResult = await wcdbService.getEmoticonCdnUrl(dbPath, msg.emojiMd5)
-      if (!urlResult.success) {
-        console.warn(`[ChatService] 表情包数据库查询失败: md5=${msg.emojiMd5}, db=${dbPath}`, urlResult.error)
-        return
-      }
-      if (urlResult.url) {
+      if (!dbPath || !this.isEmojiCacheContextCurrent(accountScope, epoch)) return
+      const urlResult = await wcdbService.getEmoticonCdnUrl(dbPath, md5)
+      if (urlResult.success && urlResult.url && this.isEmojiCacheContextCurrent(accountScope, epoch)) {
         msg.emojiCdnUrl = urlResult.url
-        return
       }
-
-      if (process.env.WEFLOW_DEBUG_EMOTICON_MISS === '1') {
-        console.warn(`[ChatService] 表情包数据库未命中: md5=${msg.emojiMd5}, db=${dbPath}`)
-      }
-      // 数据库未命中时，尝试从本地 emoji 缓存目录查找（转发的表情包只有 md5，无 CDN URL）
-      this.findEmojiInLocalCache(msg)
-
-    } catch (e) {
-      console.error(`[ChatService] 恢复表情包失败: md5=${msg.emojiMd5}`, e)
-    }
+    } catch { /* A missing optional index must not block the message. */ }
   }
 
   /**
    * 从本地 WeFlow emoji 缓存目录按 md5 查找文件
    */
-  private findEmojiInLocalCache(msg: Message): void {
-    if (!msg.emojiMd5) return
+  private findEmojiInLocalCache(msg: Pick<Message, 'emojiMd5' | 'emojiLocalPath'>): void {
+    const md5 = String(msg.emojiMd5 || '').toLowerCase()
+    if (!/^[a-f0-9]{32}$/.test(md5)) return
     const accountScope = this.getCacheAccountScope()
     const cacheDir = this.getEmojiCacheDir(accountScope)
     if (!existsSync(cacheDir)) return
 
     const extensions = ['.gif', '.png', '.webp', '.jpg', '.jpeg']
     for (const ext of extensions) {
-      const filePath = join(cacheDir, `${msg.emojiMd5}${ext}`)
+      const filePath = join(cacheDir, md5 + ext)
       if (existsSync(filePath)) {
         msg.emojiLocalPath = filePath
         // 同步写入内存缓存，避免重复查找
-        emojiCache.set(this.getEmojiMemoryKey(accountScope, msg.emojiMd5), filePath)
+        emojiCache.set(this.getEmojiMemoryKey(accountScope, md5), filePath)
         return
       }
     }
@@ -3239,9 +3238,9 @@ class ChatService {
     if (!accountDir) return null
 
     const candidates = [
-      // 1. 标准结构: root/accountId/db_storage/emoticon
-      join(rootDbPath, myAccountId, 'db_storage', 'emoticon', 'emoticon.db'),
-      join(rootDbPath, myAccountId, 'db_storage', 'emotion', 'emoticon.db'),
+      join(accountDir, 'db_storage', 'emoticon', 'emoticon.db'),
+      join(accountDir, 'db_storage', 'emotion', 'emoticon.db'),
+      join(accountDir, 'db_storage', 'emotion', 'emotion.db'),
     ]
 
     for (const p of candidates) {
@@ -6056,7 +6055,6 @@ class ChatService {
     if (isGroup) {
       stats.groupMyMessages = 0
       stats.groupActiveSpeakers = 0
-      stats.groupMemberCount = 0
       if (includeRelations) {
         stats.groupMutualFriends = 0
       }
@@ -6088,7 +6086,8 @@ class ChatService {
     if (isGroup) {
       const memberCountsResult = await wcdbService.getGroupMemberCounts([sessionId])
       const memberCountMap = memberCountsResult.success && memberCountsResult.map ? memberCountsResult.map : {}
-      stats.groupMemberCount = typeof memberCountMap[sessionId] === 'number' ? Math.max(0, Math.floor(memberCountMap[sessionId])) : 0
+      const count = memberCountMap[sessionId]
+      if (Number.isSafeInteger(count) && count >= 0) stats.groupMemberCount = count
     }
 
     if (includeRelations) {
@@ -6253,9 +6252,8 @@ class ChatService {
         }
         if (sessionId.endsWith('@chatroom')) {
           if (shouldLoadGroupMemberCount) {
-            stats.groupMemberCount = typeof memberCountMap[sessionId] === 'number'
-              ? Math.max(0, Math.floor(memberCountMap[sessionId]))
-              : 0
+            const count = memberCountMap[sessionId]
+            stats.groupMemberCount = Number.isSafeInteger(count) && count >= 0 ? count : undefined
           }
           if (includeRelations) {
             stats.groupMutualFriends = typeof groupMutualFriendMap[sessionId] === 'number'
@@ -9232,12 +9230,10 @@ class ChatService {
    * 下载并缓存表情包
    */
   async downloadEmoji(cdnUrl: string, md5?: string): Promise<{ success: boolean; localPath?: string; error?: string }> {
-    if (!cdnUrl) {
-      return { success: false, error: '无效的 CDN URL' }
-    }
-
-    // 生成缓存 key
-    const cacheKey = md5 || this.hashString(cdnUrl)
+    cdnUrl = typeof cdnUrl === 'string' ? cdnUrl : ''
+    const normalizedMd5 = typeof md5 === 'string' && /^[a-f0-9]{32}$/i.test(md5) ? md5.toLowerCase() : undefined
+    if (!cdnUrl && !normalizedMd5) return { success: false, error: '缺少表情标识' }
+    const cacheKey = normalizedMd5 || this.hashString(cdnUrl)
     const accountScope = this.getCacheAccountScope()
     const epoch = this.emojiCacheEpoch
     if (!this.isEmojiCacheContextCurrent(accountScope, epoch)) {
@@ -9279,7 +9275,18 @@ class ChatService {
     }
 
     // 开始下载
-    const downloadPromise = this.doDownloadEmoji(cdnUrl, cacheKey, cacheDir, accountScope, epoch)
+    const downloadPromise = (async () => {
+      let source = cdnUrl
+      if (!source) {
+        const recovered: Pick<Message, 'emojiMd5' | 'emojiCdnUrl' | 'emojiLocalPath'> = { emojiMd5: normalizedMd5 }
+        await this.fallbackEmoticon(recovered)
+        if (!this.isEmojiCacheContextCurrent(accountScope, epoch)) return null
+        if (recovered.emojiLocalPath) return recovered.emojiLocalPath
+        source = recovered.emojiCdnUrl || ''
+        if (!source) return null
+      }
+      return this.doDownloadEmoji(source, cacheKey, cacheDir, accountScope, epoch)
+    })()
     emojiDownloading.set(downloadingKey, downloadPromise)
 
     try {
@@ -9294,7 +9301,6 @@ class ChatService {
       }
       return { success: false, error: '下载失败' }
     } catch (e) {
-      console.error(`[ChatService] 表情包下载异常: url=${cdnUrl}, md5=${md5}`, e)
       if (emojiDownloading.get(downloadingKey) === downloadPromise) {
         emojiDownloading.delete(downloadingKey)
       }
@@ -9331,28 +9337,46 @@ class ChatService {
     cacheKey: string,
     cacheDir: string,
     accountScope: string,
-    epoch: number
+    epoch: number,
+    redirects = 0
   ): Promise<string | null> {
+    let target: URL
+    try {
+      target = new URL(url)
+      if (target.username || target.password || target.port || !['https:', 'http:'].includes(target.protocol) ||
+        !/(^|\.)(?:qq\.com|qpic\.cn|qlogo\.cn)$/i.test(target.hostname)) return Promise.resolve(null)
+    } catch { return Promise.resolve(null) }
     return new Promise((resolve) => {
-      const protocol = (url.startsWith('https') ? https : http) as typeof http
+      const protocol = (target.protocol === 'https:' ? https : http) as typeof http
 
-      const request = protocol.get(url, (response) => {
+      const request = protocol.get(target, (response) => {
         // 处理重定向
-        if (response.statusCode === 301 || response.statusCode === 302) {
+        if ([301, 302, 303, 307, 308].includes(response.statusCode || 0)) {
           const redirectUrl = response.headers.location
-          if (redirectUrl) {
-            this.doDownloadEmoji(redirectUrl, cacheKey, cacheDir, accountScope, epoch).then(resolve)
-            return
+          response.resume()
+          if (redirectUrl && redirects < 3) {
+            try {
+              void this.doDownloadEmoji(new URL(redirectUrl, target).href, cacheKey, cacheDir, accountScope, epoch, redirects + 1).then(resolve)
+            } catch { resolve(null) }
+          } else {
+            resolve(null)
           }
+          return
         }
 
         if (response.statusCode !== 200) {
+          response.resume()
           resolve(null)
           return
         }
 
         const chunks: Buffer[] = []
-        response.on('data', (chunk) => chunks.push(chunk))
+        let size = 0
+        response.on('data', (chunk: Buffer) => {
+          size += chunk.length
+          if (size > 20 * 1024 * 1024) { response.destroy(); resolve(null); return }
+          chunks.push(chunk)
+        })
         response.on('end', () => {
           const buffer = Buffer.concat(chunks)
           if (buffer.length === 0) {
@@ -9361,7 +9385,8 @@ class ChatService {
           }
 
           // 检测文件类型
-          const ext = this.detectImageExtension(buffer) || this.getExtFromUrl(url) || '.gif'
+          const ext = this.detectImageExtension(buffer)
+          if (!ext) { resolve(null); return }
           const filePath = join(cacheDir, `${cacheKey}${ext}`)
 
           try {
@@ -9415,20 +9440,6 @@ class ChatService {
       return '.webp'
     }
 
-    return null
-  }
-
-  /**
-   * 从 URL 获取扩展名
-   */
-  private getExtFromUrl(url: string): string | null {
-    try {
-      const pathname = new URL(url).pathname
-      const ext = extname(pathname).toLowerCase()
-      if (['.gif', '.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
-        return ext
-      }
-    } catch { }
     return null
   }
 

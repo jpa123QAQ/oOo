@@ -7,11 +7,19 @@ type CloseConfirmPayload = {
 
 // 暴露给渲染进程的 API
 contextBridge.exposeInMainWorld('electronAPI', {
+  relationshipAnalysis: {
+    load: (session: string) => ipcRenderer.invoke('relationshipAnalysis:load', session),
+    advise: (session: string, goal: string, approved: boolean) => ipcRenderer.invoke('relationshipAnalysis:advise', session, goal, approved)
+  },
+  aiClone: {
+    profile: (session: string) => ipcRenderer.invoke('aiClone:profile', session),
+    reply: (session: string, turns: unknown, approved: boolean, trigger?: unknown) => ipcRenderer.invoke('aiClone:reply', session, turns, approved, trigger)
+  },
   wechatSender: {
-    connect: (session: string) => ipcRenderer.invoke('wechatSender:connect', session),
+    connect: (session: string, allowSelection?: boolean, prepareBackground?: boolean) => ipcRenderer.invoke('wechatSender:connect', session, allowSelection, prepareBackground),
     status: (input: {session: string; token: string}) => ipcRenderer.invoke('wechatSender:status', input),
     send: (input: { session: string; token: string; requestId: string; text: string }) => ipcRenderer.invoke('wechatSender:send', input),
-    disconnect: () => ipcRenderer.invoke('wechatSender:disconnect')
+    disconnect: (reuse?: boolean) => ipcRenderer.invoke('wechatSender:disconnect', reuse)
   },
   transfers: {
     status: () => ipcRenderer.invoke('transfer:status'),

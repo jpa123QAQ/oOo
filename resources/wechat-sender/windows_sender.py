@@ -9,7 +9,20 @@ import re
 import time
 from collections import deque
 from contextlib import contextmanager
-from qt_accessibility import activate
+
+# uiautomation sets its own signatures on the shared ctypes.windll.
+# Keep sender bindings private so the modules cannot change each other.
+user32 = ctypes.WinDLL('user32')
+kernel32 = ctypes.WinDLL('kernel32')
+
+UIA_CHILDREN = 2
+UIA_DESCENDANTS = 4
+DRAFT_CHECK_INTERVAL = .025
+SW_SHOWNOACTIVATE = 4
+SW_SHOWMINNOACTIVE = 7
+HWND_BOTTOM = 1
+KEEP_WINDOW_GEOMETRY = 0x0001 | 0x0002  # SWP_NOSIZE | SWP_NOMOVE
+BACKGROUND_ORDER_FLAGS = KEEP_WINDOW_GEOMETRY | 0x0010 | 0x0200 | 0x4000
 
 
 class SubmissionUnknown(ValueError):
@@ -22,6 +35,58 @@ class SubmissionNotAttempted(ValueError):
 
 class WeChatClientChanged(ValueError):
     pass
+
+
+class ClientUnavailable(ValueError):
+    def __init__(self, reason, message):
+        super().__init__(message)
+        self.reason = reason
+
+
+def require_client_window(window):
+    hwnd = window.NativeWindowHandle
+    for name in ('IsWindowVisible', 'IsIconic', 'IsWindowEnabled'):
+        getattr(user32, name).argtypes = [wintypes.HWND]
+    if not hwnd or not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+        raise ClientUnavailable('window-unavailable', '请恢复微信主窗口后重试。')
+    if not user32.IsWindowEnabled(hwnd):
+        raise ClientUnavailable('window-unavailable', '请先关闭微信的弹窗，再重新连接。')
+
+
+@contextmanager
+def prepare_background_window(window, prepare):
+    if not prepare:
+        yield None
+        return
+    hwnd = window.NativeWindowHandle
+    for name in ('IsIconic', 'IsWindowVisible', 'IsWindowEnabled', 'IsWindow'):
+        getattr(user32, name).argtypes = [wintypes.HWND]
+    if not hwnd or not user32.IsIconic(hwnd):
+        yield None
+        return
+    foreground = current_foreground()
+    if not foreground or foreground == hwnd or not genuine_wechat(window) or not user32.IsWindowVisible(hwnd) or not user32.IsWindowEnabled(hwnd):
+        raise ClientUnavailable('window-unavailable', '微信主窗口暂时无法在后台恢复。')
+    user32.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    if not user32.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, BACKGROUND_ORDER_FLAGS):
+        raise ClientUnavailable('window-unavailable', '暂时无法将微信窗口保持在后台。')
+    if not user32.ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE):
+        raise ClientUnavailable('window-unavailable', '微信主窗口尚未响应后台连接。')
+    try:
+        deadline = time.monotonic() + .75
+        while user32.IsIconic(hwnd) and time.monotonic() < deadline and current_foreground() == foreground:
+            time.sleep(.025)
+        if current_foreground() != foreground or user32.IsIconic(hwnd):
+            raise ClientUnavailable('window-unavailable', '未能在保持当前窗口的情况下连接微信。')
+        if not user32.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, BACKGROUND_ORDER_FLAGS):
+            raise ClientUnavailable('window-unavailable', '微信窗口未能保持在后台，已停止连接。')
+        yield foreground
+    except Exception:
+        # A failed explicit attempt restores the user's original minimized state.
+        if current_foreground() == foreground and user32.IsWindow(hwnd):
+            user32.ShowWindowAsync(hwnd, SW_SHOWMINNOACTIVE)
+        raise
 
 
 def descendants(control, depth=20, limit=1600, skip_sessions=False):
@@ -44,7 +109,7 @@ def descendants(control, depth=20, limit=1600, skip_sessions=False):
 
 
 def genuine_wechat(control):
-    kernel = ctypes.windll.kernel32
+    kernel = kernel32
     kernel.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
     kernel.OpenProcess.restype = ctypes.c_void_p
     kernel.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_ulong)]
@@ -64,38 +129,59 @@ class WeChatConnection:
     def __init__(self):
         self.chat = ''
         self.client_pid = None
+        self.client_hwnd = None
 
-    def controls(self, chat, allow_select=False):
+    def controls(self, chat, allow_select=False, prepare_background=False):
         import uiautomation as auto
-        windows = wechat_windows(auto)
-        if len(windows) != 1:
-            raise ValueError('请登录微信并打开主窗口；当前未检测到唯一的微信窗口。')
-        if self.client_pid is not None and windows[0].ProcessId != self.client_pid:
-            raise WeChatClientChanged('微信进程已更换，旧连接已停止，正在重新核对账号与会话。')
-        controls = list(descendants(windows[0], depth=30, skip_sessions=True))
-        if len(controls) <= 2:
+        if self.client_hwnd:
+            window = auto.ControlFromHandle(self.client_hwnd)
+            if window is None or not genuine_wechat(window):
+                raise WeChatClientChanged('微信窗口已更换，正在重新核对会话。')
+        else:
+            windows = wechat_windows(auto)
+            if len(windows) != 1:
+                raise ClientUnavailable('window-unavailable', '请登录微信并打开唯一的微信主窗口。')
             window = windows[0]
-            def ready():
+        if self.client_pid is not None and (window.ProcessId != self.client_pid or window.NativeWindowHandle != self.client_hwnd):
+            raise WeChatClientChanged('微信窗口已更换，正在重新核对会话。')
+        with prepare_background_window(window, prepare_background) as foreground:
+            controls = self.read_composer(auto, window, chat, allow_select, foreground)
+            if foreground and current_foreground() != foreground:
+                raise ClientUnavailable('window-unavailable', '当前操作窗口已切换，已停止连接。')
+            return controls
+
+    def read_composer(self, auto, window, chat, allow_select, restored_foreground):
+        require_client_window(window)
+        editors, buttons, headers = composer_controls(auto, window)
+        if restored_foreground and (not editors or not buttons):
+            # Qt can rebuild its accessibility tree after its restore event.
+            deadline = time.monotonic() + .65
+            while time.monotonic() < deadline and current_foreground() == restored_foreground:
+                time.sleep(.05)
                 fresh = auto.ControlFromHandle(window.NativeWindowHandle)
-                return any(str(c.ClassName).startswith('mmui::') for c in descendants(fresh, depth=3, limit=40))
-            if not activate(window, ready):
-                raise ValueError('微信控件尚未就绪，自动连接将在微信窗口可用时重试。当前版本的无障碍标记未通过验证，未尝试发送。')
-            controls = list(descendants(auto.ControlFromHandle(window.NativeWindowHandle), depth=30, skip_sessions=True))
-        editors = [c for c in controls if c.ControlTypeName == 'EditControl' and clean_chat(c.Name) == chat and ('chat_input_field' in str(c.AutomationId).split('.') or str(c.ClassName) in ('mmui::ChatInputField', 'mmui::ChatInput'))]
-        if not editors:
-            editors = [c for c in controls if c.ControlTypeName == 'EditControl' and clean_chat(c.Name) == chat]
-        if not editors and allow_select:
-            focus = activate_wechat_window(windows[0])
+                if fresh is None:
+                    break
+                editors, buttons, headers = composer_controls(auto, fresh)
+                if editors and buttons:
+                    break
+        if not editors or not buttons:
+            raise ClientUnavailable('controls-unavailable', '当前微信未提供可核验的聊天输入框和发送按钮。可复制草稿到微信发送。')
+        if len(editors) != 1 or len(buttons) != 1:
+            raise ClientUnavailable('controls-unavailable', '微信发送区域无法唯一核对，请关闭微信的其他聊天窗口后重试。')
+        editor, button = editors[0], buttons[0]
+        editor_name = str(editor.Name or '').strip()
+        matches = chat in (editor_name, clean_chat(editor_name)) and all(str(c.Name).strip() == chat for c in headers)
+        if not matches and allow_select:
+            focus = activate_wechat_window(window)
             try:
                 return self.select_chat(chat)
             finally:
                 restore_foreground(focus)
-        buttons = [c for c in controls if c.ControlTypeName == 'ButtonControl' and c.Name in ('发送(S)', '发送', 'Send', 'Send (S)')]
-        if len(editors) != 1 or len(buttons) != 1:
-            raise ValueError('请在微信中打开当前同名会话后重新连接。若仍无法连接，此版本未暴露可用的发送控件。')
-        if value_pattern(editors[0]) is None:
-            raise ValueError('当前微信版本未提供可核验的输入控件。')
-        return editors[0], buttons[0]
+        if not matches:
+            raise ClientUnavailable('conversation-mismatch', '请在微信中打开与 oOo 当前所选相同的会话。')
+        if value_pattern(editor) is None:
+            raise ClientUnavailable('controls-unavailable', '微信输入框无法核对草稿。可复制草稿到微信发送。')
+        return editor, button
 
     def select_chat(self, chat):
         import uiautomation as auto
@@ -103,19 +189,19 @@ class WeChatConnection:
         if len(windows) != 1:
             raise ValueError('微信窗口已变化，已停止自动连接。')
         controls = list(descendants(windows[0], depth=30))
-        active = [c for c in controls if c.ControlTypeName == 'EditControl' and 'chat_input_field' in str(c.AutomationId).split('.')]
+        active = [c for c in controls if c.ControlTypeName == 'EditControl' and is_qt_chat_editor(c)]
         for editor in active:
             if any(read_input_values(editor)):
                 raise ValueError('微信当前输入框已有草稿，已保留草稿。处理后会自动连接。')
         # Only use an exact, unique visible session row. Never guess a recipient by pixels.
-        rows = [c for c in controls if c.ControlTypeName == 'ListItemControl' and str(c.Name).split('\n')[0].strip() == chat and 'session_item_' in str(c.AutomationId)]
+        rows = [c for c in controls if c.ControlTypeName == 'ListItemControl' and str(c.Name).split('\n')[0].strip() == chat and 'session_item_' in str(c.AutomationId) and not c.IsOffscreen]
         if len(rows) == 1:
             if select_session_row(rows[0]):
                 for _ in range(6):
                     time.sleep(.15)
                     try:
                         return self.controls(chat)
-                    except ValueError:
+                    except ClientUnavailable:
                         pass
         # A collapsed/virtualized session may be absent. Search only in an
         # empty, unambiguous local search field; never overwrite a user query.
@@ -140,13 +226,16 @@ class WeChatConnection:
                     field.SetValue('')
         raise ValueError('请在微信中打开当前同名会话后重新连接。若仍无法连接，此版本未暴露可用的发送控件。')
 
-    def connect(self, chat, allow_select=True):
+    def connect(self, chat, allow_select=False, prepare_background=False):
         if not isinstance(chat, str) or not chat.strip() or len(chat) > 256:
             raise ValueError('会话名称无效。')
         self.chat = ''
         self.client_pid = None
-        editor, _ = self.controls(chat, allow_select=allow_select)
-        self.client_pid = editor.GetTopLevelControl().ProcessId
+        self.client_hwnd = None
+        editor, _ = self.controls(chat, allow_select=allow_select, prepare_background=prepare_background)
+        window = editor.GetTopLevelControl()
+        self.client_pid = window.ProcessId
+        self.client_hwnd = window.NativeWindowHandle
         self.chat = chat
         return '已连接当前微信会话'
 
@@ -184,7 +273,7 @@ class WeChatConnection:
                     break
                 if time.monotonic() >= deadline:
                     raise ValueError('微信输入未通过核验，已保留草稿且未点击发送；请在微信中检查草稿。')
-                time.sleep(.08)
+                time.sleep(DRAFT_CHECK_INTERVAL)
             try:
                 # Keep the Qt context through receipt checking: restoring it
                 # before posted Return events run would cancel the shortcut.
@@ -199,7 +288,7 @@ class WeChatConnection:
                         break
                     if time.monotonic() >= deadline:
                         raise SubmissionUnknown('微信输入框未确认提交。')
-                    time.sleep(.08)
+                    time.sleep(DRAFT_CHECK_INTERVAL)
             except SubmissionNotAttempted:
                 # Preparation/queue rejection happened before a send action.
                 # Keep both drafts and report this accurately, without retries.
@@ -215,14 +304,89 @@ def clean_chat(value):
     return re.sub(r'(?:(?:长按|按住)鼠标\s*)?语音输入(?:文字)?$', '', str(value or '')).strip()
 
 
+def is_send_label(value):
+    normalized = str(value or '').strip().replace('（', '(').replace('）', ')')
+    return bool(re.fullmatch(r'(?:发送|發送|傳送|send)(?:\s*\(&?s\))?', normalized, flags=re.I))
+
+
+def uia_client(auto):
+    return auto.uiautomation._AutomationClient.instance().IUIAutomation
+
+
+def composer_controls(auto, window):
+    # Fetch the small set of composer roles in a single UIA round trip.
+    # Use the cached properties only for this search; draft values, titles and
+    # enabled state at submission are read again from live UIA elements.
+    try:
+        client = uia_client(auto)
+        ids = auto.PropertyId
+        types = auto.ControlType
+        edit = client.CreatePropertyCondition(ids.ControlTypeProperty, types.EditControl)
+        button = client.CreatePropertyCondition(ids.ControlTypeProperty, types.ButtonControl)
+        caption = client.CreatePropertyCondition(ids.ControlTypeProperty, types.TextControl)
+        label = client.CreatePropertyCondition(ids.ClassNameProperty, 'mmui::XTextView')
+        condition = client.CreateOrCondition(client.CreateOrCondition(edit, button), client.CreateOrCondition(caption, label))
+        cache = client.CreateCacheRequest()
+        for property_id in (ids.ControlTypeProperty, ids.NameProperty, ids.IsOffscreenProperty,
+                            ids.ClassNameProperty, ids.AutomationIdProperty):
+            cache.AddProperty(property_id)
+        hits = window.Element.FindAllBuildCache(UIA_DESCENDANTS, condition, cache)
+        editors, buttons, headers = [], [], []
+        for index in range(hits.Length):
+            hit = hits.GetElement(index)
+            if hit.CachedIsOffscreen:
+                continue
+            identifier = str(hit.CachedAutomationId or '').split('.')[-1]
+            if identifier == 'current_chat_name_label':
+                headers.append(auto.Control.CreateControlFromElement(hit))
+            if hit.CachedControlType == types.EditControl and (
+                identifier == 'chat_input_field' or str(hit.CachedClassName).startswith('mmui::ChatInput')
+            ):
+                editors.append(auto.Control.CreateControlFromElement(hit))
+            elif hit.CachedControlType == types.ButtonControl and is_send_label(hit.CachedName):
+                buttons.append(auto.Control.CreateControlFromElement(hit))
+        if editors and buttons and headers:
+            return editors, buttons, headers
+    except Exception:
+        # Older providers may not expose the same roles to cached UIA queries.
+        pass
+
+    controls = list(descendants(window, depth=30, skip_sessions=True))
+    if len(controls) <= 2:
+        fresh = auto.ControlFromHandle(window.NativeWindowHandle)
+        if fresh is not None:
+            controls = list(descendants(fresh, depth=30, skip_sessions=True))
+    editors = [c for c in controls if c.ControlTypeName == 'EditControl' and is_qt_chat_editor(c) and not c.IsOffscreen]
+    buttons = [c for c in controls if c.ControlTypeName == 'ButtonControl' and is_send_label(c.Name) and not c.IsOffscreen]
+    headers = [c for c in controls if str(c.AutomationId).split('.')[-1] == 'current_chat_name_label' and not c.IsOffscreen]
+    return editors, buttons, headers
+
+
 def wechat_windows(auto):
+    root = auto.GetRootControl()
+    windows = None
+    try:
+        client = uia_client(auto)
+        ids = auto.PropertyId
+        condition = client.CreatePropertyCondition(ids.ClassNameProperty, 'mmui::MainWindow')
+        for name in ('微信', 'Weixin', 'WeChat'):
+            name_is = client.CreatePropertyCondition(ids.NameProperty, name)
+            condition = client.CreateOrCondition(condition, name_is)
+        hits = root.Element.FindAll(UIA_CHILDREN, condition)
+        if hits and hits.Length:
+            windows = [auto.Control.CreateControlFromElement(hits.GetElement(index)) for index in range(hits.Length)]
+    except Exception:
+        pass
     candidates = []
-    for control in auto.GetRootControl().GetChildren():
+    for control in windows if windows is not None else root.GetChildren():
         try:
             if (control.Name in ('微信', 'Weixin', 'WeChat') or str(control.ClassName).startswith('mmui::MainWindow')) and genuine_wechat(control):
                 candidates.append(control)
         except Exception:
             continue
+    main = [control for control in candidates if control.ClassName == 'mmui::MainWindow']
+    if len(main) == 1:
+        return main
     if len(candidates) > 1:
         # History/search windows share WeChat's process and Qt window class.
         # Only the real chat shell contains the MainView navigation root.
@@ -236,8 +400,8 @@ def normalize_input(value):
 
 
 def current_foreground():
-    ctypes.windll.user32.GetForegroundWindow.restype = ctypes.c_void_p
-    return ctypes.windll.user32.GetForegroundWindow()
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    return user32.GetForegroundWindow()
 
 
 def assert_foreground(expected):
@@ -274,7 +438,6 @@ def activate_editor(editor):
 
 
 def activate_wechat_window(window):
-    user32 = ctypes.windll.user32
     user32.GetForegroundWindow.restype = ctypes.c_void_p
     previous = user32.GetForegroundWindow()
     if not genuine_wechat(window):
@@ -292,7 +455,6 @@ def restore_foreground(focus):
     if not focus:
         return
     previous, target = focus
-    user32 = ctypes.windll.user32
     user32.IsWindow.argtypes = [ctypes.c_void_p]
     user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
     # Do not steal focus if the user moved to another app while submitting.
@@ -346,7 +508,6 @@ def background_submission_scope(editor, foreground=None):
     if expected_foreground == hwnd or editor.HasKeyboardFocus:
         yield
         return
-    user32 = ctypes.windll.user32
     user32.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t, wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t)]
     user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
     user32.IsWindowEnabled.argtypes = [wintypes.HWND]
@@ -403,7 +564,6 @@ def background_submit(button, editor=None, *, text=None, foreground=None):
                 if expected not in values or any(value not in ('', expected) for value in values):
                     raise ValueError('回车前草稿已变化，已保留内容，未提交。')
             assert_foreground(foreground)
-            user32 = ctypes.windll.user32
             user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
             scan = int(user32.MapVirtualKeyW(0x0D, 0))
             if not 0 < scan <= 0xFF:
@@ -431,7 +591,6 @@ class GuiThreadInfo(ctypes.Structure):
 
 def wait_for_send_keys(foreground=None):
     """Do not let held Ctrl/Shift/Alt/Win or Return change the send shortcut."""
-    user32 = ctypes.windll.user32
     user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
     user32.GetAsyncKeyState.restype = ctypes.c_short
     deadline = time.monotonic() + 0.8
@@ -447,7 +606,6 @@ def background_input_target(editor):
     window = editor.GetTopLevelControl()
     if not genuine_wechat(window):
         raise ValueError('微信当前输入位置未就绪，未填写或发送。')
-    user32 = ctypes.windll.user32
     user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
     user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GuiThreadInfo)]
     user32.GetAncestor.argtypes = [ctypes.c_void_p, wintypes.UINT]
@@ -473,7 +631,6 @@ def background_input_target(editor):
 
 def write_background_input(editor, text):
     target = background_input_target(editor)
-    user32 = ctypes.windll.user32
     # UIA SetValue activates this Qt client. Address only its existing focused
     # editor with UTF-16 character messages; never send Enter/key-down events.
     # Bare LF is ignored by Qt's key-text path. A Unicode line separator is
@@ -486,7 +643,6 @@ def write_background_input(editor, text):
             raise ValueError('微信后台输入未完成，请检查草稿，未点击发送。')
         if offset and offset % 256 == 0:
             time.sleep(.01)
-    time.sleep(.1)
 
 
 def select_session_row(row):
@@ -501,7 +657,6 @@ def verified_click(control):
     rect, outer = control.BoundingRectangle, window.BoundingRectangle
     if rect.width() <= 0 or rect.height() <= 0 or not outer.contains(rect.xcenter(), rect.ycenter()):
         raise ValueError('微信控件位置无效，未执行操作。')
-    user32 = ctypes.windll.user32
     user32.GetForegroundWindow.restype = ctypes.c_void_p
     user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
     foreground_pid = wintypes.DWORD()
@@ -530,7 +685,12 @@ def run():
             request_id = request.get('id')
             method = request.get('method')
             if request.get('method') == 'connect':
-                message = connection.connect(request.get('chat'), allow_select=request.get('allowSelection') is True)
+                allow_select = request.get('allowSelection') is True
+                foreground = current_foreground() if not allow_select else None
+                message = connection.connect(
+                    request.get('chat'), allow_select=allow_select,
+                    prepare_background=not allow_select and request.get('prepareBackground') is True,
+                )
             elif request.get('method') == 'status':
                 if not connection.chat:
                     raise ValueError('微信连接已断开。')
@@ -546,12 +706,16 @@ def run():
             response = {'id': request_id, 'success': True, 'message': message, 'processId': os.getpid()}
             if request.get('method') == 'send':
                 response['foregroundPreserved'] = connection.focus_preserved
+            elif request.get('method') == 'connect':
+                response['foregroundPreserved'] = bool(foreground and current_foreground() == foreground)
         except Exception as error:
             # COM controls may be rebuilt while WeChat changes pages. A failed
             # read-only probe keeps its binding for the coordinator's bounded
             # recovery checks; a dead helper is detected by its pipe instead.
             disconnected = isinstance(error, WeChatClientChanged) or (method == 'status' and not connection.chat) or (method != 'status' and not isinstance(error, ValueError))
             response = {'id': request_id, 'success': False, 'error': str(error) if isinstance(error, ValueError) else '微信控件暂时不可读（' + type(error).__name__ + '），正在复查连接。', 'uncertain': isinstance(error, SubmissionUnknown), 'disconnected': disconnected}
+            if isinstance(error, ClientUnavailable):
+                response.update(reason=error.reason, recovering=method in ('status', 'send'))
         print(json.dumps(response, ensure_ascii=False), flush=True)
 
 

@@ -1,404 +1,217 @@
 import { useEffect, useRef } from 'react'
+import { useAppStore } from '../stores/appStore'
 import { useChatStore } from '../stores/chatStore'
-import type { ChatSession, Message } from '../types/models'
+import type { ChatSession } from '../types/models'
 import { buildNewMessagesCursor } from '../pages/Chat/messageCursor'
-import { displayNameOrFallback, pickDisplayName } from '../utils/displayName'
+import { pickDisplayName } from '../utils/displayName'
 import { reconcileLiveMessages, liveTailContainsAnchor } from '../utils/liveMessages'
+import { hasIncomingSessionActivity, hasSessionActivity } from '../utils/liveSessions'
 
-const hasSessionListEntryChanged = (previous: ChatSession | undefined, next: ChatSession): boolean => {
-    if (!previous) return true
-    return previous.lastTimestamp !== next.lastTimestamp ||
-        previous.summary !== next.summary ||
-        previous.lastMsgType !== next.lastMsgType ||
-        previous.lastMsgSender !== next.lastMsgSender
-}
+const TAIL_SIZE = 240
+const CHANGE_BATCH_MS = 45
 
-export function GlobalSessionMonitor() {
-    const sessions = useChatStore(state => state.sessions)
-    const setSessions = useChatStore(state => state.setSessions)
+export function GlobalSessionMonitor({ enabled, viewingChat }: { enabled: boolean; viewingChat: boolean }) {
+  const dbConnected = useAppStore(state => state.isDbConnected)
+  const chatConnected = useChatStore(state => state.isConnected)
+  const databaseReady = dbConnected || chatConnected
+  const viewingChatRef = useRef(viewingChat)
+  viewingChatRef.current = viewingChat
 
-    const sessionsRef = useRef(sessions)
-    const accountEpoch = useRef(0)
-    useEffect(() => {
-        const changed = () => { accountEpoch.current++ }
-        window.addEventListener('accountId-changed', changed)
-        return () => { accountEpoch.current++; window.removeEventListener('accountId-changed', changed) }
-    }, [])
-    // Event-independent safety net for missed/coalesced native notifications and
-    // the interval between Session and message WAL commits. Never refresh history
-    // by appending a distant newest page; keep the reader's position.
-    useEffect(() => {
-        let disposed = false, refreshing = false, queued = false
-        let revisionScope='',revision:string|undefined
-        let debounce: ReturnType<typeof setTimeout> | undefined
-        const refresh = async () => {
-            if (disposed) return
-            if (refreshing) { queued = true; return }
-            const state = useChatStore.getState()
-            if (!state.isConnected || !state.currentSessionId || state.isLoadingMessages || document.visibilityState === 'hidden' || !document.querySelector('.message-area')) return
-            refreshing = true
-            const session = state.currentSessionId, epoch = accountEpoch.current
-            const scope=`${epoch}:${session}`
-            if(scope!==revisionScope){revisionScope=scope;revision=undefined}
-            try {
-                const last = state.messages[state.messages.length-1]
-                const result = await window.electronAPI.chat.getLiveMessages(session, 240,revision)
-                if(result.unchanged)return
-                const anchorPresent = !!last && Array.isArray(result.messages) && liveTailContainsAnchor(result.messages,last)
-                // The usual case needs no export/history cursor and no full-file
-                // cursor copy. Only walk a cursor when a large backlog exceeds
-                // the fresh tail window.
-                const additions = result.success && last && !anchorPresent && !state.hasMoreLater ? await window.electronAPI.chat.getNewMessages(session, Math.max(0,last.createTime-1),240,buildNewMessagesCursor(last)) : null
-                const latest = useChatStore.getState()
-                if (!disposed && epoch === accountEpoch.current && latest.isConnected && latest.currentSessionId === session && !latest.isLoadingMessages && result.success && Array.isArray(result.messages)) {
-                    let merged = latest.messages
-                    if(additions?.success && Array.isArray(additions.messages)) {
-                        merged=reconcileLiveMessages(merged,additions.messages,!latest.hasMoreLater)
-                        if(additions.messages.length>=240)queued=true
-                    }
-                    const caughtUp = !last || anchorPresent || (additions?.success && (additions.messages?.length || 0) < 240)
-                    merged = reconcileLiveMessages(merged, result.messages, !!caughtUp && !latest.hasMoreLater)
-                    if (merged !== latest.messages) latest.setMessages(merged)
-                    revision=result.revision
-                }
-            } catch { /* The next event/tick retries reads only; never sends anything. */ }
-            finally { refreshing = false; if(queued&&!disposed){queued=false;void refresh()} }
+  useEffect(() => {
+    if (!enabled || !databaseReady) return
+    const { chat, config, notification } = window.electronAPI
+    let disposed = false, epoch = 0
+    let baseline: Map<string, ChatSession> | undefined
+    let revision: string | undefined
+    let tailScope: string | undefined
+    let tailTimer: ReturnType<typeof setTimeout> | undefined
+    let sessionTimer: ReturnType<typeof setTimeout> | undefined
+    let sendFollowup: ReturnType<typeof setTimeout> | undefined
+    let readingTail = false, tailQueued = false
+    let readingSessions = false, sessionsQueued = false
+    const pendingNames = new Set<string>()
+    let loadingNames = false
+
+    const isCurrent = (account: number) => !disposed && account === epoch && !useAppStore.getState().isLocked
+
+    const readTail = async () => {
+      if (disposed) return
+      if (readingTail) { tailQueued = true; return }
+      const state = useChatStore.getState()
+      const session = state.currentSessionId
+      if (!viewingChatRef.current || document.visibilityState === 'hidden' || !state.isConnected ||
+        !session || state.isLoadingMessages || !document.querySelector('.message-area')) return
+      readingTail = true
+      const account = epoch
+      if (tailScope !== session) { tailScope = session; revision = undefined }
+      try {
+        const result = await chat.getLiveMessages(session, TAIL_SIZE, revision)
+        if (!isCurrent(account) || result.unchanged || !result.success || !Array.isArray(result.messages)) return
+        if (useChatStore.getState().currentSessionId !== session) return
+        const anchor = state.messages[state.messages.length - 1]
+        const inTail = Boolean(anchor && liveTailContainsAnchor(result.messages, anchor))
+        const additions = anchor && !inTail && !state.hasMoreLater
+          ? await chat.getNewMessages(session, Math.max(0, anchor.createTime - 1), TAIL_SIZE, buildNewMessagesCursor(anchor))
+          : null
+        const latest = useChatStore.getState()
+        if (!isCurrent(account) || !latest.isConnected || latest.currentSessionId !== session || latest.isLoadingMessages) return
+
+        let merged = latest.messages
+        if (additions?.success && Array.isArray(additions.messages)) {
+          merged = reconcileLiveMessages(merged, additions.messages, !latest.hasMoreLater)
+          if (additions.messages.length >= TAIL_SIZE) tailQueued = true
         }
-        const schedule = () => { if(debounce)return; debounce=setTimeout(()=>{debounce=undefined;void refresh()},180) }
-        const remove = window.electronAPI.chat.onWcdbChange(schedule)
-        const timer = setInterval(()=>void refresh(), 2000)
-        const unsub = useChatStore.subscribe((state, previous) => { if(state.currentSessionId !== previous.currentSessionId || state.isConnected !== previous.isConnected) schedule() })
-        window.addEventListener('focus', schedule)
-        document.addEventListener('visibilitychange', schedule)
-        window.addEventListener('wechat-message-submitted', schedule)
-        return () => { disposed=true; clearInterval(timer); if(debounce)clearTimeout(debounce); remove(); unsub(); window.removeEventListener('focus',schedule);document.removeEventListener('visibilitychange',schedule);window.removeEventListener('wechat-message-submitted',schedule) }
-    }, [])
-    // 保持 ref 同步
-    useEffect(() => {
-        sessionsRef.current = sessions
-    }, [sessions])
-
-    // 去重辅助函数：获取消息 key
-    const getMessageKey = (msg: Message) => {
-        if (msg.messageKey) return msg.messageKey
-        return `fallback:${msg._db_path || ''}:${msg.serverId || 0}:${msg.createTime}:${msg.sortSeq || 0}:${msg.localId || 0}:${msg.senderUsername || ''}:${msg.localType || 0}`
+        const caughtUp = !anchor || inTail || (additions?.success && (additions.messages?.length || 0) < TAIL_SIZE)
+        merged = reconcileLiveMessages(merged, result.messages, Boolean(caughtUp) && !latest.hasMoreLater)
+        if (merged !== latest.messages) latest.setMessages(merged)
+        // A failed backlog query must not cache the revision and lose that gap.
+        if (!additions || (additions.success && (additions.messages?.length || 0) < TAIL_SIZE)) revision = result.revision
+      } catch { /* The next change or periodic check retries the read. */ }
+      finally {
+        readingTail = false
+        if (tailQueued) { tailQueued = false; scheduleTail() }
+      }
     }
 
-    // 处理数据库变更（防抖 + 串行：同步期间 Session 表变更事件会连续触发，
-    // 每次全量 getSessions + 富化的 IPC 成本高，合并突发事件只刷新一次）
-    useEffect(() => {
-        let debounceTimer: ReturnType<typeof setTimeout> | null = null
-        let refreshing = false
-        let pendingRefresh = false
-        let messageChanged = false
-
-        const runRefresh = async () => {
-            if (refreshing) {
-                pendingRefresh = true
-                return
-            }
-            refreshing = true
-            try {
-                const refreshMessages = messageChanged
-                messageChanged = false
-                await refreshSessions(refreshMessages)
-            } finally {
-                refreshing = false
-                if (pendingRefresh) {
-                    pendingRefresh = false
-                    void runRefresh()
-                }
-            }
-        }
-
-        const handleDbChange = (_event: any, data: { type: string; json: string }) => {
-            try {
-                const payload = JSON.parse(data.json)
-                const tableName = payload.table
-
-                const messageTable = /^message|^msg_/i.test(String(tableName || ''))
-                if (messageTable || payload.messageChanged === true) messageChanged = true
-                if (messageTable || /^session(?:table)?$/i.test(String(tableName || ''))) {
-                    if (debounceTimer) clearTimeout(debounceTimer)
-                    debounceTimer = setTimeout(() => {
-                        debounceTimer = null
-                        void runRefresh()
-                    }, 400)
-                }
-            } catch (e) {
-                console.error('解析数据库变更失败:', e)
-            }
-        }
-
-        if (window.electronAPI.chat.onWcdbChange) {
-            const removeListener = window.electronAPI.chat.onWcdbChange(handleDbChange)
-            return () => {
-                if (debounceTimer) clearTimeout(debounceTimer)
-                removeListener()
-            }
-        }
-        return () => { }
-    }, [])
-
-    // 注意：导出统计的预加载已移除（前端全量预载曾导致内存从 200MB 飙升到 500+MB，
-    // 主进程启动预热也因拖慢启动速度被移除）。
-    // 导出页打开时按需拉取可见批次的会话统计，主进程有磁盘缓存兜底，响应速度足够快。
-
-
-    const refreshSessions = async (forceActiveMessages = false) => {
-        const epoch = accountEpoch.current
-        try {
-            const result = await window.electronAPI.chat.getSessions()
-            if (epoch !== accountEpoch.current) return
-            if (result.success && result.sessions && Array.isArray(result.sessions)) {
-                let newSessions = result.sessions as ChatSession[]
-                const oldSessions = sessionsRef.current
-
-                // 初次加载仍走 ChatPage 原有的分批联系人补齐，避免把整张会话表
-                // 逐条查询一遍。后续 Session 变化时只校验实际变化的会话。
-                if (oldSessions.length > 0) {
-                    const oldSessionMap = new Map(oldSessions.map(session => [session.username, session]))
-                    const changedSessions = newSessions.filter(session =>
-                        hasSessionListEntryChanged(oldSessionMap.get(session.username), session)
-                    )
-
-                    if (changedSessions.length > 0) {
-                        const refreshedDisplayNames = new Map<string, string>()
-                        try {
-                            const refreshed = await window.electronAPI.chat.refreshSessionContactDisplayNames(
-                                changedSessions.map(session => session.username)
-                            )
-                            if (refreshed.success && refreshed.contacts) {
-                                for (const session of changedSessions) {
-                                    const displayName = pickDisplayName(refreshed.contacts[session.username]?.displayName)
-                                    const previousDisplayName = pickDisplayName(oldSessionMap.get(session.username)?.displayName)
-                                    if (displayName && displayName !== previousDisplayName) {
-                                        refreshedDisplayNames.set(session.username, displayName)
-                                    }
-                                }
-                            }
-                        } catch (error) {
-                            console.warn('[SessionContact] 变化会话名称批量校验失败:', error)
-                        }
-
-                        if (refreshedDisplayNames.size > 0) {
-                            newSessions = newSessions.map(session => {
-                                const displayName = refreshedDisplayNames.get(session.username)
-                                return displayName ? { ...session, displayName } : session
-                            })
-                        }
-                    }
-                }
-
-                // 1. 检测变更并通知
-                checkForNewMessages(oldSessions, newSessions)
-
-                // 2. 更新 store
-                if (epoch !== accountEpoch.current) return
-                setSessions(newSessions)
-                sessionsRef.current = useChatStore.getState().sessions
-
-                // 注意：不再在每次 Session 变更时全量预载导出统计
-                // （2000+ 会话 × 多库统计查询的 IPC 风暴是卡顿主因之一；
-                // 导出页会按需拉取可见行的统计，主进程有磁盘缓存兜底）
-
-                // 3. 如果在活跃会话中，增量刷新消息
-                const currentId = useChatStore.getState().currentSessionId
-                if (currentId) {
-                    const currentSessionNew = newSessions.find(s => s.username === currentId)
-                    const currentSessionOld = oldSessions.find(s => s.username === currentId)
-
-                    if (forceActiveMessages || (currentSessionNew && hasSessionListEntryChanged(currentSessionOld, currentSessionNew))) {
-                        window.dispatchEvent(new Event('wechat-message-submitted'))
-                    }
-                }
-            }
-        } catch (e) {
-            console.error('全局会话刷新失败:', e)
-        }
+    const scheduleTail = (delay = CHANGE_BATCH_MS) => {
+      if (disposed || !viewingChatRef.current || document.visibilityState === 'hidden') return
+      if (tailTimer && delay > 0) return
+      clearTimeout(tailTimer)
+      tailTimer = setTimeout(() => { tailTimer = undefined; void readTail() }, delay)
     }
 
-    const checkForNewMessages = async (oldSessions: ChatSession[], newSessions: ChatSession[]) => {
-        if (!oldSessions || oldSessions.length === 0) {
-            console.log('[NotificationFilter] Skipping check on initial load (empty baseline)')
-            return
-        }
-
-        const oldMap = new Map(oldSessions.map(s => [s.username, s]))
-
-        for (const newSession of newSessions) {
-            const oldSession = oldMap.get(newSession.username)
-
-            // 条件: 新会话或时间戳更新
-            const isCurrentSession = newSession.username === useChatStore.getState().currentSessionId
-
-            if (!isCurrentSession && (!oldSession || newSession.lastTimestamp > oldSession.lastTimestamp)) {
-                // 这是新消息事件
-
-                // 免打扰、折叠群、折叠入口不弹通知
-                if (newSession.isMuted || newSession.isFolded) continue
-                if (newSession.username.toLowerCase().includes('placeholder_foldgroup')) continue
-
-                // 1. 群聊过滤自己发送的消息
-                if (newSession.username.includes('@chatroom')) {
-                    // 如果是自己发的消息，不弹通知
-                    // 注意：lastMsgSender 需要后端支持返回
-                    // 使用宽松比较以处理 accountId_ 前缀差异
-                    if (newSession.lastMsgSender && newSession.selfAccountId) {
-                        const sender = newSession.lastMsgSender.replace(/^accountId_/, '');
-                        const self = newSession.selfAccountId.replace(/^accountId_/, '');
-
-                        // 使用主进程日志打印，方便用户查看
-                        const debugInfo = {
-                            type: 'NotificationFilter',
-                            username: newSession.username,
-                            lastMsgSender: newSession.lastMsgSender,
-                            selfAccountId: newSession.selfAccountId,
-                            senderClean: sender,
-                            selfClean: self,
-                            match: sender === self
-                        };
-
-                        if (window.electronAPI.log?.debug) {
-                            window.electronAPI.log.debug(debugInfo);
-                        } else {
-                            console.log('[NotificationFilter]', debugInfo);
-                        }
-
-                        if (sender === self) {
-                            if (window.electronAPI.log?.debug) {
-                                window.electronAPI.log.debug('[NotificationFilter] Filtered own message');
-                            } else {
-                                console.log('[NotificationFilter] Filtered own message');
-                            }
-                            continue;
-                        }
-                    } else {
-                        const missingInfo = {
-                            type: 'NotificationFilter Missing info',
-                            lastMsgSender: newSession.lastMsgSender,
-                            selfAccountId: newSession.selfAccountId
-                        };
-                        if (window.electronAPI.log?.debug) {
-                            window.electronAPI.log.debug(missingInfo);
-                        } else {
-                            console.log('[NotificationFilter] Missing info:', missingInfo);
-                        }
-                    }
-                }
-
-                // 新增：如果未读数量没有增加，说明可能是自己在其他设备回复（或者已读），不弹通知
-                const oldUnread = oldSession ? oldSession.unreadCount : 0
-                const newUnread = newSession.unreadCount
-                if (newUnread <= oldUnread) {
-                    // 仅仅是状态同步（如自己在手机上发消息 or 已读），跳过通知
-                    continue
-                }
-
-                let title = displayNameOrFallback(newSession.username, newSession.displayName)
-                let avatarUrl = newSession.avatarUrl
-                let content = newSession.summary || '[新消息]'
-
-                if (newSession.username.includes('@chatroom')) {
-                    // 1. 群聊过滤自己发送的消息
-                    // 辅助函数：清理 accountId 后缀 (如 _8602)
-                    const cleanAccountId = (id: string) => {
-                        if (!id) return '';
-                        const trimmed = id.trim();
-                        // 仅移除末尾的 _xxxx (4位字母数字)
-                        const suffixMatch = trimmed.match(/^(.+)_([a-zA-Z0-9]{4})$/);
-                        return suffixMatch ? suffixMatch[1] : trimmed;
-                    }
-
-                    if (newSession.lastMsgSender && newSession.selfAccountId) {
-                        const senderClean = cleanAccountId(newSession.lastMsgSender);
-                        const selfClean = cleanAccountId(newSession.selfAccountId);
-                        const match = senderClean === selfClean;
-
-                        if (match) {
-                            continue;
-                        }
-                    }
-
-                    // 2. 群聊显示发送者名字 (放在内容中: "Name: Message")
-                    // 标题保持为群聊名称 (title 变量)
-                    const lastSenderDisplayName = pickDisplayName(newSession.lastSenderDisplayName)
-                    if (lastSenderDisplayName) {
-                        content = `${lastSenderDisplayName}: ${content}`
-                    }
-                }
-
-                // 修复 "Random User" 的逻辑 (缺少具体信息)
-                // 如果标题看起来像 accountId 或没有头像，尝试获取信息
-                const needsEnrichment = !pickDisplayName(newSession.displayName) || !newSession.avatarUrl || newSession.displayName === newSession.username
-
-                if (needsEnrichment && newSession.username) {
-                    try {
-                        // 尝试丰富或获取联系人详情
-                        const contact = await window.electronAPI.chat.getContact(newSession.username)
-                        if (contact) {
-                            const contactDisplayName = pickDisplayName(contact.remark, contact.nickName)
-                            if (contactDisplayName) {
-                                title = contactDisplayName
-                            }
-                            const avatarResult = await window.electronAPI.chat.getContactAvatar(newSession.username)
-                            if (avatarResult?.avatarUrl) {
-                                avatarUrl = avatarResult.avatarUrl
-                            }
-                        } else {
-                            // 如果不在缓存/数据库中
-                            const enrichResult = await window.electronAPI.chat.enrichSessionsContactInfo([newSession.username])
-                            if (enrichResult.success && enrichResult.contacts) {
-                                const enrichedContact = enrichResult.contacts[newSession.username]
-                                if (enrichedContact) {
-                                    const enrichedDisplayName = pickDisplayName(enrichedContact.displayName)
-                                    if (enrichedDisplayName) {
-                                        title = enrichedDisplayName
-                                    }
-                                    if (enrichedContact.avatarUrl) {
-                                        avatarUrl = enrichedContact.avatarUrl
-                                    }
-                                }
-                            }
-                            // 如果仍然没有有效名称，再尝试一次获取
-                            if (title === newSession.username || title.startsWith('accountId_')) {
-                                const retried = await window.electronAPI.chat.getContact(newSession.username)
-                                if (retried) {
-                                    title = displayNameOrFallback(title, retried.remark, retried.nickName)
-                                    const retriedAvatar = await window.electronAPI.chat.getContactAvatar(newSession.username)
-                                    if (retriedAvatar?.avatarUrl) {
-                                        avatarUrl = retriedAvatar.avatarUrl
-                                    }
-                                }
-                            }
-                        }
-                    } catch (e) {
-                        console.warn('获取通知的联系人信息失败', e)
-                    }
-                }
-
-                // 最终检查：如果标题仍是 accountId 格式，则跳过通知（避免显示乱跳用户）
-                // 群聊例外，因为群聊 username 包含 @chatroom
-                const isGroupChat = newSession.username.includes('@chatroom')
-                const isAccountIdTitle = title.startsWith('accountId_') && title === newSession.username
-                if (isAccountIdTitle && !isGroupChat) {
-                    console.warn('[NotificationFilter] 跳过无法识别的用户通知:', newSession.username)
-                    continue
-                }
-
-                // 调用 IPC 以显示独立窗口通知
-                window.electronAPI.notification?.show({
-                    title: title,
-                    content: content,
-                    avatarUrl: avatarUrl,
-                    sessionId: newSession.username
-                })
-
-                // 我们不再为 Toast 设置本地状态
-            }
-        }
+    const enrichNames = async () => {
+      if (loadingNames || disposed || pendingNames.size === 0) return
+      loadingNames = true
+      const account = epoch, names = [...pendingNames]
+      pendingNames.clear()
+      try {
+        const result = await chat.refreshSessionContactDisplayNames(names)
+        if (!isCurrent(account) || !result.success || !result.contacts) return
+        const state = useChatStore.getState()
+        state.setSessions(state.sessions.map(session => {
+          const displayName = pickDisplayName(result.contacts?.[session.username]?.displayName)
+          return displayName && displayName !== session.username && displayName !== session.displayName
+            ? { ...session, displayName } : session
+        }))
+      } catch { /* The notification and session list already have their fallback presentation. */ }
+      finally { loadingNames = false; if (pendingNames.size) void enrichNames() }
     }
 
-    // 此组件不再渲染 UI
-    return null
+    const readSessions = async () => {
+      if (disposed) return
+      if (readingSessions) { sessionsQueued = true; return }
+      readingSessions = true
+      const account = epoch
+      try {
+        const result = await chat.getSessions()
+        if (!isCurrent(account) || !result.success || !Array.isArray(result.sessions)) return
+        const previous = baseline
+        baseline = new Map(result.sessions.map(session => [session.username, session]))
+        if (!previous) return
+        const state = useChatStore.getState()
+        const stored = new Map(state.sessions.map(session => [session.username, session]))
+        const sessions = result.sessions.map(session => {
+          const saved = stored.get(session.username)
+          if (!saved) return session
+          return {
+            ...session,
+            displayName: session.displayName && session.displayName !== session.username ? session.displayName : saved.displayName || session.displayName,
+            avatarUrl: session.avatarUrl || saved.avatarUrl,
+            isMuted: session.isMuted ?? saved.isMuted,
+            isFolded: session.isFolded ?? saved.isFolded
+          }
+        })
+        state.setSessions(sessions)
+
+        const viewedSession = viewingChatRef.current && document.visibilityState === 'visible' &&
+          document.hasFocus() && document.querySelector('.message-area') ? state.currentSessionId : null
+        // Keep the freshest message on the single desktop card when updates arrive together.
+        const incoming = sessions.filter(session => session.username !== viewedSession &&
+          hasIncomingSessionActivity(previous.get(session.username), session))
+        incoming.sort((a, b) => a.lastTimestamp - b.lastTimestamp)
+        for (const session of incoming) {
+          const displayName = pickDisplayName(session.displayName)?.trim()
+          const title = !displayName || (displayName === session.username && /^accountid_/i.test(displayName))
+            ? '微信新消息' : displayName
+          const sender = session.username.endsWith('@chatroom') ? pickDisplayName(session.lastSenderDisplayName) : undefined
+          const content = session.summary || '[新消息]'
+          void notification.show({
+            channel: 'wechat-message',
+            title,
+            content: sender ? sender + '：' + content : content,
+            avatarUrl: session.avatarUrl,
+            sessionId: session.username
+          }).catch(() => {})
+        }
+        for (const session of sessions) {
+          if (hasSessionActivity(previous.get(session.username), session)) pendingNames.add(session.username)
+        }
+        void enrichNames()
+      } catch { /* Keep the previous baseline for the next database event. */ }
+      finally {
+        readingSessions = false
+        if (sessionsQueued) { sessionsQueued = false; scheduleSessions() }
+      }
+    }
+
+    const scheduleSessions = () => {
+      if (disposed) return
+      if (readingSessions) { sessionsQueued = true; return }
+      // Hidden Chromium windows throttle timers. Handle incoming IPC immediately.
+      if (document.visibilityState === 'hidden') { void readSessions(); return }
+      if (!sessionTimer) {
+        sessionTimer = setTimeout(() => { sessionTimer = undefined; void readSessions() }, CHANGE_BATCH_MS)
+      }
+    }
+
+    const removeMonitor = chat.onWcdbChange((_event, data) => {
+      try {
+        const pulse = JSON.parse(data.json)
+        const table = String(pulse.table || '')
+        const messageChanged = pulse.messageChanged === true || /^(message|msg_)/i.test(table)
+        const sessionChanged = pulse.sessionChanged ?? /^session(?:table)?$/i.test(table)
+        if (sessionChanged || (messageChanged && pulse.source !== 'open-snapshot')) scheduleSessions()
+        if (messageChanged || (sessionChanged && pulse.source !== 'open-snapshot')) scheduleTail()
+      } catch { /* Other providers may report non-chat changes. */ }
+    })
+
+    const resetAccount = () => { epoch++; baseline = undefined; revision = undefined; pendingNames.clear(); scheduleSessions(); scheduleTail() }
+    const removeConfig = config.onChanged(({ key }) => {
+      if (key === 'dbPath' || key === 'myAccountId' || key === 'decryptKey') resetAccount()
+    })
+    const removeStore = useChatStore.subscribe((state, before) => {
+      if (state.currentSessionId !== before.currentSessionId || state.isConnected !== before.isConnected ||
+        (before.isLoadingMessages && !state.isLoadingMessages)) scheduleTail()
+    })
+    const wake = () => { scheduleTail(0); scheduleSessions() }
+    const sent = () => {
+      scheduleTail(0)
+      clearTimeout(sendFollowup)
+      sendFollowup = setTimeout(() => scheduleTail(0), 260)
+    }
+    const fallback = setInterval(() => { scheduleTail(0); if (!baseline) scheduleSessions() }, 1800)
+    window.addEventListener('focus', wake)
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('wechat-message-submitted', sent)
+    window.addEventListener('accountId-changed', resetAccount)
+    scheduleSessions()
+    scheduleTail(0)
+    return () => {
+      disposed = true
+      clearInterval(fallback)
+      clearTimeout(tailTimer)
+      clearTimeout(sessionTimer)
+      clearTimeout(sendFollowup)
+      removeMonitor()
+      removeConfig()
+      removeStore()
+      window.removeEventListener('focus', wake)
+      document.removeEventListener('visibilitychange', wake)
+      window.removeEventListener('wechat-message-submitted', sent)
+      window.removeEventListener('accountId-changed', resetAccount)
+    }
+  }, [enabled, databaseReady])
+
+  return null
 }

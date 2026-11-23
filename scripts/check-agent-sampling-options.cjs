@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { transformSync } = require('esbuild')
 const { test } = require('node:test')
 
 const root = path.join(__dirname, '..')
@@ -11,76 +12,20 @@ const ledPath = path.join(root, 'electron/services/agentModelLedService.ts')
 const titlePath = path.join(root, 'electron/services/agentTitleService.ts')
 const memoryPath = path.join(root, 'electron/services/agentMemorySynthesisService.ts')
 
-function extractFunction(source, name) {
-  const header = new RegExp(`function ${name}\\([^)]*\\)(?:\\s*:\\s*\\{[^}]*\\})?\\s*\\{`)
-  const match = header.exec(source)
-  assert.ok(match, `missing function ${name}`)
-  const start = match.index
-  const brace = start + match[0].length - 1
-  let depth = 0
-  for (let index = brace; index < source.length; index += 1) {
-    const char = source[index]
-    if (char === '{') depth += 1
-    else if (char === '}') {
-      depth -= 1
-      if (depth === 0) return source.slice(start, index + 1)
-    }
-  }
-  throw new Error(`unterminated function ${name}`)
-}
-
-function stripTypes(source) {
-  return source
-    .replace(/\bexport type [A-Za-z0-9_]+ = \{[\s\S]*?\n\}\n/, '')
-    .replace(/\bexport /g, '')
-    .replace(/: Agent(?:Sampling|Model)Config/g, '')
-    .replace(/: \{ protocol\?: string; model\?: string \}/g, '')
-    .replace(/temperature: number/g, 'temperature')
-    .replace(/\): boolean/g, ')')
-    .replace(/\): \{ temperature\?: number \}/g, ')')
-}
-
 function loadHelper() {
   const source = fs.readFileSync(helperPath, 'utf8')
-  const js = stripTypes(source)
+  const js = transformSync(source, { loader: 'ts', format: 'cjs', sourcefile: helperPath }).code
   const module = { exports: {} }
-  vm.runInNewContext(`${js}\nmodule.exports = { omitsTemperature }`, {
+  vm.runInNewContext(js, {
     module,
     exports: module.exports,
   })
   return module.exports
 }
 
-function loadOmitsTemperature() {
-  if (fs.existsSync(helperPath)) return loadHelper().omitsTemperature
-
-  const led = extractFunction(fs.readFileSync(ledPath, 'utf8'), 'samplingOptions')
-  const title = extractFunction(fs.readFileSync(titlePath, 'utf8'), 'titleSamplingOptions')
-  const memory = extractFunction(fs.readFileSync(memoryPath, 'utf8'), 'memorySamplingOptions')
-  const js = `
-    function text(value) { return String(value ?? '').replace(/\\u0000/g, '').trim() }
-    ${stripTypes(led)}
-    ${stripTypes(title)}
-    ${stripTypes(memory)}
-    function omitsTemperature(config) {
-      return !('temperature' in samplingOptions(config, 0.7))
-        && !('temperature' in titleSamplingOptions(config))
-        && !('temperature' in memorySamplingOptions(config))
-    }
-  `
-  const module = { exports: {} }
-  vm.runInNewContext(`${js}\nmodule.exports = { omitsTemperature }`, { module, exports: module.exports })
-  return module.exports.omitsTemperature
-}
-
-function loadSamplingOptions() {
-  const omits = loadOmitsTemperature()
-  return (config, temperature) => (omits(config) ? {} : { temperature })
-}
-
-const omitsTemperature = loadOmitsTemperature()
-const samplingOptions = loadSamplingOptions()
-const plain = (value) => JSON.parse(JSON.stringify(value))
+const { omitsTemperature } = loadHelper()
+const samplingOptions = (config, temperature) => omitsTemperature(config) ? {} : { temperature }
+const plain = value => JSON.parse(JSON.stringify(value))
 
 function responses(model) {
   return { protocol: 'openai-responses', model }

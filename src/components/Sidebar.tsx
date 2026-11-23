@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Home, MessageSquare, MessageSquareMore, BarChart3, FileText, Settings, Download, Aperture, UserCircle, Lock, LockOpen, ChevronUp, FolderClosed, Footprints, Users, ArchiveRestore, Sparkles, CircleHelp } from 'lucide-react'
+import { Home, MessageSquare, MessageSquareMore, BarChart3, FileText, Settings, Download, Aperture, UserCircle, Lock, LockOpen, ChevronUp, FolderClosed, Footprints, Users, ArchiveRestore, Sparkles, CircleHelp, HeartHandshake, Fingerprint } from 'lucide-react'
 import { useAppStore } from '../stores/appStore'
 import * as configService from '../services/config'
 import { onExportSessionStatus, requestExportSessionStatus } from '../services/exportBridge'
@@ -399,6 +399,15 @@ function Sidebar({ collapsed }: SidebarProps) {
           >
             <span className="nav-icon"><BarChart3 size={20} /></span>
             <span className="nav-label">聊天分析</span>
+          </NavLink>
+
+          <NavLink to="/relationship-analysis" className={`nav-item ${isActive('/relationship-analysis') ? 'active' : ''}`} title={collapsed ? '情感分析' : undefined}>
+            <span className="nav-icon"><HeartHandshake size={20} /></span>
+            <span className="nav-label">情感分析</span>
+          </NavLink>
+          <NavLink to="/ai-clone" className={`nav-item ${isActive('/ai-clone') ? 'active' : ''}`} title={collapsed ? 'AI 克隆' : undefined}>
+            <span className="nav-icon"><Fingerprint size={20} /></span>
+            <span className="nav-label">AI 克隆</span>
           </NavLink>
 
           {/* 年度报告 */}

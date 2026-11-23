@@ -607,6 +607,7 @@ export class ImageDecryptService {
           {
             allowThumbnail: false,
             skipResolvedCache: false,
+            retryMissing: true,
             hardlinkOnly: payload.hardlinkOnly === true,
             allowDatNameScanFallback: payload.allowCacheIndex !== false,
             allowFilesystemScan: payload.allowFilesystemScan !== false
@@ -624,6 +625,7 @@ export class ImageDecryptService {
             {
               allowThumbnail: true,
               skipResolvedCache: false,
+              retryMissing: true,
               hardlinkOnly: payload.hardlinkOnly === true,
               allowDatNameScanFallback: payload.allowCacheIndex !== false,
               allowFilesystemScan: payload.allowFilesystemScan !== false
@@ -889,7 +891,7 @@ export class ImageDecryptService {
     imageDatName: string | undefined,
     sessionId: string | undefined,
     createTime: number | undefined,
-    options: { allowThumbnail?: boolean; skipResolvedCache?: boolean; hardlinkOnly?: boolean; allowDatNameScanFallback?: boolean; allowFilesystemScan?: boolean } | undefined,
+    options: { allowThumbnail?: boolean; skipResolvedCache?: boolean; retryMissing?: boolean; hardlinkOnly?: boolean; allowDatNameScanFallback?: boolean; allowFilesystemScan?: boolean } | undefined,
     context: ImageCacheOperationContext
   ): Promise<string | null> {
     if (!this.isOperationCurrent(context)) return null
@@ -929,7 +931,7 @@ export class ImageDecryptService {
       allowFilesystemScan
     )
     const lastMiss = this.getDatNameScanMissAt(missKey)
-    if (lastMiss && (Date.now() - lastMiss) < this.datNameScanMissTtlMs) {
+    if (!options?.retryMissing && lastMiss && (Date.now() - lastMiss) < this.datNameScanMissTtlMs) {
       return null
     }
 

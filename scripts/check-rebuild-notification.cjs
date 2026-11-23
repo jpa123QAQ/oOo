@@ -33,7 +33,7 @@ function fixture({glass = false, native = false} = {}) {
   const imports = {
     electron: {BrowserWindow: Window, ipcMain: {handle: (key, fn) => handlers.set(key, fn), on: (key, fn) => events.on(key, fn)}, screen: {getPrimaryDisplay: () => display, getDisplayMatching: () => display, on() {}}, desktopCapturer: {getSources() { captures++; return new Promise(() => {}) }}},
     path,
-    '../services/config': {ConfigService: {getInstance: () => ({get: key => config[key]})}},
+    '../services/config': {ConfigService: {getInstance: () => ({get: key => config[key], isUnlocked: () => !config.locked})}},
     '@hicccc77/electron-liquid-glass': {isSupported: () => native, setWindowCapturePolicy: () => true, createPanel() { const panel = {hides: [], hide(ms) { this.hides.push(ms) }, show() {}, destroy() {}, setBounds() {}, setParams() {}, setLumaBands() {}, anchor() {}}; panels.push(panel); return panel }}
   }
   const module = {exports: {}}
@@ -58,8 +58,35 @@ test('cold popup waits for its listener and delivers immediately without desktop
   t.ready(win)
   assert.equal(win.sent.length, 1); assert.equal(win.sent[0].data.title, 'first'); assert.equal(win.visible, true)
   assert.equal(t.captures(), 0, 'a cold capture must never delay notification delivery')
+  t.events.emit('notification:received', {sender: win.webContents}, win.sent[0].data.deliveryId)
   assert.equal(t.timers.filter(timer => !timer.cancelled && timer.delay !== 300).length, 0)
   t.api.destroyNotificationWindow()
+})
+
+test('a missing startup acknowledgement restores the latest popup once', async () => {
+  const t = fixture()
+  await t.api.registerNotificationHandlers()
+  await t.api.showNotification(message('older'))
+  await t.api.showNotification(message('latest'))
+  const initial = t.windows[0]
+  const timeout = t.timers.findLast(timer => !timer.cancelled && timer.delay === 1600)
+  timeout.fn()
+  assert.equal(initial.destroyed, true)
+  assert.equal(t.windows.length, 2)
+  const replacement = t.windows[1]
+  t.ready(replacement)
+  assert.equal(replacement.sent[0].data.title, 'latest')
+  t.events.emit('notification:received', {sender: replacement.webContents}, replacement.sent[0].data.deliveryId)
+  assert.equal(t.timers.some(timer => !timer.cancelled && timer.delay === 1600), false)
+  t.api.destroyNotificationWindow()
+})
+
+test('an unread notification honors the locked account', async () => {
+  const t = fixture()
+  await t.api.registerNotificationHandlers()
+  t.config.locked = true
+  await t.api.showNotification({...message('unread'), channel: 'wechat-message'})
+  assert.equal(t.windows.length, 0)
 })
 
 test('rapid cold notifications retain the latest; stale close, ACK and foreign renderers cannot hide its replacement', async () => {

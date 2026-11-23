@@ -12,6 +12,7 @@ import type { ChatRecordItem, ChatSession, Message } from '../types/models'
 import type { GroupSummaryRecord, GroupSummaryRecordSummary } from '../types/electron'
 import { renderTextWithEmoji } from '../utils/renderTextWithEmoji'
 import { displayNameOrFallback, pickDisplayName } from '../utils/displayName'
+import { chatVideoKeys } from '../utils/chatVideoKeys'
 import { isAgentEligibleSession } from '../utils/agentScope'
 import { isEligiblePrivateFriendSession } from '../features/relationship-achievements'
 import { VoiceTranscribeDialog } from '../components/VoiceTranscribeDialog'
@@ -3250,7 +3251,7 @@ function ChatPage(props: ChatPageProps) {
     if (cached && cached.members.length > 0) {
       const patchedCache = patchMembers(cached.members)
       if (patchedCache.changed) {
-        updateGroupMembersPanelCache(chatroomId, patchedCache.members, true)
+        groupMembersPanelCacheRef.current.set(chatroomId, { ...cached, members: patchedCache.members })
       }
     }
 
@@ -3261,8 +3262,7 @@ function ChatPage(props: ChatPageProps) {
     })
   }, [
     isSelfGroupMember,
-    normalizeGroupPanelMembers,
-    updateGroupMembersPanelCache
+    normalizeGroupPanelMembers
   ])
 
   const getGroupMembersPanelDataWithTimeout = useCallback(async (
@@ -3288,13 +3288,13 @@ function ChatPage(props: ChatPageProps) {
     }
   }, [])
 
-  const loadGroupMembersPanel = useCallback(async (chatroomId: string) => {
+  const loadGroupMembersPanel = useCallback(async (chatroomId: string, forceRefresh = false) => {
     if (!chatroomId || !isGroupChatSession(chatroomId)) return
 
     const requestSeq = ++groupMembersRequestSeqRef.current
     const now = Date.now()
     const cached = groupMembersPanelCacheRef.current.get(chatroomId)
-    const cacheFresh = Boolean(cached && now - cached.updatedAt < GROUP_MEMBERS_PANEL_CACHE_TTL_MS)
+    const cacheFresh = !forceRefresh && Boolean(cached && now - cached.updatedAt < GROUP_MEMBERS_PANEL_CACHE_TTL_MS)
     const hasCachedMembers = Boolean(cached && cached.members.length > 0)
     const hasFreshMessageCounts = Boolean(cacheFresh && cached?.includeMessageCounts)
     let startedBackgroundRefresh = false
@@ -3386,7 +3386,7 @@ function ChatPage(props: ChatPageProps) {
     try {
       const membersResult = await getGroupMembersPanelDataWithTimeout(
         chatroomId,
-        { includeMessageCounts: false, forceRefresh: false },
+        { includeMessageCounts: false, forceRefresh },
         12000
       )
       if (requestSeq !== groupMembersRequestSeqRef.current) return
@@ -3395,7 +3395,8 @@ function ChatPage(props: ChatPageProps) {
         if (!hasCachedMembers) {
           setGroupPanelMembers([])
         }
-        setGroupMembersError(membersResult.error || (hasCachedMembers ? '刷新群成员失败，已显示缓存数据' : '加载群成员失败'))
+        const reason = membersResult.error || '加载群成员失败'
+        setGroupMembersError(hasCachedMembers ? `${reason}（显示上次读取的名单）` : reason)
         return
       }
 
@@ -3407,7 +3408,7 @@ function ChatPage(props: ChatPageProps) {
       setGroupMembersError(null)
       updateGroupMembersPanelCache(chatroomId, members, false)
       hasInitializedGroupMembersRef.current = true
-      refreshMessageCountsInBackground(false)
+      if (members.length) refreshMessageCountsInBackground(forceRefresh || !membersResult.fromCache)
     } catch (e) {
       if (requestSeq !== groupMembersRequestSeqRef.current) return
       if (!hasCachedMembers) {
@@ -3439,6 +3440,7 @@ function ChatPage(props: ChatPageProps) {
     }
     setShowDetailPanel(false)
     setShowGroupSummaryPanel(false)
+    setIsLoadingGroupMembers(true)
     setShowGroupMembersPanel(true)
   }, [currentSessionId, showGroupMembersPanel, isGroupChatSession])
 
@@ -3475,6 +3477,7 @@ function ChatPage(props: ChatPageProps) {
     }
     setGroupMemberSearchKeyword('')
     void loadGroupMembersPanel(currentSessionId)
+    return () => { groupMembersRequestSeqRef.current += 1 }
   }, [showGroupMembersPanel, currentSessionId, loadGroupMembersPanel, isGroupChatSession])
 
   useEffect(() => {
@@ -5285,6 +5288,7 @@ function ChatPage(props: ChatPageProps) {
     setGroupSummaryError(null)
     setGroupSummaryHint(null)
     setGroupMemberSearchKeyword('')
+    setGroupPanelMembers([])
     setGroupMembersError(null)
     setGroupMembersLoadingHint('')
     setIsRefreshingGroupMembers(false)
@@ -9016,6 +9020,7 @@ function ChatPage(props: ChatPageProps) {
                 shouldHideStandaloneDetailButton={shouldHideStandaloneDetailButton}
                 isPrivateSnsSupported={isCurrentSessionPrivateSnsSupported}
                 isAgentSupported={!standaloneSessionWindow && isCurrentSessionAgentSupported}
+                relationshipAnalysisPath={isCurrentSessionRelationshipEligible ? '/relationship-analysis?session=' + encodeURIComponent(currentSession.username) : undefined}
                 isExportActionBusy={isExportActionBusy}
                 isCurrentSessionExporting={isCurrentSessionExporting}
                 isPreparingExportDialog={isPreparingExportDialog}
@@ -9259,13 +9264,20 @@ function ChatPage(props: ChatPageProps) {
                 <div className="detail-panel group-members-panel">
                   <div className="detail-header">
                     <h4>群成员</h4>
-                    <button className="close-btn" onClick={() => setShowGroupMembersPanel(false)}>
-                      <X size={16} />
-                    </button>
+                    <div className="group-members-actions">
+                      <button type="button" className="close-btn group-members-refresh" title="刷新群成员" aria-label="刷新群成员"
+                        disabled={isLoadingGroupMembers || isRefreshingGroupMembers}
+                        onClick={() => currentSessionId && void loadGroupMembersPanel(currentSessionId, true)}>
+                        <RefreshCw size={15} />
+                      </button>
+                      <button type="button" className="close-btn" aria-label="关闭群成员面板" onClick={() => setShowGroupMembersPanel(false)}>
+                        <X size={16} />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="group-members-toolbar">
-                    <span className="group-members-count">共 {groupPanelMembers.length} 人</span>
+                    <span className="group-members-count">{groupPanelMembers.length ? `共 ${groupPanelMembers.length} 人` : isLoadingGroupMembers ? '正在读取人数…' : groupMembersError ? '人数暂不可用' : '共 0 人'}</span>
                     <div className="group-members-search">
                       <Search size={14} />
                       <input
@@ -9280,7 +9292,7 @@ function ChatPage(props: ChatPageProps) {
                   {isRefreshingGroupMembers && (
                     <div className="group-members-status" role="status" aria-live="polite">
                       <Loader2 size={14} className="spin" />
-                      <span>正在统计成员发言数...</span>
+                      <span>正在更新群成员资料…</span>
                     </div>
                   )}
                   {groupMembersError && groupPanelMembers.length > 0 && (
@@ -11140,7 +11152,7 @@ function MessageBubble({
   const emojiIdentity = message.emojiMd5 || message.emojiCdnUrl || ''
   const emojiCacheKey = buildEmojiCacheKey(accountScope, session.username, emojiIdentity)
   const [emojiLocalPath, setEmojiLocalPath] = useState<string | undefined>(
-    () => emojiDataUrlCache.get(emojiCacheKey) || message.emojiLocalPath
+    () => toRenderableImageSrc(emojiDataUrlCache.get(emojiCacheKey) || message.emojiLocalPath)
   )
   const imageIdentity = message.imageMd5 || message.imageDatName || `local:${message.localId}`
   const imageCacheKey = buildImageCacheKey(accountScope, session.username, imageIdentity)
@@ -11213,45 +11225,14 @@ function MessageBubble({
   const [videoInfo, setVideoInfo] = useState<{ videoUrl?: string; coverUrl?: string; thumbUrl?: string; exists: boolean } | null>(null)
   const videoContainerRef = useRef<HTMLElement>(null)
   const [isVideoVisible, setIsVideoVisible] = useState(false)
-  const [videoMd5, setVideoMd5] = useState<string | null>(null)
+  const videoKeys = useMemo(() => isVideo
+    ? chatVideoKeys(message.videoMd5, message.content || message.rawContent || message.parsedContent)
+    : [], [isVideo, message.videoMd5, message.content, message.rawContent, message.parsedContent])
   const imageStageLockStyle = useMemo<React.CSSProperties | undefined>(() => (
     imageStageLockHeight && imageStageLockHeight > 0
       ? { height: `${Math.round(imageStageLockHeight)}px` }
       : undefined
   ), [imageStageLockHeight])
-
-  // 解析视频 MD5
-  useEffect(() => {
-    if (!isVideo) return
-
-
-
-
-
-    // 优先使用数据库中的 videoMd5
-    if (message.videoMd5) {
-
-      setVideoMd5(message.videoMd5)
-      return
-    }
-
-    // 尝试从多个可能的字段获取原始内容
-    const contentToUse = message.content || (message as any).rawContent || message.parsedContent
-    if (contentToUse) {
-
-      window.electronAPI.video.parseVideoMd5(contentToUse).then((result: { success: boolean; md5?: string; error?: string }) => {
-
-        if (result && result.success && result.md5) {
-
-          setVideoMd5(result.md5)
-        } else {
-          console.error('[Video Debug] Failed to parse MD5:', result)
-        }
-      }).catch((err: unknown) => {
-        console.error('[Video Debug] Parse error:', err)
-      })
-    }
-  }, [isVideo, message.videoMd5, message.content, message.parsedContent])
 
   const formatTime = (timestamp: number): string => {
     if (!Number.isFinite(timestamp) || timestamp <= 0) return '未知时间'
@@ -11409,26 +11390,27 @@ function MessageBubble({
   }, [isEmoji, bindResizeObserverForHost])
 
   // 下载表情包
-  const downloadEmoji = () => {
-    if (!message.emojiCdnUrl || emojiLoading) return
+  const downloadEmoji = (retry = false) => {
+    if ((!message.emojiCdnUrl && !message.emojiMd5) || emojiLoading) return
 
     // 先检查缓存
     const requestCacheKey = emojiCacheKey
     const cached = emojiDataUrlCache.get(requestCacheKey)
-    if (cached) {
+    if (cached && !retry) {
       captureEmojiResizeBaseline()
-      setEmojiLocalPath(cached)
+      setEmojiLocalPath(toRenderableImageSrc(cached))
       setEmojiError(false)
       return
     }
 
     setEmojiLoading(true)
     setEmojiError(false)
-    window.electronAPI.chat.downloadEmoji(message.emojiCdnUrl, message.emojiMd5).then((result: { success: boolean; localPath?: string; error?: string }) => {
-      if (result.success && result.localPath) {
-        emojiDataUrlCache.set(requestCacheKey, result.localPath)
+    window.electronAPI.chat.downloadEmoji(message.emojiCdnUrl || '', message.emojiMd5).then((result: { success: boolean; localPath?: string; error?: string }) => {
+      const path = result.success && toRenderableImageSrc(result.localPath)
+      if (path) {
+        emojiDataUrlCache.set(requestCacheKey, path)
         captureEmojiResizeBaseline()
-        setEmojiLocalPath(result.localPath)
+        setEmojiLocalPath(path)
       } else {
         setEmojiError(true)
       }
@@ -11528,13 +11510,13 @@ function MessageBubble({
     // 后端已从本地缓存找到文件（转发表情包无 CDN URL 的情况）
     if (isEmoji && message.emojiLocalPath) {
       captureEmojiResizeBaseline()
-      setEmojiLocalPath(message.emojiLocalPath)
+      setEmojiLocalPath(toRenderableImageSrc(message.emojiLocalPath))
       return
     }
-    if (isEmoji && message.emojiCdnUrl && !emojiLoading && !emojiError) {
+    if (isEmoji && (message.emojiCdnUrl || message.emojiMd5) && !emojiLoading && !emojiError) {
       downloadEmoji()
     }
-  }, [isEmoji, message.emojiCdnUrl, message.emojiLocalPath, emojiLocalPath, emojiLoading, emojiError, captureEmojiResizeBaseline])
+  }, [isEmoji, message.emojiCdnUrl, message.emojiMd5, message.emojiLocalPath, emojiLocalPath, emojiLoading, emojiError, captureEmojiResizeBaseline])
 
   const requestImageDecrypt = useCallback(async (forceUpdate = false, silent = false): Promise<SharedImageDecryptResult> => {
     if (!isImage) return { success: false }
@@ -11587,9 +11569,6 @@ function MessageBubble({
         } else if (!silent && result.error) {
           primaryError = result.error
           primaryFailure = result.failureKind
-          setImageError(true)
-          setImageErrorReason(result.error)
-          setImageFailureKind(result.failureKind)
         }
       }
 
@@ -11604,6 +11583,9 @@ function MessageBubble({
         }
         setImageLocalPath(dataUrl)
         setImageHasUpdate(false)
+        setImageError(false)
+        setImageErrorReason(undefined)
+        setImageFailureKind(undefined)
         return { success: true, localPath: dataUrl }
       }
       if (!silent) {
@@ -12136,33 +12118,27 @@ function MessageBubble({
 
   // 加载视频信息（添加重试机制）
   const requestVideoInfo = useCallback(async () => {
-    if (!videoMd5 || videoLoadingRef.current) return
+    if (!videoKeys.length || videoLoadingRef.current) return
 
     videoLoadingRef.current = true
     setVideoLoading(true)
     try {
-      const result = await window.electronAPI.video.getVideoInfo(videoMd5)
-      if (result && result.success && result.exists) {
-        setVideoInfo({
-          exists: result.exists,
-          videoUrl: result.videoUrl,
-          coverUrl: result.coverUrl,
-          thumbUrl: result.thumbUrl
-        })
-      } else {
-        setVideoInfo({ exists: false })
-      }
+      const result = await window.electronAPI.video.getVideoInfoBatch(videoKeys, { posterFormat: 'fileUrl' })
+      const rows = result.rows || []
+      const playable = rows.find(row => row.success && row.exists && row.videoUrl)
+      const preview = rows.find(row => row.success && (row.thumbUrl || row.coverUrl))
+      setVideoInfo(playable || preview || { exists: false })
     } catch (err) {
       setVideoInfo({ exists: false })
     } finally {
       videoLoadingRef.current = false
       setVideoLoading(false)
     }
-  }, [videoMd5])
+  }, [videoKeys])
 
   // 视频进入视野时自动加载
   useEffect(() => {
-    if (!isVideo || !isVideoVisible) return
+    if (!isVideo || !isVideoVisible || !videoKeys.length) return
     if (videoInfo?.exists) return // 已成功加载，不需要重试
     if (videoAutoLoadTriggered.current) return
 
@@ -12170,7 +12146,7 @@ function MessageBubble({
     void enqueueAutoMediaTask(async () => requestVideoInfo()).catch(() => {
       videoAutoLoadTriggered.current = false
     })
-  }, [isVideo, isVideoVisible, videoInfo, requestVideoInfo])
+  }, [isVideo, isVideoVisible, videoKeys, videoInfo, requestVideoInfo])
 
   useEffect(() => {
     if (!autoTranscribeVoiceEnabled) return
@@ -12591,7 +12567,7 @@ function MessageBubble({
               type="button"
             >
               <ImageIcon size={24} />
-              <span>{imageError ? '解密失败' : '图片未解密'}</span>
+              <span>{imageFailureKind === 'not_found' ? '图片未缓存' : imageError ? '图片无法解码' : '图片未解密'}</span>
               {imageErrorReason && <span className="image-error-reason">{imageErrorReason}</span>}
               <span className="image-action">{imageClicked ? '已点击…' : '点击重试'}</span>
             </button>
@@ -12685,11 +12661,13 @@ function MessageBubble({
             }}
             type="button"
           >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            {videoInfo?.thumbUrl || videoInfo?.coverUrl ? (
+              <img src={videoInfo.thumbUrl || videoInfo.coverUrl} alt="视频封面" className="video-missing-cover" loading="lazy" decoding="async" />
+            ) : <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polygon points="23 7 16 12 23 17 23 7"></polygon>
               <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
-            </svg>
-            <span>视频未找到</span>
+            </svg>}
+            <span>{videoKeys.length ? '视频未缓存' : '缺少视频标识'}</span>
             <span className="video-action">{videoClicked ? '已点击…' : '点击重试'}</span>
           </button>
         )
@@ -13672,20 +13650,18 @@ function MessageBubble({
 
     // 表情包消息
     if (isEmoji) {
-      // ... (keep existing emoji logic)
-      // 没有 cdnUrl 或加载失败，显示占位符
-      if ((!message.emojiCdnUrl && !message.emojiLocalPath) || emojiError) {
+      if ((!message.emojiCdnUrl && !message.emojiMd5 && !emojiLocalPath) || emojiError) {
         return (
           <div className="emoji-message-wrapper" ref={emojiContainerRef}>
-            <div className="emoji-unavailable">
+            <button type="button" className="emoji-unavailable" disabled={!message.emojiCdnUrl && !message.emojiMd5} onClick={() => downloadEmoji(true)}>
               <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                 <circle cx="12" cy="12" r="10" />
                 <path d="M8 15s1.5 2 4 2 4-2 4-2" />
                 <line x1="9" y1="9" x2="9.01" y2="9" />
                 <line x1="15" y1="9" x2="15.01" y2="9" />
               </svg>
-              <span>表情包未缓存</span>
-            </div>
+              <span>{message.emojiCdnUrl || message.emojiMd5 ? '表情未缓存，点击重试' : '表情未缓存'}</span>
+            </button>
           </div>
         )
       }
@@ -13714,6 +13690,7 @@ function MessageBubble({
             }}
             onError={() => {
               emojiResizeBaselineRef.current = null
+              emojiDataUrlCache.delete(emojiCacheKey)
               setEmojiError(true)
             }}
           />

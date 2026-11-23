@@ -2,8 +2,51 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const {Worker}=require('node:worker_threads')
 function load(name,stubs={}){const file=path.join(__dirname,'../electron/services',name+'.ts'),m=new Module(file,module);m.filename=file;m.paths=module.paths;const original=m.require.bind(m);m.require=n=>n in stubs?stubs[n]:original(n);m._compile(buildSync({entryPoints:[file],bundle:true,external:Object.keys(stubs),platform:'node',format:'cjs',write:false}).outputFiles[0].text,file);return m.exports}
 const {OpenWcdbCore}=load('openWcdbCore'),{ProtectionDatabase}=load('protectionDatabase'),resources=path.resolve(__dirname,'../resources'),fixtures=path.join(__dirname,'fixtures/sqlcipher'),key=JSON.parse(fs.readFileSync(path.join(fixtures,'manifest.json'))).key,table='Msg_'+crypto.createHash('md5').update('friend').digest('hex')
+test('export closes its cursor and rejects an incomplete read after receiving valid rows', async () => {
+  const failedBatch = {success: false, error: 'synthetic cursor read failed'}
+  let reads = 0
+  let closed = false
+  const wcdbService = {
+    async openMessageCursor() { return {success: true, cursor: 1} },
+    async fetchMessageBatch() {
+      reads++
+      return reads === 1 ? {success: true, hasMore: true, rows: [{
+        local_id: 1, local_type: 1, create_time: 100, sender_username: 'friend',
+        computed_is_send: 0, message_content: '第一条'
+      }]} : failedBatch
+    },
+    async closeMessageCursor(cursor) { assert.equal(cursor, 1); closed = true }
+  }
+  const stubs = Object.fromEntries([
+    '../../config', '../../imageDecryptService', '../../chatService', '../../videoService',
+    '../../voiceTranscribeService', '../../exportRecordService', 'exceljs', 'wechat-emojis'
+  ].map(name => [name, {}]))
+  const {ExportContext} = load('export/core/ExportContext', {...stubs, '../../wcdbService': {wcdbService}})
+  const context = Object.assign(Object.create(ExportContext.prototype), {weliveRawExportPaths: new Map()})
+  await assert.rejects(context.collectMessages('friend', 'accountId_self', null, undefined, 'text-fast'), /synthetic cursor read failed/)
+  assert.equal(reads, 2)
+  assert.equal(closed, true)
+})
 async function isolated(fn,cachedLength=0){const root=fs.mkdtempSync(path.join(os.tmpdir(),'alpha-live-report-')),account=path.join(root,'accountId_self_1234'),core=new OpenWcdbCore();let profile=path.join(root,'profile');if(cachedLength){const suffix=path.join('open-database','a'.repeat(32),'b'.repeat(32)+'.db');profile=path.join(root,'p'.repeat(Math.max(1,cachedLength-root.length-suffix.length-2)))}fs.cpSync(path.join(fixtures,'accountId_self_1234'),account,{recursive:true});try{core.setPaths(resources,profile);assert.equal(await core.open(account,key),true,core.getLastInitError());await fn(core,account,root)}finally{core.close();fs.rmSync(root,{recursive:true,force:true})}}
 function writer(account){return new ProtectionDatabase(resources,path.join(account,'db_storage/message/message_1.db'),key,true)}
+test('the encrypted emoji index resolves a hash and rejects an unrelated database', () => isolated(async (core, account) => {
+  const folder = path.join(account, 'db_storage/emoticon')
+  const file = path.join(folder, 'emoticon.db')
+  const sessionDb = path.join(account, 'db_storage/session/session.db')
+  fs.mkdirSync(folder)
+  fs.copyFileSync(sessionDb, file)
+  const emoji = new ProtectionDatabase(resources, file, key, true)
+  const hash = 'b'.repeat(32)
+  const url = 'https://emoji.qpic.cn/synthetic/0'
+  try {
+    emoji.exec(`CREATE TABLE NonStoreEmoticon(md5 TEXT, CDNURL TEXT); INSERT INTO NonStoreEmoticon VALUES('${hash}','${url}')`)
+  } finally { emoji.close() }
+  assert.equal(await core.open(account,key), true)
+  assert.equal((await core.getEmoticonCdnUrl(file, hash.toUpperCase())).url, url)
+  assert.equal((await core.getEmoticonCdnUrl(file, 'f'.repeat(32))).url, undefined)
+  assert.equal((await core.getEmoticonCdnUrl(sessionDb, hash)).success, false)
+  assert.equal((await core.getEmoticonCdnUrl(file, '/missing')).success, false)
+}))
 test('aggregate type counts preserve compound message types used by text analytics',()=>isolated(async(core,account)=>{const db=writer(account);try{db.exec(`INSERT INTO "${table}"(local_id,create_time,real_sender_id,local_type,message_content) VALUES(9,200,1,244813135921,'<msg><appmsg><type>57</type><title>引用文字</title></appmsg></msg>')`)}finally{db.close()}const stats=await core.getAggregateStats(['friend']);assert.equal(stats.data.total,4);assert.equal(stats.data.typeCounts['244813135921'],1);assert.equal(stats.data.typeCounts['1'],3)}))
 test('chat analytics consumes the complete aggregate contract without missing distributions',()=>isolated(async(core,account,root)=>{const api=new Proxy(core,{get(target,p){const v=target[p];return typeof v==='function'?v.bind(target):async()=>({success:false})}}),{analyticsService}=load('analyticsService',{'./wcdbService':{wcdbService:api},'electron':{app:{getPath:()=>root},BrowserWindow:{getAllWindows:()=>[]}},'./config':{ConfigService:class{get(k){return k==='dbPath'?root:k==='myAccountId'?path.basename(account):k==='decryptKey'?key:''}getAccountDir(){return account}getMyAccountIdCleaned(){return 'accountId_self'}}}});const overall=await analyticsService.getOverallStatistics(true);assert.equal(overall.success,true,overall.error);assert.equal(overall.data.totalMessages,3);assert.equal(overall.data.textMessages,3);const times=await analyticsService.getTimeDistribution();assert.equal(times.success,true,times.error);assert.equal(Object.values(times.data.hourlyDistribution).reduce((a,b)=>a+b,0),3);const rank=await analyticsService.getContactRankings();assert.equal(rank.success,true,rank.error);assert.equal(rank.data[0].messageCount,3)}))
 test('group statistics retain known sender identities and do not invent current membership',()=>isolated(async(core,account)=>{const db=writer(account),group='Msg_'+crypto.createHash('md5').update('group@chatroom').digest('hex');try{db.exec(`CREATE TABLE "${group}" AS SELECT * FROM "${table}"`)}finally{db.close()}const result=await core.getGroupStats('group@chatroom');assert.equal(result.success,true);assert.ok(result.data.total>0);assert.ok(result.data.sessions['group@chatroom'].senders);assert.equal(Object.hasOwn(result.data,'memberCount'),false)}))

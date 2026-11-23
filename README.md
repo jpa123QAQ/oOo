@@ -6,9 +6,9 @@
 
 对话、影像、关系与回忆，放进一个属于自己的空间。
 
-**Windows x64** · **15 种界面风格** · **明暗模式** · **[0.9.0-rc.10 修复候选](./RELEASE-0.9.0-rc.10-NOTES.md)**
+**Windows x64** · **15 种界面风格** · **明暗模式** · **[0.9.0-rc.14](./RELEASE-0.9.0-rc.14-NOTES.md)**
 
-[下载与版本记录](https://github.com/jpa123QAQ/oOo/releases) · [界面一览](#界面一览) · [功能与使用](#功能与使用) · [署名与许可](#署名与许可)
+[下载与版本记录](../../releases) · [界面一览](#界面一览) · [功能与使用](#功能与使用) · [署名与许可](#署名与许可)
 
 </div>
 
@@ -51,6 +51,8 @@
 | 对话档案 | 浏览本机记录，查找文字与相关内容，回看交流片刻。 |
 | 光影收藏 | 整理图片与视频，按联系人和时间浏览本地媒体。 |
 | 关系与分析 | 查看朋友圈入口、交流统计和活动足迹。 |
+| 情感分析 | 在本机观察两人私聊的交流节奏，参考可复制的回复建议。 |
+| AI 克隆 | 模拟好友的表达习惯，支持主动开场、续聊和本机换头像。 |
 | 年度报告 | 将时间、交流和关系编排为对应风格的记忆报告。 |
 | AI 助手 | 通过问题与建议整理想法；独立选择界面，切换保留草稿。 |
 | 导出与整理 | 选择会话、格式和导出任务，管理自己的本地档案。 |
@@ -68,6 +70,27 @@
 
 > 以上截图均使用合成测试账号与测试数据，不含真实聊天。各功能的可用性取决于微信版本、本机数据、连接状态与相关配置。
 
+### 从交流记录开始
+
+<table>
+  <tr><td width="50%"><strong>情感分析</strong><br />查看互动节奏，再决定下一句怎么说。</td>
+      <td width="50%"><strong>AI 克隆</strong><br />参考表达习惯，在独立页面练习对话。</td></tr>
+  <tr><td><img src="./docs/images/ooo-relationship.png" alt="情感分析界面" width="100%" /></td>
+      <td><img src="./docs/images/ooo-ai-clone.png" alt="AI 克隆模拟对话界面" width="100%" /></td></tr>
+</table>
+
+<details>
+<summary><strong>查看更多实机界面</strong></summary>
+
+| 模块 | 界面 |
+| :--- | :--- |
+| 回复建议 | <img src="./docs/images/ooo-relationship-advice.png" alt="情感分析的上下文回复建议" width="660" /> |
+| 小窗口对话 | <img src="./docs/images/ooo-ai-clone-compact.png" alt="紧凑窗口的 AI 克隆对话" width="660" /> |
+| 空间任务 | <img src="./docs/images/ooo-task-selection.png" alt="空间任务选择界面" width="660" /> |
+| 聊天档案 | <img src="./docs/images/ooo-chat.png" alt="深色聊天档案界面" width="660" /> |
+
+</details>
+
 ### 开始使用
 
 1. 从本仓库的 **Releases** 下载 Windows x64 安装包。
@@ -78,7 +101,7 @@
 
 ### 开发源码与构建
 
-完整开发源码已归档于本仓库，可直接克隆查看。Releases 中独立提供的 **`oOo-0.9.0-rc.8-source.zip`** 保留了该版本构建时的源码、随附组件、测试夹具与许可证快照。
+完整开发源码已归档于本仓库，可直接克隆查看。Releases 中独立提供的 **`oOo-0.9.0-rc.14-source.zip`** 保留了该版本构建时的源码、随附组件、测试夹具与许可证快照。
 
 开发与打包入口见 [REBUILD-NOTES.md](./REBUILD-NOTES.md) 和 [BUILD-REBUILD.ps1](./BUILD-REBUILD.ps1)。原生组件的准备方式与平台支持以源码说明和组件清单为准。
 

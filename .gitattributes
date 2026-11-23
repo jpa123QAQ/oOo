@@ -1,0 +1,2 @@
+# The bundled sender manifest validates the original source bytes.
+resources/wechat-sender/windows_sender.py -text

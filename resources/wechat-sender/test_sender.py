@@ -24,7 +24,7 @@ class SenderTests(unittest.TestCase):
         connection = WeChatConnection()
         connection.controls = Mock(return_value=(Mock(), Mock()))
         connection.connect('合成测试会话', allow_select=False)
-        connection.controls.assert_called_once_with('合成测试会话', allow_select=False)
+        connection.controls.assert_called_once_with('合成测试会话', allow_select=False, prepare_background=False)
         self.assertEqual(connection.chat, '合成测试会话')
 
     def setUp(self):
@@ -129,7 +129,7 @@ class SenderTests(unittest.TestCase):
         editor.SetFocus.return_value = False
         user32 = Mock()
         user32.GetForegroundWindow.side_effect = [123, 321]
-        with patch('windows_sender.ctypes.windll.user32', user32), patch('windows_sender.genuine_wechat', return_value=True):
+        with patch('windows_sender.user32', user32), patch('windows_sender.genuine_wechat', return_value=True):
             self.assertEqual(activate_editor(editor), (123, 321))
         editor.SetFocus.assert_called_once_with()
 
@@ -140,7 +140,7 @@ class SenderTests(unittest.TestCase):
         editor.GetTopLevelControl.return_value.NativeWindowHandle = 321
         user32 = Mock()
         user32.GetForegroundWindow.return_value = 123
-        with patch('windows_sender.ctypes.windll.user32', user32), patch('windows_sender.genuine_wechat', return_value=True):
+        with patch('windows_sender.user32', user32), patch('windows_sender.genuine_wechat', return_value=True):
             with self.assertRaisesRegex(ValueError, '未激活'):
                 activate_editor(editor)
         editor.SetFocus.assert_not_called()
@@ -152,7 +152,7 @@ class SenderTests(unittest.TestCase):
         editor.GetTopLevelControl.return_value.NativeWindowHandle = 321
         user32 = Mock()
         user32.GetForegroundWindow.return_value = 321
-        with patch('windows_sender.ctypes.windll.user32', user32), patch('windows_sender.genuine_wechat', return_value=True):
+        with patch('windows_sender.user32', user32), patch('windows_sender.genuine_wechat', return_value=True):
             with self.assertRaisesRegex(ValueError, '无法聚焦'):
                 activate_editor(editor)
 
@@ -187,13 +187,65 @@ class SenderTests(unittest.TestCase):
         invoke.Invoke.assert_called_once()
 
     def test_canvas_only_clients_return_a_clear_compatibility_reason(self):
+        from windows_sender import ClientUnavailable
         window = Mock(Name='微信')
         window.GetChildren.return_value = [Mock(GetChildren=lambda: [])]
         auto = Mock()
         auto.GetRootControl.return_value.GetChildren.return_value = [window]
-        with patch.dict(sys.modules, {'uiautomation': auto}), patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.activate', return_value=False):
-            with self.assertRaisesRegex(ValueError, '无障碍标记未通过验证'):
-                WeChatConnection().connect('合成测试会话')
+        auto.ControlFromHandle.return_value = window
+        with patch.dict(sys.modules, {'uiautomation': auto}), patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.require_client_window'):
+            with patch('windows_sender.activate_wechat_window') as bring_to_front:
+                with self.assertRaises(ClientUnavailable) as rejected:
+                    WeChatConnection().connect('合成测试会话', allow_select=True)
+                self.assertEqual(rejected.exception.reason, 'controls-unavailable')
+                bring_to_front.assert_not_called()
+
+    def test_editor_and_visible_chat_heading_must_match_same_conversation(self):
+        from windows_sender import ClientUnavailable
+        title = Mock(Name='另一个合成会话', AutomationId='view.current_chat_name_label', IsOffscreen=False)
+        editor = Mock(Name='合成测试会话', ClassName='mmui::ChatInputField',
+                      AutomationId='chat_input_field', IsOffscreen=False, ControlTypeName='EditControl')
+        button = Mock(Name='发送（S）', IsOffscreen=False, ControlTypeName='ButtonControl')
+        window = Mock(Name='微信', NativeWindowHandle=123, ProcessId=42)
+        window.GetChildren.return_value = [title, editor, button]
+        for element in (editor, button, title):
+            element.GetChildren.return_value = []
+            element.GetTopLevelControl.return_value = window
+        auto = Mock()
+        auto.GetRootControl.return_value.GetChildren.return_value = [window]
+        with patch.dict(sys.modules, {'uiautomation': auto}), patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.require_client_window'):
+            with patch('windows_sender.activate_wechat_window') as bring_to_front:
+                with self.assertRaises(ClientUnavailable) as rejected:
+                    WeChatConnection().connect('合成测试会话')
+                self.assertEqual(rejected.exception.reason, 'conversation-mismatch')
+                bring_to_front.assert_not_called()
+            title.Name = '合成测试会话'
+            connection = WeChatConnection()
+            connection.connect('合成测试会话')
+            self.assertEqual((connection.client_pid, connection.client_hwnd), (42, 123))
+            from windows_sender import WeChatClientChanged
+            window.NativeWindowHandle = 234
+            with self.assertRaises(WeChatClientChanged):
+                connection.controls('合成测试会话')
+
+    def test_missing_controls_before_input_are_recoverable_and_do_not_write(self):
+        import io
+        import json
+        from windows_sender import ClientUnavailable, run
+        connection = WeChatConnection()
+        connection.chat = '合成测试会话'
+        connection.controls = Mock(side_effect=ClientUnavailable('controls-unavailable', '微信未提供发送控件'))
+        request = b'{"id":1,"method":"send","text":"synthetic-only","foregroundWindow":"123"}\n'
+        output = io.StringIO()
+        with patch('windows_sender.WeChatConnection', return_value=connection), patch('windows_sender.assert_foreground'), patch('windows_sender.sys.stdin', Mock(buffer=io.BytesIO(request))), patch('windows_sender.sys.stdout', output):
+            run()
+        reply = json.loads(output.getvalue().splitlines()[-1])
+        self.assertFalse(reply['success'])
+        self.assertTrue(reply['recovering'])
+        self.assertFalse(reply['uncertain'])
+        self.assertEqual(reply['reason'], 'controls-unavailable')
+        self.write.assert_not_called()
+        self.submit.assert_not_called()
 
     def test_session_selection_clicks_the_exact_verified_row_once(self):
         from windows_sender import select_session_row
@@ -271,7 +323,7 @@ class SenderTests(unittest.TestCase):
             point=cast(pointer,POINTER(wintypes.POINT)).contents;point.x=20;point.y=30;return 1
         user32.ScreenToClient.side_effect=convert
         user32.PostMessageW.return_value=1
-        with patch('windows_sender.genuine_wechat',return_value=True),patch('windows_sender.ctypes.windll.user32',user32),patch('windows_sender.time.sleep'):
+        with patch('windows_sender.genuine_wechat',return_value=True),patch('windows_sender.user32',user32),patch('windows_sender.time.sleep'):
             background_submit(button)
         button.GetLegacyIAccessiblePattern.return_value.DoDefaultAction.assert_called_once_with(waitTime=.05)
         user32.PostMessageW.assert_not_called()
@@ -306,7 +358,7 @@ class SenderTests(unittest.TestCase):
         from windows_sender import background_submit
         from unittest.mock import call
         editor, button, user32 = self.qt_submission()
-        with patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.ctypes.windll.user32', user32):
+        with patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.user32', user32):
             self.assertEqual(background_submit(button, editor, text='synthetic'), 'enter')
         self.assertEqual(user32.PostMessageW.call_args_list, [call(99, 0x100, 13, 0x1C0001), call(99, 0x101, 13, 0xC01C0001)])
         button.GetLegacyIAccessiblePattern.assert_not_called()
@@ -320,7 +372,7 @@ class SenderTests(unittest.TestCase):
         from windows_sender import background_submit, SubmissionNotAttempted
         editor, button, user32 = self.qt_submission()
         editor.GetLegacyIAccessiblePattern.return_value.Value = 'user changed draft'
-        with patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.ctypes.windll.user32', user32):
+        with patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.user32', user32):
             with self.assertRaises(SubmissionNotAttempted):
                 background_submit(button, editor, text='synthetic')
         user32.PostMessageW.assert_not_called()
@@ -330,7 +382,7 @@ class SenderTests(unittest.TestCase):
         from windows_sender import background_submit, SubmissionNotAttempted
         editor, button, user32 = self.qt_submission()
         button.GetTopLevelControl.return_value = Mock(NativeWindowHandle=456)
-        with patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.ctypes.windll.user32', user32):
+        with patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.user32', user32):
             with self.assertRaises(SubmissionNotAttempted):
                 background_submit(button, editor)
         user32.PostMessageW.assert_not_called()
@@ -340,7 +392,7 @@ class SenderTests(unittest.TestCase):
         from windows_sender import background_submit, SubmissionNotAttempted
         editor, button, user32 = self.qt_submission()
         user32.PostMessageW.return_value = 0
-        with patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.ctypes.windll.user32', user32):
+        with patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.user32', user32):
             with self.assertRaises(SubmissionNotAttempted):
                 background_submit(button, editor)
         self.assertEqual(user32.PostMessageW.call_count, 1)
@@ -351,7 +403,7 @@ class SenderTests(unittest.TestCase):
         from windows_sender import background_submit
         editor, button, user32 = self.qt_submission()
         user32.PostMessageW.side_effect = [1, 0]
-        with patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.ctypes.windll.user32', user32):
+        with patch('windows_sender.genuine_wechat', return_value=True), patch('windows_sender.user32', user32):
             with self.assertRaises(SubmissionUnknown):
                 background_submit(button, editor)
         self.assertEqual(user32.PostMessageW.call_count, 2)
@@ -372,7 +424,7 @@ class SenderTests(unittest.TestCase):
         from windows_sender import wait_for_send_keys
         user32 = Mock()
         user32.GetAsyncKeyState.side_effect = [0, 0x8000, 0, 0, 0, 0, 0, 0]
-        with patch('windows_sender.ctypes.windll.user32', user32), patch('windows_sender.time.sleep') as sleep:
+        with patch('windows_sender.user32', user32), patch('windows_sender.time.sleep') as sleep:
             wait_for_send_keys()
         sleep.assert_called_once_with(.025)
         user32.PostMessageW.assert_not_called()
@@ -382,7 +434,7 @@ class SenderTests(unittest.TestCase):
         from windows_sender import wait_for_send_keys, SubmissionNotAttempted
         user32 = Mock()
         user32.GetAsyncKeyState.return_value = 0x8000
-        with patch('windows_sender.ctypes.windll.user32', user32), patch('windows_sender.time.monotonic', side_effect=[0, 1]):
+        with patch('windows_sender.user32', user32), patch('windows_sender.time.monotonic', side_effect=[0, 1]):
             with self.assertRaises(SubmissionNotAttempted):
                 wait_for_send_keys()
         user32.PostMessageW.assert_not_called()
@@ -398,7 +450,7 @@ class SenderTests(unittest.TestCase):
         user32.GetWindowThreadProcessId.side_effect=thread
         def info(_thread,pointer):cast(pointer,POINTER(GuiThreadInfo)).contents.hwndFocus=99;return 1
         user32.GetGUIThreadInfo.side_effect=info;user32.PostMessageW.return_value=1
-        with patch('windows_sender.genuine_wechat',return_value=True),patch('windows_sender.ctypes.windll.user32',user32),patch('windows_sender.time.sleep'):
+        with patch('windows_sender.genuine_wechat',return_value=True),patch('windows_sender.user32',user32),patch('windows_sender.time.sleep'):
             write_background_input(editor,'中\n🙂')
         self.assertEqual([c.args[1] for c in user32.PostMessageW.call_args_list],[0x0102]*4)
         self.assertEqual([c.args[2] for c in user32.PostMessageW.call_args_list],[ord('中'),0x2028,0xd83d,0xde42])
@@ -484,7 +536,7 @@ class SenderTests(unittest.TestCase):
         self.submit_patch.stop()
         from windows_sender import background_submit,SubmissionNotAttempted
         editor,button,user32=self.qt_submission();button.IsEnabled=False
-        with patch('windows_sender.genuine_wechat',return_value=True),patch('windows_sender.ctypes.windll.user32',user32):
+        with patch('windows_sender.genuine_wechat',return_value=True),patch('windows_sender.user32',user32):
             with self.assertRaises(SubmissionNotAttempted):background_submit(button,editor,text='synthetic')
         button.GetInvokePattern.assert_not_called()
 
@@ -493,7 +545,7 @@ class SenderTests(unittest.TestCase):
         self.submit_patch.stop()
         from windows_sender import background_submit
         editor,button,user32=self.qt_submission();button.IsOffscreen=True
-        with patch('windows_sender.genuine_wechat',return_value=True),patch('windows_sender.ctypes.windll.user32',user32):
+        with patch('windows_sender.genuine_wechat',return_value=True),patch('windows_sender.user32',user32):
             background_submit(button,editor,text='synthetic')
         self.assertEqual(user32.PostMessageW.call_count,2)
         button.GetInvokePattern.assert_not_called()
@@ -509,7 +561,7 @@ class SubmissionScopeTests(unittest.TestCase):
         self.user32.IsIconic.return_value = False
         self.user32.SendMessageTimeoutW.side_effect = self.notify
         self.addCleanup(patch.stopall)
-        patch('windows_sender.ctypes.windll.user32', self.user32).start()
+        patch('windows_sender.user32', self.user32).start()
         patch('windows_sender.current_foreground', return_value=456).start()
         patch('windows_sender.genuine_wechat', return_value=True).start()
         patch('windows_sender.background_input_target', return_value=123).start()

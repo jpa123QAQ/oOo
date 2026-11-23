@@ -1,6 +1,6 @@
 {
   "name": "weflow",
-  "version": "0.9.0-rc.10",
+  "version": "0.9.0-rc.14",
   "description": "oOo — personal memory workspace, based on WeFlow",
   "main": "rebuild-bootstrap.cjs",
   "author": {
@@ -24,7 +24,7 @@
     "preview": "vite preview",
     "electron:dev": "node scripts/prepare-electron-runtime.cjs && vite --mode electron",
     "electron:build": "npm run build",
-    "check:rebuild": "node --test --test-concurrency=4 scripts/check-rebuild-components.cjs scripts/check-rebuild-key-provider.cjs scripts/check-rebuild-streaming-animation.cjs scripts/check-wcdb-optional-exports.cjs scripts/check-open-database-snapshot.cjs scripts/check-open-wcdb-core.cjs scripts/check-rebuild-security.cjs scripts/check-rebuild-worker.cjs scripts/check-rebuild-excel.cjs scripts/check-rebuild-transfers.cjs scripts/check-rebuild-connection.cjs scripts/check-rebuild-message-cache.cjs scripts/check-rebuild-sns-protection.cjs scripts/check-rebuild-images.cjs scripts/check-rebuild-video.cjs scripts/check-rebuild-live-report-media.cjs scripts/check-rebuild-automatic-setup.cjs scripts/check-rebuild-design.cjs scripts/check-rebuild-sender.cjs scripts/check-rebuild-footprint.cjs scripts/check-rebuild-studio.cjs scripts/check-rebuild-ui-performance.cjs scripts/check-rebuild-notification.cjs scripts/check-rebuild-connection-lifecycle.cjs scripts/check-rebuild-optical-parity.cjs scripts/check-rebuild-glass-pointer.cjs scripts/check-rebuild-sender-pipe.cjs scripts/check-rebuild-live-reconcile.cjs scripts/check-rebuild-composer.cjs"
+    "check:rebuild": "node --test --test-concurrency=4 scripts/check-rebuild-components.cjs scripts/check-rebuild-key-provider.cjs scripts/check-rebuild-streaming-animation.cjs scripts/check-wcdb-optional-exports.cjs scripts/check-open-database-snapshot.cjs scripts/check-open-wcdb-core.cjs scripts/check-rebuild-security.cjs scripts/check-rebuild-worker.cjs scripts/check-rebuild-excel.cjs scripts/check-rebuild-transfers.cjs scripts/check-rebuild-connection.cjs scripts/check-rebuild-message-cache.cjs scripts/check-rebuild-sns-protection.cjs scripts/check-rebuild-images.cjs scripts/check-rebuild-video.cjs scripts/check-rebuild-live-report-media.cjs scripts/check-rebuild-automatic-setup.cjs scripts/check-rebuild-design.cjs scripts/check-rebuild-sender.cjs scripts/check-rebuild-footprint.cjs scripts/check-rebuild-studio.cjs scripts/check-rebuild-ui-performance.cjs scripts/check-rebuild-notification.cjs scripts/check-rebuild-connection-lifecycle.cjs scripts/check-rebuild-optical-parity.cjs scripts/check-rebuild-glass-pointer.cjs scripts/check-rebuild-sender-pipe.cjs scripts/check-rebuild-live-reconcile.cjs scripts/check-rebuild-composer.cjs scripts/check-rebuild-groups.cjs scripts/check-rebuild-relationship.cjs scripts/check-agent-sampling-options.cjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.12",
@@ -221,6 +221,7 @@
       "dist/**/*",
       "dist-electron/**/*",
       "rebuild-*.cjs",
+      "!node_modules/ffmpeg-static/install.js",
       "REBUILD-NOTES.md",
       "DESIGN-STYLE-GUIDE.md",
       "RHINE-STYLE-NOTES.md",

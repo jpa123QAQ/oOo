@@ -1,9 +1,11 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import {
   Aperture,
   BarChart3,
   BrainCircuit,
   Calendar,
+  HeartHandshake,
   Download,
   Image as ImageIcon,
   Info,
@@ -34,6 +36,7 @@ export interface ChatHeaderProps {
   shouldHideStandaloneDetailButton: boolean
   isPrivateSnsSupported: boolean
   isAgentSupported: boolean
+  relationshipAnalysisPath?: string
   isExportActionBusy: boolean
   isCurrentSessionExporting: boolean
   isPreparingExportDialog: boolean
@@ -77,6 +80,7 @@ function ChatHeader({
   shouldHideStandaloneDetailButton,
   isPrivateSnsSupported,
   isAgentSupported,
+  relationshipAnalysisPath,
   isExportActionBusy,
   isCurrentSessionExporting,
   isPreparingExportDialog,
@@ -168,6 +172,11 @@ function ChatHeader({
           >
             <BrainCircuit size={18} />
           </button>
+        )}
+        {relationshipAnalysisPath && (
+          <Link to={relationshipAnalysisPath} className="icon-btn relationship-analysis-btn" title="情感分析" aria-label="情感分析">
+            <HeartHandshake size={18} />
+          </Link>
         )}
         {isGroupChat && aiGroupSummaryEnabled && (
           <button
@@ -324,6 +333,7 @@ function areEqual(prev: ChatHeaderProps, next: ChatHeaderProps) {
     prev.onTriggerSessionInsight === next.onTriggerSessionInsight &&
     prev.onInsertTextMessage === next.onInsertTextMessage &&
     prev.onOpenAgent === next.onOpenAgent &&
+    prev.relationshipAnalysisPath === next.relationshipAnalysisPath &&
     prev.onToggleGroupSummaryPanel === next.onToggleGroupSummaryPanel &&
     prev.onGroupAnalytics === next.onGroupAnalytics &&
     prev.onToggleGroupMembersPanel === next.onToggleGroupMembersPanel &&

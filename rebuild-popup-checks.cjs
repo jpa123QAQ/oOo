@@ -137,20 +137,20 @@ module.exports = async ({app, profile}) => {
     assert.equal(connects, 1)
     await js("(()=>{const el=document.querySelector('.composer-surface textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'保留的合成草稿');el.dispatchEvent(new Event('input',{bubbles:true}));window.dispatchEvent(new Event('focus'))})()")
     await until(() => js("document.querySelector('.composer-status')?.textContent==='微信连接恢复中'"))
-    assert.equal(await js("document.querySelector('.composer-send').disabled"), true)
+    assert.equal(await js("document.querySelector('.composer-send').disabled"), false)
     statusMode = 'healthy'
     await js("window.dispatchEvent(new Event('focus'))")
     await until(() => js("Boolean(document.querySelector('.composer-status.connected'))"))
     assert.equal(connects, 1); assert.equal(sends, 0)
     assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
-    report.checks.push('实际发送组件自动连接一次；临时失联禁用发送，恢复后复用连接并保留草稿')
+    report.checks.push('发送组件自动连接一次，临时失联时保留草稿，复查恢复后复用连接')
 
     trace('a queued send refused during recovery keeps its draft without replay')
     statusMode = 'recovering'
     await js("document.querySelector('.composer-send').click()")
     await until(() => js("document.querySelector('.composer-status')?.textContent==='微信连接恢复中'"))
     assert.equal(sends, 1); assert.equal(connects, 1)
-    assert.equal(await js("document.querySelector('.composer-send').disabled"), true)
+    assert.equal(await js("document.querySelector('.composer-send').disabled"), false)
     assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
     statusMode = 'healthy'
     await js("window.dispatchEvent(new Event('focus'))")

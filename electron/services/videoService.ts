@@ -483,6 +483,7 @@ class VideoService {
     includePoster = true,
     posterFormat: PosterFormat = 'dataUrl'
   ): Promise<VideoInfo | null> {
+    let preview: VideoInfo | null = null
     try {
       const yearMonthDirs = (await readdir(videoBaseDir, { withFileTypes: true }))
         .filter((dir) => dir.isDirectory())
@@ -491,28 +492,30 @@ class VideoService {
 
       for (const yearMonth of yearMonthDirs) {
         const dirPath = join(videoBaseDir, yearMonth)
-        const videoPath = join(dirPath, `${realVideoMd5}.mp4`)
-        if (!(await pathExists(videoPath))) continue
-        if (!includePoster) {
-          return {
-            videoUrl: videoPath,
-            exists: true
-          }
+        const base = realVideoMd5.replace(/_raw$/, '')
+        const names = [realVideoMd5, realVideoMd5 === base ? base + '_raw' : base]
+        let videoUrl: string | undefined
+        for (const name of names) {
+          const path = join(dirPath, name + '.mp4')
+          if (await pathExists(path)) { videoUrl = path; break }
         }
-        const baseMd5 = realVideoMd5.replace(/_raw$/, '')
-        const coverPath = join(dirPath, `${baseMd5}.jpg`)
-        const thumbPath = join(dirPath, `${baseMd5}_thumb.jpg`)
-        return {
-          videoUrl: videoPath,
-          coverUrl: await this.fileToPosterUrl(coverPath, 'image/jpeg', posterFormat),
-          thumbUrl: await this.fileToPosterUrl(thumbPath, 'image/jpeg', posterFormat),
-          exists: true
+        if (!includePoster) {
+          if (videoUrl) return { exists: true, videoUrl }
+          continue
+        }
+        if (videoUrl || !preview) {
+          const [coverUrl, thumbUrl] = await Promise.all([
+            this.fileToPosterUrl(join(dirPath, base + '.jpg'), 'image/jpeg', posterFormat),
+            this.fileToPosterUrl(join(dirPath, base + '_thumb.jpg'), 'image/jpeg', posterFormat)
+          ])
+          if (videoUrl) return { exists: true, videoUrl, coverUrl, thumbUrl }
+          if (coverUrl || thumbUrl) preview = { exists: false, coverUrl, thumbUrl }
         }
       }
     } catch (e) {
       this.log('fallback 扫描视频目录失败', { error: String(e) })
     }
-    return null
+    return preview
   }
 
   private async ensurePoster(info: VideoInfo, includePoster: boolean, posterFormat: PosterFormat): Promise<VideoInfo> {
@@ -529,7 +532,7 @@ class VideoService {
   async getVideoInfo(videoMd5: string, options?: { includePoster?: boolean; posterFormat?: PosterFormat }): Promise<VideoInfo> {
     const recovered = findRecoveredMedia('video', videoMd5)
     if (recovered) return { exists: true, videoUrl: recovered }
-    const normalizedMd5 = String(videoMd5 || '').trim().toLowerCase()
+    const normalizedMd5 = this.normalizeVideoLookupKey(videoMd5)
     const includePoster = options?.includePoster !== false
     const posterFormat: PosterFormat = options?.posterFormat === 'fileUrl' ? 'fileUrl' : 'dataUrl'
     const dbPath = this.getDbPath()
@@ -552,7 +555,7 @@ class VideoService {
     if (pending) return pending
 
     const task = (async (): Promise<VideoInfo> => {
-      const realVideoMd5 = this.normalizeVideoLookupKey(normalizedMd5) || normalizedMd5
+      const realVideoMd5 = normalizedMd5
       const videoBaseDir = this.resolveVideoBaseDir(dbPath, accountId)
 
       const index = await this.getOrBuildVideoIndex(videoBaseDir)
@@ -564,7 +567,7 @@ class VideoService {
       }
 
       const fallback = await this.fallbackScanVideo(videoBaseDir, realVideoMd5, includePoster, posterFormat)
-      if (fallback) {
+      if (fallback?.exists) {
         const withPoster = await this.ensurePoster(fallback, includePoster, posterFormat)
         this.writeTimedCache(this.videoInfoCache, cacheKey, withPoster, this.videoInfoCacheTtlMs, this.maxCacheEntries)
         return withPoster
@@ -585,12 +588,16 @@ class VideoService {
           }
         }
         const mappedInfo = await this.getVideoInfoFromIndex(index, mapped, includePoster, posterFormat) || await this.fallbackScanVideo(videoBaseDir, mapped, includePoster, posterFormat)
-        if (mappedInfo) { this.writeTimedCache(this.videoInfoCache, cacheKey, mappedInfo, this.videoInfoCacheTtlMs, this.maxCacheEntries); return mappedInfo }
+        if (mappedInfo?.exists) {
+          this.writeTimedCache(this.videoInfoCache, cacheKey, mappedInfo, this.videoInfoCacheTtlMs, this.maxCacheEntries)
+          return mappedInfo
+        }
+        if (mappedInfo) return mappedInfo
       }
 
       const miss = { exists: false }
       this.log('getVideoInfo: 未找到视频', { lookupKey: normalizedMd5, normalizedKey: realVideoMd5 })
-      return miss
+      return fallback || miss
     })()
 
     this.pendingVideoInfo.set(cacheKey, task)

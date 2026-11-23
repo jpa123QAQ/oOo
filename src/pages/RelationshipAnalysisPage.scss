@@ -1,0 +1,260 @@
+.relationship-analysis {
+  --reading-surface: var(--card-bg, var(--bg-secondary));
+  --reading-tint: color-mix(in srgb, var(--primary) 10%, var(--reading-surface));
+  --reading-edge: color-mix(in srgb, var(--primary) 13%, var(--border-color));
+  color: var(--text-primary);
+  padding: clamp(18px, 3.3vw, 42px);
+  overflow-wrap: anywhere;
+
+  button {
+    cursor: pointer;
+    font: inherit;
+  }
+
+  button:focus-visible, summary:focus-visible, a:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+  }
+
+  button:disabled { cursor: default; opacity: .48; }
+  h1, h2, h3, p { margin: 0; }
+  h2 { font-size: 16px; font-weight: 680; }
+}
+
+.relationship-analysis-inner { max-width: 1090px; margin: 0 auto; }
+.relationship-page-title {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 25px;
+
+  h1 { font-size: clamp(26px, 4vw, 34px); letter-spacing: -.045em; line-height: 1.15; }
+  p { color: var(--text-secondary); font-size: 13px; margin-top: 7px; line-height: 1.65; }
+}
+
+.relationship-page-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 51px;
+  height: 51px;
+  border-radius: 17px;
+  border: 1px solid var(--reading-edge);
+  color: var(--primary);
+  background: var(--reading-tint);
+}
+
+.relationship-workspace { display: grid; grid-template-columns: minmax(180px, 248px) minmax(0, 1fr); gap: 17px; align-items: start; }
+.relationship-picker, .relationship-card, .relationship-person, .relationship-empty {
+  border-radius: 22px;
+  border: 1px solid var(--reading-edge);
+  background: var(--reading-surface);
+}
+
+.relationship-picker { padding: 13px; min-width: 0; }
+.relationship-picker-top {
+  padding: 5px 2px 10px;
+
+  label {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    color: var(--text-secondary);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+  }
+
+  label:focus-within { border-color: var(--primary); }
+  svg { flex-shrink: 0; }
+  input { min-width: 0; width: 100%; outline: none; background: transparent; border: 0; color: var(--text-primary); font: inherit; font-size: 12px; }
+}
+
+.relationship-contact-list {
+  display: grid;
+  gap: 3px;
+  max-height: min(62vh, 480px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 2px;
+
+  button:not(.relationship-more) {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px;
+    min-height: 50px;
+    text-align: left;
+    border-radius: 13px;
+    border: 1px solid transparent;
+    background: none;
+    color: var(--text-primary);
+  }
+
+  button:hover, button[aria-pressed="true"] { background: var(--reading-tint); }
+  button[aria-pressed="true"] { border-color: var(--reading-edge); }
+  button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; font-size: 13px; }
+  button > svg { flex-shrink: 0; color: var(--primary); }
+}
+
+.relationship-more, .relationship-list-note {
+  padding: 9px;
+  color: var(--text-secondary);
+  background: none;
+  border: 0;
+  border-radius: 11px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.relationship-reading { min-width: 0; display: grid; gap: 13px; }
+.relationship-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 17px;
+  background: linear-gradient(115deg, var(--reading-tint), var(--reading-surface) 70%);
+
+  > div:nth-child(2) { flex: 1; min-width: 0; }
+  h2 { font-size: 19px; }
+  p { margin-top: 4px; font-size: 12px; color: var(--text-secondary); }
+}
+
+.relationship-refresh, .relationship-reply button, .relationship-generate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  background: var(--reading-surface);
+  white-space: nowrap;
+
+  &:hover:enabled { background: var(--reading-tint); }
+}
+
+.relationship-card { padding: clamp(14px, 2.2vw, 22px); line-height: 1.65; }
+.relationship-observation { margin-top: 7px !important; font-size: 14px; }
+.relationship-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 18px;
+  gap: 9px;
+
+  > div { padding: 10px 12px; border-radius: 13px; background: var(--bg-primary); }
+  strong { display: block; font-size: clamp(21px, 3vw, 30px); line-height: 1.2; font-variant-numeric: tabular-nums; }
+  span { display: block; font-size: 11px; color: var(--text-secondary); margin-top: 5px; line-height: 1.45; }
+}
+
+.relationship-balance { margin-top: 17px; }
+.relationship-balance-labels, .relationship-interval {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.relationship-balance-bar {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 100px;
+  background: color-mix(in srgb, var(--primary) 27%, var(--bg-primary));
+  margin: 6px 0 11px;
+
+  span { display: block; height: 100%; background: var(--primary); }
+}
+
+.relationship-interval strong { color: var(--text-primary); font-weight: 640; }
+.relationship-note { color: var(--text-secondary); font-size: 12px; margin-top: 7px !important; }
+.relationship-replies { display: grid; gap: 8px; margin-top: 13px; }
+.relationship-reply {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  background: var(--reading-tint);
+  border-radius: 13px;
+
+  h3 { font-size: 12px; margin-bottom: 3px; }
+  p { font-size: 13px; }
+  button { flex: 0 0 auto; font-size: 12px; }
+}
+
+.relationship-excerpts, .relationship-model {
+  summary {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    list-style: none;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 650;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary > svg:last-child { margin-left: auto; flex-shrink: 0; color: var(--text-secondary); }
+  &[open] summary > svg:last-child { transform: rotate(90deg); }
+}
+
+.relationship-excerpts {
+  ol { padding-left: 0; margin: 14px 0 0; list-style: none; display: grid; gap: 9px; }
+  li { padding: 8px 11px; border-radius: 11px; background: var(--bg-primary); font-size: 13px; }
+  li > div { display: flex; gap: 10px; font-size: 11px; margin-bottom: 3px; }
+  time { color: var(--text-secondary); }
+}
+
+.relationship-model-form {
+  margin-top: 14px;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-size: 13px;
+
+  a { display: inline-flex; gap: 5px; align-items: center; color: var(--primary); }
+  label span { font-size: 11px; color: var(--text-secondary); }
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 64px;
+    resize: vertical;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 10px;
+    font: inherit;
+  }
+  textarea:focus-visible { border-color: var(--primary); outline: 1px solid var(--primary); }
+  .relationship-consent { display: flex; align-items: flex-start; color: var(--text-secondary); gap: 7px; font-size: 12px; }
+  input[type="checkbox"] { accent-color: var(--primary); }
+}
+
+.relationship-generate { color: var(--primary); font-size: 13px !important; }
+.relationship-ai-result { width: 100%; padding-top: 10px; border-top: 1px solid var(--border-color); }
+.relationship-ai-result > h3 { margin-bottom: 7px; }
+.relationship-empty {
+  min-height: 190px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 22px;
+  gap: 7px;
+  text-align: center;
+
+  svg { color: var(--primary); margin-bottom: 5px; }
+  p { font-size: 13px; color: var(--text-secondary); }
+}
+
+.relationship-analysis .relationship-error { font-size: 13px; color: var(--danger, #d26479); }
+
+@media (max-width: 780px) {
+  .relationship-workspace { grid-template-columns: minmax(0, 1fr); }
+  .relationship-contact-list { max-height: 170px; }
+}

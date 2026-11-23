@@ -11,6 +11,7 @@ export interface GroupChatInfo {
   username: string
   displayName: string
   memberCount: number
+  memberCountKnown?: boolean
   avatarUrl?: string
 }
 
@@ -1104,12 +1105,13 @@ class GroupAnalyticsService {
         const avatarUrl = contact?.avatarUrl ||
           (fallbackAvatars && fallbackAvatars.success && fallbackAvatars.map ? fallbackAvatars.map[groupId] : undefined)
 
+        const count = memberCounts.success ? memberCounts.map?.[groupId] : undefined
+        const memberCountKnown = typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
         groups.push({
           username: groupId,
           displayName,
-          memberCount: memberCounts.success && memberCounts.map && typeof memberCounts.map[groupId] === 'number'
-            ? memberCounts.map[groupId]
-            : 0,
+          memberCount: memberCountKnown ? count : 0,
+          memberCountKnown,
           avatarUrl
         })
       }
@@ -1235,6 +1237,7 @@ class GroupAnalyticsService {
       const forceRefresh = Boolean(options?.forceRefresh)
       const includeMessageCounts = options?.includeMessageCounts !== false
       const cacheKey = this.buildGroupMembersPanelCacheKey(normalizedChatroomId, includeMessageCounts)
+      if (forceRefresh) this.groupMembersPanelCache.delete(cacheKey)
       const now = Date.now()
       const cached = this.groupMembersPanelCache.get(cacheKey)
       if (!forceRefresh && cached && now - cached.updatedAt < this.groupMembersPanelCacheTtlMs) {
@@ -1246,8 +1249,7 @@ class GroupAnalyticsService {
         if (pending) return pending
       }
 
-      const requestPromise = (async () => {
-        const conn = await this.ensureConnected()
+      const requestPromise = this.ensureConnected().then(async (conn) => {
         if (!conn.success) return { success: false, error: conn.error }
 
         const timeoutMs = includeMessageCounts
@@ -1268,11 +1270,13 @@ class GroupAnalyticsService {
         }
 
         const updatedAt = Date.now()
-        this.groupMembersPanelCache.set(cacheKey, { updatedAt, data: fresh.data })
-        this.pruneGroupMembersPanelCache()
+        if (this.groupMembersPanelInFlight.get(cacheKey) === requestPromise) {
+          this.groupMembersPanelCache.set(cacheKey, { updatedAt, data: fresh.data })
+          this.pruneGroupMembersPanelCache()
+        }
         return { success: true, data: fresh.data, fromCache: false, updatedAt }
-      })().finally(() => {
-        this.groupMembersPanelInFlight.delete(cacheKey)
+      }).finally(() => {
+        if (this.groupMembersPanelInFlight.get(cacheKey) === requestPromise) this.groupMembersPanelInFlight.delete(cacheKey)
       })
 
       this.groupMembersPanelInFlight.set(cacheKey, requestPromise)

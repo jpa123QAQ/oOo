@@ -4616,14 +4616,7 @@ export class ExportContext {
             endTime
           )
           if (!cursor.success || !cursor.cursor) {
-            console.error(`[Export] 打开游标失败: ${cursor.error || '未知错误'}`)
-            return {
-              rows,
-              memberSet,
-              firstTime,
-              lastTime,
-              error: cursor.error || '打开消息游标失败'
-            }
+            throw new Error(cursor.error || '打开消息游标失败')
           }
 
           try {
@@ -4634,12 +4627,12 @@ export class ExportContext {
               const batch = await wcdbService.fetchMessageBatch(cursor.cursor)
               batchCount++
               
-              if (!batch.success) {
-                console.error(`[Export] 获取批次 ${batchCount} 失败: ${batch.error}`)
-                break
+              if (!batch.success || !Array.isArray(batch.rows)) {
+                throw new Error(batch.error || `读取第 ${batchCount} 批导出消息失败`)
               }
-              
-              if (!batch.rows) break
+              if (batch.hasMore === true && batch.rows.length === 0) {
+                throw new Error('导出游标未能继续读取，已停止写出')
+              }
               
               let rowIndex = 0
               for (const row of batch.rows) {
@@ -4856,9 +4849,6 @@ export class ExportContext {
               hasMore = batch.hasMore === true
             }
             
-          } catch (err) {
-            if (this.isStopError(err)) throw err
-            console.error(`[Export] 收集消息异常:`, err)
           } finally {
             try {
               await wcdbService.closeMessageCursor(cursor.cursor)

@@ -1,5 +1,7 @@
 import { parentPort, workerData } from 'worker_threads'
 import { runWeliveExport, type WeliveExportEvent, type WeliveRawExportManifest } from './services/weliveBridge'
+import type { ExportOptions, ExportTaskControl } from './services/export/types'
+import type { ExportOrchestrator } from './services/export/core/ExportOrchestrator'
 
 interface ExportWorkerConfig {
   mode?: 'sessions' | 'single' | 'contacts'
@@ -147,9 +149,6 @@ if (config.userDataPath) {
   process.env.WEFLOW_CONFIG_CWD = config.userDataPath
 }
 process.env.WEFLOW_PROJECT_NAME = process.env.WEFLOW_PROJECT_NAME || 'WeFlow'
-
-// 消息导出强制走 WeLive 引擎（不提供 legacy 回退开关）；
-// 联系人导出不是消息导出，由 worker 内置流程独立处理。
 
 const normalizeImageXorKey = (value: unknown): string | number | undefined => {
   if (typeof value === 'number' && Number.isFinite(value)) return value
@@ -310,7 +309,35 @@ const recordNewDirectoryTreeEntries = (before: DirectoryTreeSnapshot) => {
   }
 }
 
-async function runWeliveEngine() {
+function formatSingleSession(
+  orchestrator: ExportOrchestrator,
+  options: ExportOptions,
+  control?: ExportTaskControl
+) {
+  const session = String(config.sessionId || '').trim()
+  const output = String(config.outputPath || '').trim()
+  switch (options.format) {
+    case 'json':
+    case 'arkme-json':
+      return orchestrator.exportSessionToDetailedJson(session, output, options, queueProgress, control)
+    case 'excel':
+      return orchestrator.exportSessionToExcel(session, output, options, queueProgress, control)
+    case 'txt':
+      return orchestrator.exportSessionToTxt(session, output, options, queueProgress, control)
+    case 'markdown':
+      return orchestrator.exportSessionToMarkdown(session, output, options, queueProgress, control)
+    case 'weclone':
+      return orchestrator.exportSessionToWeCloneCsv(session, output, options, queueProgress, control)
+    case 'html':
+      return orchestrator.exportSessionToHtml(session, output, options, queueProgress, control)
+    case 'sql':
+      return orchestrator.exportSessionToSql(session, output, options, queueProgress, control)
+    default:
+      return orchestrator.exportSessionToChatLab(session, output, options, queueProgress, control)
+  }
+}
+
+async function runMessageExport() {
   const path = require('path') as typeof import('path')
   const fs = require('fs') as typeof import('fs')
   const os = require('os') as typeof import('os')
@@ -325,8 +352,6 @@ async function runWeliveEngine() {
     ? [String(config.sessionId || '').trim()].filter(Boolean)
     : (Array.isArray(config.sessionIds) ? config.sessionIds : []).map((id) => String(id || '').trim()).filter(Boolean)
   const outputDir = String(config.outputDir || (config.outputPath ? path.dirname(config.outputPath) : '') || '').trim()
-  const rawRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'weflow-welive-raw-'))
-
   exportService.setRuntimeConfig({
     dbPath: config.dbPath,
     decryptKey: config.decryptKey,
@@ -342,12 +367,30 @@ async function runWeliveEngine() {
   wcdbService.setLibPath(String(config.wcdbLibPath || ''))
   wcdbService.setLogEnabled(config.logEnabled === true)
 
-  const options = config.options || { format: 'json' }
+  const options: ExportOptions = config.options || { format: config.mode === 'single' ? 'chatlab' : 'json' }
   const normalizedOptions = exportService.context.normalizeExportOptionsForRun(options)
   const effectiveOptions = exportService.context.isMediaContentBatchExport(normalizedOptions)
     ? { ...normalizedOptions, exportVoiceAsText: false }
     : normalizedOptions
-  await exportService.context.ensureConnected().catch(() => null)
+  const connection = await exportService.context.ensureConnected().catch(() => null)
+  const taskControl: ExportTaskControl | undefined = config.taskId
+    ? {
+        shouldPause: () => controlState.pauseRequested,
+        shouldStop: () => controlState.stopRequested,
+        recordCreatedFile: queueCreatedFile,
+        recordCreatedDir: queueCreatedDir
+      }
+    : undefined
+  if (connection?.success && (await wcdbService.getBackendStatus())?.backend === 'open-snapshot') {
+    return config.mode === 'single'
+      ? formatSingleSession(exportService.orchestrator, effectiveOptions, taskControl)
+      : exportService.exportSessions(sessionIds, outputDir, effectiveOptions, queueProgress, taskControl)
+  }
+  if (!connection?.success && !String(config.wcdbLibPath || '').trim()) {
+    return { success: false, error: connection?.error || '暂时无法读取聊天数据' }
+  }
+
+  const rawRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'weflow-welive-raw-'))
   const exportMediaEnabled = exportService.context.isMediaExportEnabled(effectiveOptions)
   const writeLayout = exportService.context.resolveExportWriteLayout(effectiveOptions)
   const exportBaseDir = writeLayout === 'A'
@@ -567,43 +610,9 @@ async function runWeliveEngine() {
 
   exportService.setWeliveRawExportPaths(rawSessionOutputPaths, rawExportManifests)
 
-  const taskControl = config.taskId
-    ? {
-        shouldPause: () => controlState.pauseRequested,
-        shouldStop: () => controlState.stopRequested,
-        recordCreatedFile: queueCreatedFile,
-        recordCreatedDir: queueCreatedDir
-      }
-    : undefined
-
   try {
     if (config.mode === 'single') {
-      const sessionId = String(config.sessionId || '').trim()
-      const outputPath = String(config.outputPath || '').trim()
-      const options = config.options || { format: 'chatlab' }
-      const format = String(options.format || 'chatlab')
-      if (format === 'json' || format === 'arkme-json') {
-        return await exportService.orchestrator.exportSessionToDetailedJson(sessionId, outputPath, options, queueProgress, taskControl)
-      }
-      if (format === 'excel') {
-        return await exportService.orchestrator.exportSessionToExcel(sessionId, outputPath, options, queueProgress, taskControl)
-      }
-      if (format === 'txt') {
-        return await exportService.orchestrator.exportSessionToTxt(sessionId, outputPath, options, queueProgress, taskControl)
-      }
-      if (format === 'markdown') {
-        return await exportService.orchestrator.exportSessionToMarkdown(sessionId, outputPath, options, queueProgress, taskControl)
-      }
-      if (format === 'weclone') {
-        return await exportService.orchestrator.exportSessionToWeCloneCsv(sessionId, outputPath, options, queueProgress, taskControl)
-      }
-      if (format === 'html') {
-        return await exportService.orchestrator.exportSessionToHtml(sessionId, outputPath, options, queueProgress, taskControl)
-      }
-      if (format === 'sql') {
-        return await exportService.orchestrator.exportSessionToSql(sessionId, outputPath, options, queueProgress, taskControl)
-      }
-      return await exportService.orchestrator.exportSessionToChatLab(sessionId, outputPath, options, queueProgress, taskControl)
+      return await formatSingleSession(exportService.orchestrator, effectiveOptions, taskControl)
     }
 
     const formatProgress = failedSessionIds.length > 0
@@ -619,7 +628,7 @@ async function runWeliveEngine() {
     const formattedResult = await exportService.exportSessions(
       rawSuccessSessionIds,
       outputDir,
-      config.options || { format: 'json' },
+      effectiveOptions,
       formatProgress,
       taskControl
     )
@@ -706,7 +715,7 @@ async function run() {
     return
   }
 
-  const result = await runWeliveEngine()
+  const result = await runMessageExport()
   flushProgress()
   flushCreatedPaths()
   parentPort?.postMessage({

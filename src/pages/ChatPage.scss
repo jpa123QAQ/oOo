@@ -2297,6 +2297,10 @@
   background: var(--bg-tertiary);
   border-radius: 8px;
   color: var(--text-quaternary);
+  border: 0;
+  cursor: pointer;
+
+  &:disabled { cursor: default; }
 
   svg {
     opacity: 0.5;
@@ -3633,6 +3637,21 @@
 }
 
 .group-members-panel {
+  .group-members-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .detail-header .group-members-refresh:hover {
+    transform: none;
+  }
+
+  .group-members-refresh:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
   .group-members-toolbar {
     padding: 12px 16px 10px;
     border-bottom: 1px solid var(--border-color);
@@ -4246,6 +4265,13 @@
 .video-action {
   font-size: 11px;
   color: var(--text-quaternary);
+}
+
+.video-missing-cover {
+  width: 124px;
+  height: 66px;
+  object-fit: cover;
+  border-radius: 7px;
 }
 
 .video-loading {

@@ -18,3 +18,24 @@
 .wechat-composer{border-top:0;background:transparent;padding:10px 14px 13px}.composer-surface{padding:12px 15px 10px;border:1px solid color-mix(in srgb,var(--primary) 14%,var(--border-color));border-radius:23px;background:color-mix(in srgb,var(--card-bg,var(--bg-secondary)) 86%,var(--bg-primary));box-shadow:0 7px 22px color-mix(in srgb,var(--text-primary) 4%,transparent),inset 0 1px 0 #ffffff25;transition:border-color .2s,box-shadow .2s}.composer-surface:focus-within{border-color:color-mix(in srgb,var(--primary) 28%,var(--border-color));box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 4%,transparent),0 9px 25px color-mix(in srgb,var(--text-primary) 4%,transparent)}
 .wechat-composer .composer-top{gap:10px;font-size:10px}.wechat-composer .composer-connect{border-color:color-mix(in srgb,var(--border-color) 65%,transparent);background:transparent;padding:5px 9px;font-size:10px}.wechat-composer textarea,.wechat-composer textarea:focus,.wechat-composer textarea:focus-visible{outline:none!important;border:0!important;box-shadow:none!important;background:transparent!important;border-radius:12px!important;padding:13px 1px 7px;min-height:62px;line-height:1.8;font-size:13px}.wechat-composer .composer-bottom{min-height:28px;align-items:center}.wechat-composer .composer-bottom p{font-size:10px;line-height:1.7;color:var(--text-secondary)}.wechat-composer .composer-bottom p.error{color:color-mix(in srgb,var(--danger,#d26479) 78%,var(--text-secondary))}.wechat-composer .composer-send{border-radius:14px;padding:8px 15px;font-size:11px;min-height:32px;box-shadow:none}
 @media(max-height:700px){.wechat-composer{padding:6px 10px 9px}.composer-surface{padding:9px 12px 8px}.wechat-composer textarea{min-height:46px;padding-top:9px}}
+
+.wechat-composer {
+  .composer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+  }
+  .composer-secondary {
+    min-height: 30px;
+    padding: 6px 10px;
+    white-space: nowrap;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+  .composer-secondary:hover:not(:disabled) { background: var(--bg-hover); }
+}

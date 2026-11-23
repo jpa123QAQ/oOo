@@ -1,5 +1,20 @@
 import type { ChatSession, Message, Contact, ContactInfo, ChatRecordItem } from './models'
+import type { RelationshipAdvice, RelationshipAnalysis } from '../../shared/relationshipAnalysis'
+import type { CloneProfile, CloneTrigger, CloneTurn } from '../../shared/aiClone'
 
+export type WeChatSenderReason = 'window-unavailable' | 'controls-unavailable' | 'conversation-mismatch'
+
+interface WeChatSenderResult {
+  success: boolean
+  token?: string
+  message?: string
+  error?: string
+  reason?: WeChatSenderReason
+  uncertain?: boolean
+  disconnected?: boolean
+  recovering?: boolean
+  foregroundPreserved?: boolean
+}
 
 export interface SessionChatWindowOpenOptions {
   source?: 'chat' | 'export'
@@ -480,6 +495,14 @@ export interface RelayOneOrderInfo {
 }
 
 export interface ElectronAPI {
+  relationshipAnalysis: {
+    load: (session: string) => Promise<{ success: boolean; analysis?: RelationshipAnalysis; aiConfigured?: boolean; error?: string }>
+    advise: (session: string, goal: string, approved: boolean) => Promise<{ success: boolean; advice?: RelationshipAdvice; error?: string }>
+  }
+  aiClone: {
+    profile(session: string): Promise<{ success: boolean; profile?: CloneProfile; error?: string }>
+    reply(session: string, turns: CloneTurn[], approved: boolean, trigger?: CloneTrigger): Promise<{ success: boolean; reply?: string; error?: string }>
+  }
   transfers: {
     status: () => Promise<{ history: Array<{ id: string; name: string; state: string; pages: number; indexed: number; exported: number; failed: number; mediaErrors: number; historyComplete: boolean; error: string; intervalHours: number }>; media: Array<{ id: string; conversation: string; state: string; scanned: number; recovered: number; failed: number; skipped: number; bytes: number; totalBytes: number; current: string; error: string }> }>
     chooseDirectory: () => Promise<{ success: boolean; path?: string }>
@@ -749,10 +772,10 @@ export interface ElectronAPI {
     onImageKeyStatus: (callback: (payload: { message: string }) => void) => () => void
   }
   wechatSender: {
-    connect(session: string): Promise<{ success: boolean; token?: string; message?: string; error?: string }>
-    status(input: {session: string; token: string}): Promise<{success: boolean; error?: string; disconnected?: boolean; recovering?: boolean}>
-    send(input: { session: string; token: string; requestId: string; text: string }): Promise<{ success: boolean; message?: string; error?: string; uncertain?: boolean; disconnected?: boolean; recovering?: boolean; foregroundPreserved?: boolean }>
-    disconnect(): Promise<{ success: boolean }>
+    connect(session: string, allowSelection?: boolean, prepareBackground?: boolean): Promise<WeChatSenderResult>
+    status(input: { session: string; token: string }): Promise<WeChatSenderResult>
+    send(input: { session: string; token: string; requestId: string; text: string }): Promise<WeChatSenderResult>
+    disconnect(reuse?: boolean): Promise<{ success: boolean }>
   }
   chat: {
     getLiveMessages(session: string, limit?: number,revision?:string): Promise<{ success: boolean; messages?: Message[]; revision?:string;unchanged?:boolean;error?: string }>
@@ -1417,6 +1440,7 @@ export interface ElectronAPI {
         username: string
         displayName: string
         memberCount: number
+        memberCountKnown?: boolean
         avatarUrl?: string
       }>
       error?: string

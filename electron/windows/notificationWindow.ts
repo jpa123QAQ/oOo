@@ -183,6 +183,8 @@ function refreshDesktopSourceId(): Promise<void> {
 
 export function destroyNotificationWindow() {
   cancelIdleDestroy();
+  clearTimeout(deliveryWatchdog);
+  deliveryWatchdog = undefined;
   if (closeTimer) {
     clearTimeout(closeTimer);
     closeTimer = null;
@@ -317,8 +319,9 @@ export function createNotificationWindow() {
   });
   void win.loadURL(loadUrl).catch(error => {
     console.warn("[NotificationWindow] Failed to load notification page:", error);
-    if (notificationWindow === win) destroyNotificationWindow();
+    recoverNotification(win);
   });
+  win.webContents.on("render-process-gone", () => recoverNotification(win));
 
   // Chromium 会按 file:// 域持久化页面缩放（主窗口与通知窗口同域）：
   // 任何来源的缩放残留都会让通知按错误的逻辑尺寸排版，这里强制钉回 1
@@ -339,12 +342,13 @@ export function createNotificationWindow() {
   return notificationWindow;
 }
 
-export async function showNotification(data: any) {
+export async function showNotification(data: any, retried = false) {
   // 先检查配置
   const config = ConfigService.getInstance();
   const sessionId = typeof data.sessionId === "string" ? data.sessionId : "";
   const channel = typeof data.channel === "string" ? data.channel : "";
   const isAiInsightNotification = channel === "ai-insight";
+  if (channel === "wechat-message" && !config.isUnlocked()) return;
 
   if (isAiInsightNotification) {
     const enabled = config.get("aiInsightNotificationEnabled");
@@ -388,7 +392,7 @@ export async function showNotification(data: any) {
 
   // Payloads are queued until React has installed its listener. Electron's
   // ready-to-show can occur before that listener or before a hidden reload.
-  showAndSend(win, data);
+  showAndSend(win, data, retried);
 }
 
 // 经系统通知中心显示（Linux / macOS）
@@ -430,6 +434,26 @@ let pendingNotificationData: NotificationDeliveryPayload | null = null;
 let notificationDeliverySequence = 0;
 let lastReadyRendererSessionId: string | null = null;
 let notificationRendererReady = false;
+let deliveryWatchdog: NodeJS.Timeout | undefined;
+let deliveryRetried = false;
+
+function recoverNotification(win: BrowserWindow) {
+  if (win !== notificationWindow) return;
+  const pending = pendingNotificationData;
+  const retried = deliveryRetried;
+  destroyNotificationWindow();
+  if (pending && !retried) {
+    void showNotification(pending, true).catch(() => console.warn("[NotificationWindow] Failed to restore notification window"));
+  }
+}
+
+function waitForNotificationAck(win: BrowserWindow, deliveryId: string) {
+  clearTimeout(deliveryWatchdog);
+  deliveryWatchdog = setTimeout(() => {
+    if (pendingNotificationData?.deliveryId === deliveryId) recoverNotification(win);
+  }, 1600);
+  deliveryWatchdog.unref?.();
+}
 
 function nextNotificationDeliveryId() {
   notificationDeliverySequence += 1;
@@ -439,6 +463,7 @@ function nextNotificationDeliveryId() {
 function deliverNotification(win: BrowserWindow, payload: NotificationDeliveryPayload) {
   if (win !== notificationWindow || win.isDestroyed() || !notificationRendererReady) return;
   pendingNotificationData = payload;
+  waitForNotificationAck(win, payload.deliveryId);
   win.webContents.send("notification:show", payload);
   win.setIgnoreMouseEvents(false);
   win.showInactive();
@@ -452,7 +477,7 @@ function isCurrentNotificationEvent(sender: Electron.WebContents, deliveryId: un
     && activeNotificationData?.deliveryId === deliveryId);
 }
 
-function showAndSend(win: BrowserWindow, data: any) {
+function showAndSend(win: BrowserWindow, data: any, retried: boolean) {
   const config = ConfigService.getInstance();
   const position = config.get("notificationPosition") || "top-right";
 
@@ -512,6 +537,7 @@ function showAndSend(win: BrowserWindow, data: any) {
   };
   activeNotificationData = payload;
   pendingNotificationData = payload;
+  deliveryRetried = retried;
 
   win.setPosition(winX, winY);
   // 窗口高度始终沿用渲染层的实测校准值（notification:resize），
@@ -519,7 +545,8 @@ function showAndSend(win: BrowserWindow, data: any) {
   const [, currentHeight] = win.getSize();
   applyWindowSize(win, winWidth, currentHeight);
 
-  deliverNotification(win, payload);
+  if (notificationRendererReady) deliverNotification(win, payload);
+  else waitForNotificationAck(win, payload.deliveryId);
 
   // 自动关闭计时器通常由渲染进程管理
   // 渲染进程发送 'notification:close' 来隐藏窗口
@@ -566,9 +593,7 @@ export async function registerNotificationHandlers() {
     }
   }
 
-  ipcMain.handle("notification:show", (_, data) => {
-    showNotification(data);
-  });
+  ipcMain.handle("notification:show", (_, data) => showNotification(data));
 
   ipcMain.handle("notification:close", (event, deliveryId: unknown) => {
     if (usesSystemNotifications) {
@@ -578,6 +603,8 @@ export async function registerNotificationHandlers() {
     if (!isCurrentNotificationEvent(event.sender, deliveryId)) return;
     activeNotificationData = null;
     pendingNotificationData = null;
+    clearTimeout(deliveryWatchdog);
+    deliveryWatchdog = undefined;
     // 窗口即将隐藏，玻璃面板立即消失（渲染层通常已提前发过淡出信号）
     glassPanel?.hide(0);
     if (notificationWindow && !notificationWindow.isDestroyed()) {
@@ -671,6 +698,8 @@ export async function registerNotificationHandlers() {
       return;
     }
     pendingNotificationData = null;
+    clearTimeout(deliveryWatchdog);
+    deliveryWatchdog = undefined;
   });
 
   // 启动空闲期预热（系统通知平台不需要）：

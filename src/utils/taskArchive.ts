@@ -12,12 +12,14 @@ export const archiveCategories: ArchiveCategory[] = [
   { id:'insights', title:'分析报告', english:'OBSERVATIONS', tasks:[
     {id:'analytics',title:'聊天分析',english:'ACTIVITY ATLAS',description:'在消息、时间与关系之间，发现自己的交流节奏。',route:'/analytics',note:'分布 · 活跃时间 · 关系'},
     {id:'annual',title:'年度报告',english:'YEAR IN REVIEW',description:'将一整年的对话汇成一份可以慢慢翻阅的记忆报告。',route:'/annual-report',note:'按年汇总 · 趋势 · 回顾'},
-    {id:'dual',title:'双人报告',english:'TWO OF US',description:'选定一个人，看看你们共同留下的聊天轨迹。',route:'/dual-report',note:'双人统计 · 时间热力图'}]},
+    {id:'dual',title:'双人报告',english:'TWO OF US',description:'选定一个人，看看你们共同留下的聊天轨迹。',route:'/dual-report',note:'双人统计 · 时间热力图'},
+    {id:'relationship',title:'情感分析',english:'CONVERSATION READING',description:'选定一段私聊，看看两个人的交流节奏和如何接话。',route:'/relationship-analysis',note:'两人观察 · 回复草稿'}]},
   { id:'organize', title:'整理归档', english:'PRESERVATION', tasks:[
     {id:'export',title:'导出中心',english:'EXPORT STUDIO',description:'选择需要保存的会话、格式与任务，整理属于自己的本地档案。',route:'/export',note:'会话 · 格式 · 导出任务'},
     {id:'edits',title:'编辑与恢复',english:'EDIT JOURNAL',description:'查看本地消息编辑记录，并在需要时恢复原消息。',route:'/advanced?tab=history',note:'本地副本 · 修改记录 · 恢复'}]},
   { id:'explore', title:'灵感探索', english:'DISCOVERIES', tasks:[
     {id:'assistant',title:'AI 助手',english:'THOUGHT PARTNER',description:'进入助手，把想法与资料连接起来。使用前请在设置中配置模型。',route:'/ai',note:'需要配置 AI 模型'},
+    {id:'ai-clone',title:'AI 克隆',english:'STYLE SIMULATOR',description:'参考近期私聊里的文字表达习惯，开启模拟对话。',route:'/ai-clone',note:'文字样本 · 模拟对话'},
     {id:'inbox',title:'灵感信箱',english:'INSIGHT INBOX',description:'查看已生成的见解，让值得保留的想法有自己的位置。',route:'/insight-inbox',note:'见解 · 收藏 · 回看'},
     {id:'footprint',title:'我的足迹',english:'PERSONAL FOOTPRINT',description:'沿着聊天里的线索，回看自己的生活轨迹。',route:'/footprint',note:'需要聊天数据与专项分析'}]}
 ]

@@ -52,6 +52,7 @@ const AnnualReportWindow = lazy(() => import('./pages/AnnualReportWindow'))
 const DualReportPage = lazy(() => import('./pages/DualReportPage'))
 const DualReportWindow = lazy(() => import('./pages/DualReportWindow'))
 const RelationshipAchievementsPage = lazy(() => import('./pages/RelationshipAchievementsPage'))
+const RelationshipAnalysisPage = lazy(() => import('./pages/RelationshipAnalysisPage'))
 const ExportPage = lazy(() => import('./pages/Export/ExportPage'))
 
 function RouteStateRedirect({ to }: { to: string }) {
@@ -706,7 +707,7 @@ function App() {
       <UpdateProgressCapsule />
 
       {/* 全局会话监听与通知 */}
-      <GlobalSessionMonitor />
+      <GlobalSessionMonitor enabled={!isLocked && !showAgreement && !agreementLoading} viewingChat={location.pathname === '/chat'} />
 
       {/* 用户协议弹窗 */}
       {showAgreement && !agreementLoading && (
@@ -875,6 +876,8 @@ function App() {
                 <Route path="/dual-report" element={<DualReportPage />} />
                 <Route path="/dual-report/view" element={<DualReportWindow />} />
                 <Route path="/relationship-achievements/:sessionId" element={<RelationshipAchievementsPage />} />
+                <Route path="/relationship-analysis" element={<RelationshipAnalysisPage />} />
+                <Route path="/ai-clone" element={<RelationshipAnalysisPage mode="clone" />} />
                 <Route path="/footprint" element={<MyFootprintPage />} />
 
                 <Route path="/export" element={<div className="export-route-anchor" aria-hidden="true" />} />
