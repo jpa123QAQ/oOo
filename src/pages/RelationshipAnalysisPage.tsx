@@ -7,7 +7,7 @@ import { isEligiblePrivateFriendSession } from '../features/relationship-achieve
 import { useAppStore } from '../stores/appStore'
 import { useChatStore } from '../stores/chatStore'
 import { displayNameOrFallback } from '../utils/displayName'
-import { RELATIONSHIP_MODEL_EXCERPTS, RELATIONSHIP_SAMPLE_LIMIT, type RelationshipAdvice, type RelationshipAnalysis, type RelationshipReply } from '../../shared/relationshipAnalysis'
+import { RELATIONSHIP_MODEL_EXCERPTS, RELATIONSHIP_RANGES, type RelationshipAdvice, type RelationshipAnalysis, type RelationshipRange, type RelationshipReply } from '../../shared/relationshipAnalysis'
 import AiClonePanel from './AiClonePanel'
 import './RelationshipAnalysisPage.scss'
 
@@ -49,6 +49,7 @@ function ReplyCards({ replies }: { replies: RelationshipReply[] }) {
 
 function RelationshipReading({ session, name, avatar }: { session: string; name?: string; avatar?: string }) {
   const [analysis, setAnalysis] = useState<RelationshipAnalysis>()
+  const [range, setRange] = useState<RelationshipRange>('all')
   const [loading, setLoading] = useState(true)
   const [serial, setSerial] = useState(0)
   const [error, setError] = useState('')
@@ -63,8 +64,13 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
   useEffect(() => {
     let cancelled = false
     setLoading(true)
+    setAnalysis(undefined)
+    setAiWorking(false)
+    setAdvice(undefined)
+    setAiAllowed(false)
+    setAiError('')
     setError('')
-    void window.electronAPI.relationshipAnalysis.load(session).then(result => {
+    void window.electronAPI.relationshipAnalysis.load(session, range).then(result => {
       if (cancelled) return
       if (result.success && result.analysis) {
         setAnalysis(result.analysis)
@@ -75,7 +81,9 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
     }).catch(() => { if (!cancelled) setError('暂时无法读取聊天记录') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true; request.current++ }
-  }, [session, serial])
+  }, [session, range, serial])
+
+  useEffect(() => () => { void window.electronAPI.relationshipAnalysis.release().catch(() => {}) }, [session])
 
   async function generate() {
     if (!aiAllowed || aiWorking || loading || !analysis?.latest.length) return
@@ -83,7 +91,7 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
     setAiWorking(true)
     setAiError('')
     try {
-      const result = await window.electronAPI.relationshipAnalysis.advise(session, goal, aiAllowed)
+      const result = await window.electronAPI.relationshipAnalysis.advise(session, goal, aiAllowed, range)
       if (request.current !== id) return
       if (result.success && result.advice) setAdvice(result.advice)
       else setAiError(result.error || '暂时无法生成 AI 建议')
@@ -103,17 +111,19 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
         <h2>{name || '所选会话'}</h2>
         <p>{analysis?.firstTime && analysis.lastTime
           ? dateFormat.format(analysis.firstTime * 1000) + ' — ' + dateFormat.format(analysis.lastTime * 1000)
-          : '最近 ' + RELATIONSHIP_SAMPLE_LIMIT + ' 条以内的记录'}</p>
+          : (RELATIONSHIP_RANGES.find(option => option.id === range)?.label || '全部历史')}</p>
       </div>
       <button type="button" className="relationship-refresh" disabled={loading || aiWorking} onClick={() => {
-        setAdvice(undefined)
-        setAiAllowed(false)
-        setAiError('')
         setSerial(count => count + 1)
       }}><RefreshCw size={16} />刷新</button>
     </header>
 
-    {loading && !analysis && <div className="relationship-empty" role="status"><Loader2 size={23} className="spin" /><p>正在读取近期聊天</p></div>}
+    <div className="relationship-ranges" role="group" aria-label="分析时间范围">
+      {RELATIONSHIP_RANGES.map(option => <button type="button" key={option.id} aria-pressed={range === option.id} onClick={() => setRange(option.id)}>
+        {option.label}
+      </button>)}
+    </div>
+    {loading && <div className="relationship-empty" role="status"><Loader2 size={23} className="spin" /><p>正在读取所选时间范围的聊天记录…</p></div>}
     {error && <p className="relationship-error" role="alert">{error}</p>}
     {analysis && <>
       <section className="relationship-card relationship-overview">
@@ -131,7 +141,7 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
             <span>你的回复间隔 <strong>{replyInterval(analysis.replyTimes.self.medianSeconds)}</strong></span>
             <span>对方的回复间隔 <strong>{replyInterval(analysis.replyTimes.peer.medianSeconds)}</strong></span>
           </div>
-          <p className="relationship-note">按最近 {analysis.inspected} 条记录观察，回复间隔取同一段对话内的中位数。聊天频率本身无法判断关系远近。</p>
+          <p className="relationship-note">已读取所选范围内的 {analysis.inspected.toLocaleString('zh-CN')} 条记录。回复间隔取同一段对话内的中位数。</p>
         </div>}
       </section>
 
@@ -157,7 +167,7 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
             <textarea id="relationship-goal" maxLength={240} value={goal} onChange={event => setGoal(event.target.value)} placeholder="例如，我想表示关心，又不想让对方有压力。" />
             <label className="relationship-consent">
               <input type="checkbox" checked={aiAllowed} onChange={event => setAiAllowed(event.target.checked)} />
-              同意本次将近期最多 {RELATIONSHIP_MODEL_EXCERPTS} 条文字摘录和填写的重点发送给已配置的模型。
+              同意将所选范围内最近的 {RELATIONSHIP_MODEL_EXCERPTS} 条以内的脱敏文字摘录和填写的重点发送给已配置的模型。
             </label>
             <button type="button" className="relationship-generate" disabled={!aiAllowed || aiWorking || loading} onClick={() => void generate()}>
               {aiWorking ? <Loader2 size={17} className="spin" /> : <Sparkles size={17} />}
@@ -262,7 +272,7 @@ export default function RelationshipAnalysisPage({ mode = 'analysis' }: { mode?:
         </aside>
         {session
           ? <Reading key={accountVersion + ':' + session} session={session} name={selected && label(selected)} avatar={selected?.avatarUrl} account={selected?.selfAccountId} />
-          : <div className="relationship-empty"><PageIcon size={36} /><h2>选一位好友开始</h2><p>{clone ? '在本机读取对方的近期文字样本。' : '看一段真实的对话，再决定下一句怎么说。'}</p></div>}
+          : <div className="relationship-empty"><PageIcon size={36} /><h2>选一位好友开始</h2><p>{clone ? '在本机从第一条可读聊天开始提取对方的表达样本。' : '选择时间范围，查看互动节奏和回复建议。'}</p></div>}
       </div>
     </div>
   </div>

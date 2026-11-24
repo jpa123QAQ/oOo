@@ -58,3 +58,11 @@ test('explicit LAN binding permits numeric clients but not arbitrary DNS hosts',
   assert.equal(allowLocalApiRequest('192.168.1.2:5031', '', '0.0.0.0', 5031), true)
   assert.equal(allowLocalApiRequest('untrusted.example:5031', '', '0.0.0.0', 5031), false)
 })
+
+test('the desktop build does not expose the legacy device telemetry API', () => {
+  const fs = require('node:fs')
+  for (const relative of ['src/App.tsx', 'electron/main.ts', 'electron/preload.ts', 'electron/wcdbWorker.ts', 'electron/services/wcdbCore.ts', 'rebuild-bootstrap.cjs']) {
+    const source = fs.readFileSync(path.resolve(__dirname, '..', relative), 'utf8')
+    assert.doesNotMatch(source, /cloud:(?:init|recordPage|getLogs)|wcdb_cloud_report|WEFLOW_USAGE_REPORT|--rebuild-native-probe/)
+  }
+})

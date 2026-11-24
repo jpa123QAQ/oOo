@@ -138,7 +138,7 @@ function ChatHeader({
         className={isGroupChat ? 'group session-avatar' : 'session-avatar'}
       />
       <div className="header-info">
-        <h3>{sessionName}</h3>
+        <h3 title={sessionName}>{sessionName}</h3>
         {isGroupChat && <div className="header-subtitle">群聊</div>}
       </div>
       <div className="header-actions">

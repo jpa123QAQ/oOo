@@ -1,11 +1,19 @@
-// Focused AI composer regression after the final CSS refinement. Synthetic data only.
+// Focused AI composer regression using the real application window and synthetic data.
 module.exports=async({app,profile})=>{
  const {BrowserWindow}=require('electron'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
- const report={passed:false,syntheticAccountOnly:true,offscreen:true,pages:[],modelRequests:0};let win;
+ const report={passed:false,syntheticAccountOnly:true,pages:[],modelRequests:0};let win;
  let currentStage='startup';Object.defineProperty(report,'stage',{enumerable:true,get:()=>currentStage,set:value=>{currentStage=value;fs.writeFileSync(path.join(profile,'input-progress.json'),JSON.stringify({stage:value,pages:report.pages.length}))}});
- const pause=ms=>new Promise(r=>setTimeout(r,ms)),until=async fn=>{const end=Date.now()+90000;while(Date.now()<end){if(await fn())return;await pause(100)}throw Error('input acceptance timeout')};
- try{await app.whenReady();report.stage='create-offscreen';await pause(500);win=new BrowserWindow({show:false,width:1400,height:900,webPreferences:{offscreen:true,preload:path.join(app.getAppPath(),'dist-electron/preload.js'),contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});await win.loadFile(path.join(app.getAppPath(),'dist/index.html'));report.stage='renderer-ready';const js=s=>win.webContents.executeJavaScript(s);
- report.stage='initial database connection';await until(()=>js("Boolean(document.querySelector('[data-start-layout]'))"));await pause(800);
+ const pause=ms=>new Promise(r=>setTimeout(r,ms)),until=async fn=>{const end=Date.now()+90000;while(Date.now()<end){const value=await fn();if(value)return value;await pause(100)}throw Error('input acceptance timeout')};
+ try{
+ await app.whenReady();
+ report.stage='application window';
+ win=await until(()=>BrowserWindow.getAllWindows().find(candidate=>!candidate.isDestroyed()&&candidate.webContents.getURL().includes('/dist/index.html')&&!candidate.webContents.isLoadingMainFrame()));
+ win.setSize(1400,900);
+ win.webContents.setBackgroundThrottling(false);
+ win.webContents.beginFrameSubscription(true,()=>{});
+ report.hiddenWindow=!win.isVisible();
+ const js=s=>win.webContents.executeJavaScript(s);
+ report.stage='initial database connection';await until(()=>js("Boolean(document.querySelector('.studio-connection.online'))"));
  report.stage='AI route';await js("location.hash='/ai'");await until(()=>js("Boolean(document.querySelector('[aria-label=\"助手界面风格\"]'))"));
  const select=async style=>{await js("document.querySelector('[aria-label=\"助手界面风格\"]').click()");await until(()=>js("Boolean(document.querySelector('.agent-style-popover'))"));await js(`document.querySelector('[data-ai-style-option="${style}"]').click()`)};
  const modes=[['light','浅色'],['dark','深色']];
@@ -32,5 +40,5 @@ module.exports=async({app,profile})=>{
  await until(()=>js("Boolean(document.querySelector('.message-content-wrapper.loaded:not(.switching)'))"));
  const composer=await js("(()=>{const p=document.querySelector('.composer-surface'),t=p.querySelector('textarea');t.focus();return{radius:parseFloat(getComputedStyle(p).borderTopLeftRadius),outline:getComputedStyle(t).outlineStyle,border:getComputedStyle(t).borderTopWidth,synthetic:true}})()");assert.ok(composer.radius>=20);assert.equal(composer.outline,'none');assert.equal(composer.border,'0px');report.composer=composer;await pause(650);fs.writeFileSync(path.join(profile,'rounded-composer.png'),(await win.webContents.capturePage()).toPNG());
  report.passed=true;
- }catch(error){report.error=String(error);if(win&&!win.isDestroyed())fs.writeFileSync(path.join(profile,'failure.png'),(await win.webContents.capturePage()).toPNG())}finally{fs.writeFileSync(path.join(profile,'input-test-result.json'),JSON.stringify(report,null,2));app.exit(report.passed?0:1)}
+ }catch(error){report.error=String(error);if(win&&!win.isDestroyed())fs.writeFileSync(path.join(profile,'failure.png'),(await win.webContents.capturePage()).toPNG())}finally{if(win&&!win.isDestroyed())win.webContents.endFrameSubscription();fs.writeFileSync(path.join(profile,'input-test-result.json'),JSON.stringify(report,null,2));app.exit(report.passed?0:1)}
 }

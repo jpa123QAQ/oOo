@@ -110,6 +110,30 @@
 }
 
 .relationship-reading { min-width: 0; display: grid; gap: 13px; }
+.relationship-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 5px;
+  border: 1px solid var(--reading-edge);
+  border-radius: 14px;
+  background: var(--reading-surface);
+
+  button {
+    min-height: 32px;
+    padding: 5px 10px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  button:hover, button[aria-pressed='true'] { color: var(--text-primary); background: var(--reading-tint); }
+  button[aria-pressed='true'] { border-color: var(--reading-edge); font-weight: 650; }
+}
 .relationship-person {
   display: flex;
   align-items: center;

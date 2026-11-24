@@ -3,9 +3,9 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { EventEmitter } from 'node:events'
-import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, realpathSync, statSync, renameSync, unlinkSync, rmSync, watch, type FSWatcher } from 'node:fs'
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, realpathSync, statSync, renameSync, unlinkSync, rmSync, watch, type FSWatcher } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { DatabaseSync, constants } from 'node:sqlite'
+import { backup, DatabaseSync, constants } from 'node:sqlite'
 import { deserialize, serialize } from 'node:v8'
 import { createOpenDatabaseSnapshot, verifyOpenDatabaseKey } from './openDatabaseSnapshot'
 import { loadDatabaseKeyring, type DatabaseKeyring } from './databaseKeyring'
@@ -16,6 +16,7 @@ import { snapshotMediaIdentifiers } from './snapshotMessageContent'
 import { SnapshotDualStats } from './snapshotDualStats'
 import { SnapshotFootprint, type FootprintOptions } from './snapshotFootprint'
 import { readSnapshotGroups, type SnapshotGroup } from './snapshotGroups'
+import { WECHAT_PINNED_CONTACT_FLAG } from '../../shared/chatSessionOrder'
 
 type Row = Record<string, any>
 type Entry = { source: string; relative: string; cached: string; db?: DatabaseSync; detached?: boolean; readers?: number; senderTable?: string | null; senderNames?: Map<string, string | null> }
@@ -28,7 +29,7 @@ const normalize = (value: any): any => typeof value === 'bigint' ? (value <= Big
 const cleanRow = (row: Row): Row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, normalize(value)]))
 const SNAPSHOT_MONITOR_POLL_MS = 1000
 const SNAPSHOT_MONITOR_BATCH_MS = 40
-const watchedDatabase = /^(session|message_\d+|sns|sns_timeline)\.db$/i
+const watchedDatabase = /^(session|contact|message_\d+|sns|sns_timeline)\.db$/i
 function integer(value: number, minimum = 0, maximum = Number.MAX_SAFE_INTEGER): number {
   if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new Error('查询参数超出有效范围')
   return value
@@ -90,7 +91,7 @@ export class OpenWcdbCore {
       // Recheck once after a write event that may have arrived before commit.
       const notify = new Set([...changes, ...(poll ? settled : [])])
       settled = new Set([...(poll ? [] : settled), ...changes])
-      const sessionChanged = notify.has('session.db')
+      const sessionChanged = notify.has('session.db') || notify.has('contact.db')
       const messageChanged = [...notify].some(name => /^message_/i.test(name))
       const source = 'open-snapshot'
       if (sessionChanged || messageChanged) {
@@ -334,7 +335,13 @@ export class OpenWcdbCore {
     return username
   }
   private compare(left: Row, right: Row): number {
-    return Number(left.create_time || 0) - Number(right.create_time || 0) || (BigInt(left.local_id || 0) < BigInt(right.local_id || 0) ? -1 : BigInt(left.local_id || 0) > BigInt(right.local_id || 0) ? 1 : 0) || String(left._db_path).localeCompare(String(right._db_path))
+    return Number(left.create_time || 0) - Number(right.create_time || 0) ||
+      this.compareLocalIds(left, right) || String(left._db_path).localeCompare(String(right._db_path))
+  }
+  private compareLocalIds(left: Row, right: Row): number {
+    const leftId = BigInt(left.local_id || 0)
+    const rightId = BigInt(right.local_id || 0)
+    return leftId < rightId ? -1 : leftId > rightId ? 1 : 0
   }
 
   async open(accountDir: string, hexKey: string): Promise<boolean> {
@@ -395,8 +402,29 @@ export class OpenWcdbCore {
     const entry = this.pick('session')
     const table = this.tableFor(entry, ['SessionTable', 'session'])
     const sessions = this.query(entry, `SELECT * FROM ${quote(table)}`)
+    const pinned = this.readPinnedContacts()
+    for (const row of sessions) {
+      const stored = row.is_pinned ?? row.isPinned
+      row.isPinned = stored === undefined || stored === null
+        ? pinned.has(String(row.username || row.user_name || ''))
+        : stored === true || stored === 1 || stored === '1'
+    }
     sessions.sort((a, b) => Number(b.sort_timestamp || b.last_timestamp || 0) - Number(a.sort_timestamp || a.last_timestamp || 0))
     return { success: true, sessions, ...this.getStatus() }
+  }
+
+  private readPinnedContacts(): Set<string> {
+    try {
+      const entry = this.pick('contact')
+      const table = this.tableFor(entry, ['contact'])
+      const columns = this.query(entry, `PRAGMA table_info(${quote(table)})`).map(row => String(row.name).toLowerCase())
+      const username = columns.find(column => column === 'username' || column === 'user_name')
+      if (username && columns.includes('flag')) {
+        const rows = this.query(entry, `SELECT ${quote(username)} AS username FROM ${quote(table)} WHERE (flag & ?) != 0`, [WECHAT_PINNED_CONTACT_FLAG])
+        return new Set(rows.map(row => String(row.username)))
+      }
+    } catch { /* Older or partial archives can omit the contact database. */ }
+    return new Set()
   }
 
   async getEmoticonCdnUrl(dbPath: string, md5: string) {
@@ -803,14 +831,17 @@ export class OpenWcdbCore {
       for (const table of this.messageTables(session)) {
         // A history/export cursor keeps an immutable reading view. It must never
         // pin the primary snapshot used by live chat reads.
-        this.database(table.entry)
+        const snapshot = this.database(table.entry)
         const version = this.state!.prepare('SELECT fingerprint FROM snapshots WHERE source=?').get(table.entry.source) as Row
-        const viewKey = table.entry.source + '\0' + String(version?.fingerprint)
+        const revision = statSync(table.entry.cached, { bigint: true }).mtimeNs
+        const viewKey = [table.entry.source, version?.fingerprint, revision, this.mutationRevision].join('\0')
         let view = this.cursorViews.get(viewKey)
         if (!view) {
-          const cached = table.entry.cached + '.cursor-' + randomUUID()
-          copyFileSync(table.entry.cached, cached)
+          const cached = join(dirname(table.entry.cached), '.cursor-' + randomUUID())
           try {
+            // SQLite obtains a consistent copy even if a different worker
+            // commits an edit while the export is opening its reading view.
+            await backup(snapshot, cached, { rate: 2048 })
             const db = new DatabaseSync(cached, { readOnly: true, allowExtension: false })
             this.authorize(db)
             view = { entry: { ...table.entry, cached, db, detached: true, readers: 0 }, references: 0 }
@@ -820,11 +851,16 @@ export class OpenWcdbCore {
         const readingTable = { ...table, entry: view.entry }
         view.references++
         const conditions = [], parameters = []
-        if (begin) { conditions.push('create_time>=?'); parameters.push(begin) }
-        if (end) { conditions.push('create_time<=?'); parameters.push(end) }
+        // Older imported shards can store epoch milliseconds. Normalize before
+        // applying the date range and merging the ordered snapshot streams.
+        const timeline = projection === 'timeline'
+        const time = timeline ? '(CASE WHEN create_time > 10000000000 THEN CAST(create_time / 1000 AS INTEGER) ELSE create_time END)' : 'create_time'
+        if (begin) { conditions.push(time + '>=?'); parameters.push(begin) }
+        if (end) { conditions.push(time + '<=?'); parameters.push(end) }
         const direction = ascending ? 'ASC' : 'DESC'
         try {
-          const statement = this.database(readingTable.entry).prepare(`SELECT * FROM ${quote(table.name)}${conditions.length ? ' WHERE ' + conditions.join(' AND ') : ''} ORDER BY create_time ${direction},local_id ${direction}`)
+          const timeColumn = timeline ? time + ' AS _timeline_time, ' : ''
+          const statement = this.database(readingTable.entry).prepare(`SELECT ${timeColumn}* FROM ${quote(table.name)}${conditions.length ? ' WHERE ' + conditions.join(' AND ') : ''} ORDER BY ${timeline ? '_timeline_time' : 'create_time'} ${direction},local_id ${direction}`)
           statement.setReadBigInts(true)
           const iterator = statement.iterate(...parameters)
           sources.push({ iterator, next: iterator.next(), table: readingTable })
@@ -840,10 +876,15 @@ export class OpenWcdbCore {
     const state = this.cursors.get(cursor)
     if (!state) throw new Error('游标已关闭')
     const rows: Row[] = []
+    const timeColumn = state.projection === 'timeline' ? '_timeline_time' : 'create_time'
     while (rows.length < state.batch) {
       const available = state.sources.filter(source => !source.next.done)
       if (!available.length) break
-      available.sort((a, b) => (state.ascending ? 1 : -1) * this.compare(this.messageRow(a.next.value!, a.table), this.messageRow(b.next.value!, b.table)))
+      available.sort((a, b) => {
+        const left = a.next.value!, right = b.next.value!
+        return (state.ascending ? 1 : -1) * (Number(left[timeColumn] || 0) - Number(right[timeColumn] || 0) ||
+          this.compareLocalIds(left, right) || a.table.entry.source.localeCompare(b.table.entry.source))
+      })
       const source = available[0]
       rows.push(this.messageRow(source.next.value!, source.table))
       source.next = source.iterator.next()
@@ -863,7 +904,8 @@ export class OpenWcdbCore {
 
   private writer(entry: Entry, callback: (db: DatabaseSync) => void): void {
     this.guard()
-    if (this.cursors.size) throw new Error('导出或读取游标运行中，请完成后编辑快照')
+    // Long-lived cursors own detached copies. Edits only lock the primary
+    // copy for this transaction and are visible to subsequently opened views.
     this.database(entry)
     entry.db?.close(); entry.db = undefined
     let writer: DatabaseSync

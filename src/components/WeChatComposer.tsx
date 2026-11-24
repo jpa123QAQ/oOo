@@ -54,7 +54,6 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
     const startConnection = async (mode: ConnectionMode) => {
       const manual = mode !== 'automatic'
       if (cancelled || inFlight.current || (!manual && connection.current.token)) return ''
-      let retryDelay = 5000
       lastConnectReason.current = undefined
       inFlight.current = true
       setBusy('connect')
@@ -75,7 +74,6 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
         attempts = nextToken ? 0 : attempts + 1
         lastConnectReason.current = result.reason
         setReason(result.reason)
-        if (result.reason === 'controls-unavailable') retryDelay = 30000
         setNotice(result.message || result.error || '未能连接微信，将自动重试')
         setError(!nextToken)
         return nextToken
@@ -91,13 +89,17 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
         if (!cancelled && current === generation.current) {
           inFlight.current = false
           setBusy(null)
-          const backoff = [5000, 15000, 30000][Math.min(Math.max(attempts - 1, 0), 2)]
-          schedule(connection.current.token ? 5000 : Math.max(backoff, retryDelay))
+          const backoff = [2200, 5000, 12000, 30000][Math.min(Math.max(attempts - 1, 0), 3)]
+          schedule(connection.current.token ? 5000 : backoff)
         }
       }
     }
-    const connect = (mode: ConnectionMode = 'automatic') => {
-      if (connectionAttempt.current) return connectionAttempt.current.promise
+    const connect = (mode: ConnectionMode = 'automatic'): Promise<string> => {
+      const pending = connectionAttempt.current
+      if (pending) {
+        if (mode === 'automatic' || mode === pending.mode) return pending.promise
+        return pending.promise.then(token => token || connect(mode))
+      }
       const attempt = { mode, promise: startConnection(mode) }
       connectionAttempt.current = attempt
       void attempt.promise.finally(() => {
@@ -112,7 +114,6 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
       if (!connection.current.token) { await connect(); return }
       checking = true
       const current = generation.current
-      let statusDelay = 5000
       try {
         const result = await window.electronAPI.wechatSender.status({ session, token: connection.current.token })
         if (cancelled || current !== generation.current || inFlight.current) return
@@ -128,7 +129,6 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
           setReason(result.reason)
           setNotice(result.error || '正在等待微信窗口恢复…')
           setError(result.reason === 'controls-unavailable')
-          if (result.reason === 'controls-unavailable') statusDelay = 30000
         } else {
           updateConnection('', false)
           setReason(result.reason)
@@ -143,7 +143,7 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
         }
       } finally {
         checking = false
-        if (!cancelled && current === generation.current) schedule(connection.current.token ? statusDelay : 750)
+        if (!cancelled && current === generation.current) schedule(connection.current.token ? 5000 : 750)
       }
     }
     connectRef.current = connect
@@ -220,7 +220,7 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
         updateConnection('', false)
       } else if (result.recovering) {
         updateConnection(connection.current.token, false)
-        scheduleRef.current(result.reason === 'controls-unavailable' ? 30000 : 1000)
+        scheduleRef.current(1000)
       } else if (result.disconnected) {
         updateConnection('', false)
         scheduleRef.current(750)
@@ -270,7 +270,7 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
             void window.electronAPI.wechatSender.disconnect()
             setNotice('已暂停自动连接')
           }}><Unplug size={13}/>断开</button>
-          : <button type="button" className="composer-connect" onClick={() => reconnect()} disabled={!!busy} title="在后台尝试连接微信">
+          : <button type="button" className="composer-connect" onClick={() => reconnect()} disabled={busy === 'send' || (busy === 'connect' && connectionAttempt.current?.mode !== 'automatic')} title="在后台尝试连接微信">
             {busy === 'connect' ? <Loader2 size={13} className="spin"/> : <Link2 size={13}/>}
             {reason === 'window-unavailable' ? '后台连接' : '重新连接'}
           </button>}

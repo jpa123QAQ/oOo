@@ -130,7 +130,7 @@ test('missing native controls prevent submission and allow explicitly copying th
     assert.deepEqual(t.copied, ['第一行\n第二行🙂'])
     assert.equal(t.container.querySelector('textarea').value, '第一行\n第二行🙂')
     assert.equal(t.calls.filter(Array.isArray).length, 0)
-    assert.equal([...t.timers.values()][0].delay, 30000)
+    assert.ok([...t.timers.values()][0].delay <= 5000)
   } finally { await t.close() }
 })
 
@@ -143,6 +143,26 @@ test('send connects immediately and submits only the explicit draft once', async
     assert.deepEqual(t.selectionAttempts, [false])
     assert.deepEqual(t.backgroundAttempts, [true])
     assert.equal(t.container.querySelector('textarea').value, '')
+  } finally { await t.close() }
+})
+
+test('an explicit background reconnect queued during an automatic probe is honored once', async () => {
+  let finish
+  const t = await fixture({connect: background => background
+    ? {success: true, token: 'recovered-token'}
+    : new Promise(resolve => { finish = resolve })})
+  try {
+    await t.text('保留原稿')
+    const next = t.timers.entries().next().value
+    t.timers.delete(next[0])
+    await act(async () => { void next[1].fn() })
+    assert.equal(t.container.querySelector('.composer-connect').hasAttribute('disabled'), false)
+    await t.click('.composer-connect')
+    await act(async () => finish({success: false, reason: 'controls-unavailable'}))
+    assert.deepEqual(t.backgroundAttempts, [false, true])
+    assert.match(t.container.querySelector('.composer-status').textContent, /已连接微信/)
+    assert.equal(t.container.querySelector('textarea').value, '保留原稿')
+    assert.equal(t.calls.filter(Array.isArray).length, 0)
   } finally { await t.close() }
 })
 

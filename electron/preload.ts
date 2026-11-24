@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { RelationshipRange } from '../shared/relationshipAnalysis'
 
 type CloseConfirmPayload = {
   canMinimizeToTray: boolean
@@ -8,12 +9,14 @@ type CloseConfirmPayload = {
 // 暴露给渲染进程的 API
 contextBridge.exposeInMainWorld('electronAPI', {
   relationshipAnalysis: {
-    load: (session: string) => ipcRenderer.invoke('relationshipAnalysis:load', session),
-    advise: (session: string, goal: string, approved: boolean) => ipcRenderer.invoke('relationshipAnalysis:advise', session, goal, approved)
+    load: (session: string, range?: RelationshipRange) => ipcRenderer.invoke('relationshipAnalysis:load', session, range),
+    advise: (session: string, goal: string, approved: boolean, range?: RelationshipRange) => ipcRenderer.invoke('relationshipAnalysis:advise', session, goal, approved, range),
+    release: () => ipcRenderer.invoke('conversationAnalysis:release', 'relationship')
   },
   aiClone: {
     profile: (session: string) => ipcRenderer.invoke('aiClone:profile', session),
-    reply: (session: string, turns: unknown, approved: boolean, trigger?: unknown) => ipcRenderer.invoke('aiClone:reply', session, turns, approved, trigger)
+    reply: (session: string, turns: unknown, approved: boolean, trigger?: unknown) => ipcRenderer.invoke('aiClone:reply', session, turns, approved, trigger),
+    release: () => ipcRenderer.invoke('conversationAnalysis:release', 'clone')
   },
   wechatSender: {
     connect: (session: string, allowSelection?: boolean, prepareBackground?: boolean) => ipcRenderer.invoke('wechatSender:connect', session, allowSelection, prepareBackground),
@@ -662,13 +665,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
         ipcRenderer.invoke('biz:listPayRecords', account, limit, offset)
   },
 
-
-  // 数据收集
-  cloud: {
-    init: () => ipcRenderer.invoke('cloud:init'),
-    recordPage: (pageName: string) => ipcRenderer.invoke('cloud:recordPage', pageName),
-    getLogs: () => ipcRenderer.invoke('cloud:getLogs')
-  },
 
   // HTTP API 服务
   http: {

@@ -331,22 +331,13 @@ if (parentPort) {
                 case 'deleteMessage':
                     result = await core.deleteMessage(payload.sessionId, payload.localId, payload.createTime, payload.dbPathHint)
                     break
-                case 'cloudInit':
-                    result = await core.cloudInit(payload.intervalSeconds)
-                    break
-                case 'cloudReport':
-                    result = await core.cloudReport(payload.statsJson)
-                    break
-                case 'cloudStop':
-                    result = core.cloudStop()
-                    break
                 default:
                     result = { success: false, error: `Unknown method: ${type}` }
             }
 
             parentPort!.postMessage({ id, result })
         } catch (e) {
-            parentPort!.postMessage({ id, error: String(e) })
+            parentPort!.postMessage({ id, error: e instanceof Error ? e.message : String(e) })
         }
     }
     // WcdbCore owns one mutable native account handle. Serializing the complete

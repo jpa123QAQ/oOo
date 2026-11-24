@@ -1,5 +1,5 @@
 import type { ChatSession, Message, Contact, ContactInfo, ChatRecordItem } from './models'
-import type { RelationshipAdvice, RelationshipAnalysis } from '../../shared/relationshipAnalysis'
+import type { RelationshipAdvice, RelationshipAnalysis, RelationshipRange } from '../../shared/relationshipAnalysis'
 import type { CloneProfile, CloneTrigger, CloneTurn } from '../../shared/aiClone'
 
 export type WeChatSenderReason = 'window-unavailable' | 'controls-unavailable' | 'conversation-mismatch'
@@ -496,12 +496,14 @@ export interface RelayOneOrderInfo {
 
 export interface ElectronAPI {
   relationshipAnalysis: {
-    load: (session: string) => Promise<{ success: boolean; analysis?: RelationshipAnalysis; aiConfigured?: boolean; error?: string }>
-    advise: (session: string, goal: string, approved: boolean) => Promise<{ success: boolean; advice?: RelationshipAdvice; error?: string }>
+    load: (session: string, range?: RelationshipRange) => Promise<{ success: boolean; analysis?: RelationshipAnalysis; aiConfigured?: boolean; error?: string }>
+    advise: (session: string, goal: string, approved: boolean, range?: RelationshipRange) => Promise<{ success: boolean; advice?: RelationshipAdvice; error?: string }>
+    release(): Promise<void>
   }
   aiClone: {
     profile(session: string): Promise<{ success: boolean; profile?: CloneProfile; error?: string }>
     reply(session: string, turns: CloneTurn[], approved: boolean, trigger?: CloneTrigger): Promise<{ success: boolean; reply?: string; error?: string }>
+    release(): Promise<void>
   }
   transfers: {
     status: () => Promise<{ history: Array<{ id: string; name: string; state: string; pages: number; indexed: number; exported: number; failed: number; mediaErrors: number; historyComplete: boolean; error: string; intervalHours: number }>; media: Array<{ id: string; conversation: string; state: string; scanned: number; recovered: number; failed: number; skipped: number; bytes: number; totalBytes: number; current: string; error: string }> }>
@@ -1908,11 +1910,6 @@ export interface ElectronAPI {
       message?: string
       currentItemLabel?: string
     }) => void) => () => void
-  }
-  cloud: {
-    init: () => Promise<void>
-    recordPage: (pageName: string) => Promise<void>
-    getLogs: () => Promise<string[]>
   }
   http: {
     start: (port?: number, host?: string) => Promise<{ success: boolean; port?: number; error?: string }>

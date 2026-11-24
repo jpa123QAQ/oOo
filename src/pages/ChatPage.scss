@@ -382,23 +382,6 @@
         box-shadow: 0 2px 8px var(--primary-light);
       }
 
-      .connection-error {
-        background: rgba(220, 53, 69, 0.08);
-        border: 1px solid rgba(220, 53, 69, 0.2);
-        margin: 8px 16px;
-        border-radius: 10px;
-
-        svg,
-        span {
-          color: var(--danger);
-        }
-
-        button {
-          background: var(--danger);
-          border-radius: 6px;
-        }
-      }
-
       .empty-sessions {
         color: var(--text-tertiary);
 
@@ -3050,37 +3033,51 @@
 
 // 连接错误
 .connection-error {
-  margin: 0 16px 12px;
+  margin: 6px 14px 12px;
   padding: 10px 12px;
-  background: #fef0f0;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  background: color-mix(in srgb, var(--danger) 9%, var(--card-bg));
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, var(--border-color));
+  border-radius: 11px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 7px 8px;
 
-  svg {
-    color: #f56c6c;
-    flex-shrink: 0;
+  > svg {
+    color: var(--danger);
+    margin-top: 2px;
   }
 
-  span {
-    flex: 1;
-    font-size: 13px;
-    color: #f56c6c;
-  }
-
-  button {
-    padding: 4px 12px;
+  p {
+    color: var(--text-primary);
     font-size: 12px;
-    background: #f56c6c;
-    color: white;
-    border: none;
-    border-radius: 4px;
+    line-height: 1.55;
+    margin: 0;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .connection-error-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .connection-error-retry {
+    min-height: 26px;
+    padding: 0 9px;
+    font-size: 12px;
+    color: var(--text-primary);
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    white-space: nowrap;
     cursor: pointer;
 
-    &:hover {
-      background: #f78989;
-    }
+    &:hover { background: var(--bg-hover); }
   }
 }
 
@@ -4557,25 +4554,39 @@
 }
 
 // 文件消息
-// 文件消息
 .file-message {
+  --file-surface: var(--card-bg);
+  --file-border: var(--border-color);
+
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px;
-  background: var(--bg-tertiary);
-  border-radius: 8px;
-  min-width: 220px;
+  gap: 10px;
+  inline-size: 332px;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  background: var(--file-surface);
+  border: 1px solid var(--file-border);
+  border-radius: 13px;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background 0.16s ease, border-color 0.16s ease;
 
   &:hover {
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--primary) 13%, var(--file-surface));
+    border-color: color-mix(in srgb, var(--primary) 38%, var(--file-border));
   }
 
   .file-icon {
+    display: grid;
+    place-items: center;
+    inline-size: 35px;
+    block-size: 35px;
     flex-shrink: 0;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--primary) 13%, transparent);
     color: var(--primary);
+
+    svg { width: 21px; height: 21px; }
   }
 
   .file-info {
@@ -4584,8 +4595,8 @@
   }
 
   .file-name {
-    font-size: 14px;
-    font-weight: 500;
+    font-size: 13px;
+    font-weight: 580;
     color: var(--text-primary);
     margin-bottom: 2px;
     overflow: hidden;
@@ -4594,23 +4605,20 @@
   }
 
   .file-meta {
-    font-size: 12px;
-    color: var(--text-tertiary);
+    font-size: 11px;
+    color: var(--text-secondary);
   }
 }
 
-// 发送的文件消息样式
 .message-bubble.sent .file-message {
-  background: #fff;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  --file-surface: color-mix(in srgb, var(--primary) 7%, var(--card-bg));
+  --file-border: color-mix(in srgb, var(--primary) 19%, var(--border-color));
+}
 
-  .file-name {
-    color: #333;
-  }
-
-  .file-meta {
-    color: #999;
-  }
+.session-pin {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
 }
 
 // 小程序消息
@@ -6592,6 +6600,8 @@
 .message-header {
   min-height: 64px;
   padding: 12px 22px;
+  flex-wrap: wrap;
+  row-gap: 7px;
   border-bottom: 0;
   background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
   backdrop-filter: blur(14px);
@@ -6604,18 +6614,27 @@
   }
 
   .header-info {
-    min-width: 0;
+    flex: 1 1 142px;
+    min-width: min(142px, calc(100% - 48px));
 
     h3 {
       font-size: 15px;
       font-weight: 600;
       letter-spacing: 0;
       line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   }
 
   .header-actions {
     gap: 2px;
+    flex: 0 0 auto;
+    max-width: 100%;
+    margin-inline-start: auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .icon-btn {
@@ -7075,8 +7094,7 @@
 .official-message,
 .channel-video-card,
 .location-message,
-.miniapp-message,
-.file-message {
+.miniapp-message {
   background: var(--card-bg);
   border: 1px solid var(--border-color);
   border-radius: 12px;

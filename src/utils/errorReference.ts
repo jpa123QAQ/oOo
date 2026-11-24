@@ -1,19 +1,19 @@
-export const extractErrorCodes = (value: unknown): number[] => {
+export const userErrorMessage = (value: unknown): string => {
   const text = value instanceof Error
     ? value.message
     : typeof value === 'object' && value && 'message' in value
       ? String((value as { message?: unknown }).message || '')
       : String(value || '')
-  const matches = text.match(/-\d{1,6}/g) || []
+  return text.replace(/^\s*(?:Error:\s*)+/i, '').trim()
+}
+
+export const extractErrorCodes = (value: unknown): number[] => {
+  const matches = userErrorMessage(value).match(/-\d{1,6}/g) || []
   return Array.from(new Set(matches.map(Number).filter(Number.isFinite)))
 }
 
 export const normalizeErrorReferenceQuery = (value: unknown): string => {
-  const text = value instanceof Error
-    ? value.message
-    : typeof value === 'object' && value && 'message' in value
-      ? String((value as { message?: unknown }).message || '')
-      : String(value || '')
+  const text = userErrorMessage(value)
   const code = extractErrorCodes(text)[0]
   return code !== undefined ? String(code) : text.replace(/\s+/g, ' ').trim().slice(0, 240)
 }

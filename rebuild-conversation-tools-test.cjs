@@ -7,7 +7,30 @@ module.exports = async ({ app, profile }) => {
   const http = require('node:http')
   const path = require('node:path')
   const report = { passed: false, syntheticAccountOnly: true, realMessagesSent: 0, checks: [] }
+  let win
   const requests = []
+  const remote = new Set()
+  const countRemote = (value, method) => {
+    try {
+      const url = new URL(value)
+      if (['http:', 'https:'].includes(url.protocol) && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+        remote.add(method + ' ' + url.origin)
+        return true
+      }
+    } catch {}
+    return false
+  }
+  app.on('session-created', session => {
+    session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (request, done) => {
+      done({ cancel: countRemote(request.url, request.method) })
+    })
+  })
+  const diagnostics = require('node:diagnostics_channel')
+  diagnostics.subscribe('undici:request:create', ({ request }) => countRemote(request.origin, request.method))
+  diagnostics.subscribe('http.client.request.start', ({ request }) => {
+    const authority = request.getHeader('host')
+    if (authority) countRemote((request.protocol || 'http:') + '//' + authority, request.method)
+  })
   const server = http.createServer((request, response) => {
     let raw = ''
     request.setEncoding('utf8')
@@ -50,15 +73,16 @@ module.exports = async ({ app, profile }) => {
   try {
     assert.equal(process.env.WEFLOW_SYNTHETIC_TEST, '1')
     await app.whenReady()
-    const win = await until(() => BrowserWindow.getAllWindows().find(item =>
+    win = await until(() => BrowserWindow.getAllWindows().find(item =>
       !item.isDestroyed() && item.webContents.getURL().includes('/dist/index.html')), 'production window')
     win.setSize(1360, 1040)
     win.webContents.setBackgroundThrottling(false)
+    win.webContents.beginFrameSubscription(true, () => {})
     const js = code => win.webContents.executeJavaScript(code)
     const capture = async name => {
       await js("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
       await win.webContents.capturePage()
-      await pause(250)
+      await pause(820)
       fs.writeFileSync(path.join(profile, name), (await win.webContents.capturePage()).toPNG())
     }
     await until(() => js("location.hash === '#/home' && Boolean(document.querySelector('.studio-connection.online'))"), 'connected home')
@@ -71,7 +95,8 @@ module.exports = async ({ app, profile }) => {
       await config.set('aiModelApiModel', 'test-model')
     })()`)
     const table = '"Msg_' + createHash('md5').update('friend').digest('hex') + '"'
-    const base = Math.floor(Date.UTC(2026, 10, 14, 10) / 1000)
+    const base = Math.floor(Date.now() / 1000) - 3 * 86400
+    const early = base - 400 * 86400
     const write = require('./rebuild-synthetic-writer.cjs')
     const makeAvatar = color => js(`(() => {
       const canvas = document.createElement('canvas')
@@ -89,7 +114,12 @@ module.exports = async ({ app, profile }) => {
     const alternateAvatar = await makeAvatar('#956987')
     try { write(profile, 'contact/contact.db', 'ALTER TABLE contact ADD COLUMN big_head_url TEXT;') } catch {}
     write(profile, 'contact/contact.db', "UPDATE contact SET big_head_url='" + originalAvatar + "' WHERE username IN ('accountId_self','self');")
-    write(profile, 'message/message_0.db', `UPDATE ${table} SET create_time=create_time+${base};`)
+    write(profile, 'message/message_0.db', `
+      UPDATE ${table} SET create_time=create_time+${base};
+      WITH RECURSIVE seed(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM seed WHERE i < 879)
+      INSERT INTO ${table}(local_id,create_time,real_sender_id,message_content)
+      SELECT i+500,${early}+i,2,CASE WHEN i=0 THEN '很早以前的表达？' ELSE '较早表达示例 ' || i END FROM seed;
+    `)
     write(profile, 'message/message_1.db', `
       PRAGMA journal_mode=WAL;
       UPDATE ${table} SET create_time=create_time+${base};
@@ -98,11 +128,17 @@ module.exports = async ({ app, profile }) => {
         (196,${base + 86445},1,'今天是什么茶？'),
         (197,${base + 86520},2,'还是上次的白茶，很轻。'),
         (198,${base + 173000},1,'这周想找个地方坐坐。'),
-        (199,${base + 173900},2,'今天方便聊聊吗？ 测试编号 13800138000');
+        (199,${(base + 173900) * 1000},2,'今天方便聊聊吗？ 测试编号 13800138000');
     `)
     const analysis = await js("window.electronAPI.relationshipAnalysis.load('friend')")
     assert.equal(analysis.success, true, analysis.error)
-    assert.ok(analysis.analysis.messages.peer >= 1 && analysis.analysis.messages.self >= 1)
+    assert.ok(analysis.analysis.messages.peer > 880 && analysis.analysis.messages.self >= 1)
+    assert.equal(analysis.analysis.firstTime, early)
+    const week = await js("window.electronAPI.relationshipAnalysis.load('friend','week')")
+    assert.equal(week.success, true, week.error)
+    assert.equal(analysis.analysis.messages.peer - week.analysis.messages.peer, 880)
+    assert.ok(week.analysis.latest.some(item => item.text.includes('今天方便聊聊吗')))
+    assert.equal((await js("window.electronAPI.relationshipAnalysis.load('friend','invalid')")).success, false)
     assert.equal((await js("window.electronAPI.relationshipAnalysis.load('group@chatroom')")).success, false)
     assert.equal((await js("window.electronAPI.relationshipAnalysis.advise('friend','',false)")).success, false)
     assert.equal((await js("window.electronAPI.aiClone.reply('friend',[{role:'self',text:'你好'}],false)")).success, false)
@@ -111,6 +147,9 @@ module.exports = async ({ app, profile }) => {
     await until(() => js("document.querySelector('.relationship-contact-list button')?.innerText.includes('演示备注')"), 'private session picker')
     await js("document.querySelector('.relationship-contact-list button').click()")
     await until(() => js("Boolean(document.querySelector('.relationship-overview'))"), 'local interaction summary')
+    await js("[...document.querySelectorAll('.relationship-ranges button')].find(button=>button.textContent==='最近一周').click()")
+    await until(() => js("!document.querySelector('.relationship-reading[aria-busy=true]') && document.querySelector('.relationship-ranges button[aria-pressed=true]')?.textContent==='最近一周'"), 'recent week range')
+    assert.equal(await js("Number(document.querySelectorAll('.relationship-metrics strong')[1]?.textContent || 0)"), week.analysis.messages.peer + week.analysis.messages.self)
     assert.equal(await js("document.querySelectorAll('.relationship-reply').length"), 2)
     await js("window.electronAPI.config.set('interfaceStyle','liquid-glass')")
     await until(() => js("document.documentElement.dataset.interfaceStyle==='liquid-glass'"), 'light glass style')
@@ -124,11 +163,15 @@ module.exports = async ({ app, profile }) => {
     assert.doesNotMatch(JSON.stringify(requests[0]), /13800138000|演示备注/)
     await js("document.querySelector('.relationship-ai-result').scrollIntoView({block:'center',behavior:'instant'})")
     await capture('relationship-advice.png')
-    report.checks.push('local analysis, chat selection, group exclusion, consent and redacted model advice')
+    report.checks.push('all-history and weekly date ranges include the expected data, with redacted advice and private-chat isolation')
 
     report.stage = 'avatar selection and simulated conversation'
     await js("Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'});location.hash='/ai-clone?session=friend'")
     await until(() => js("Boolean(document.querySelector('.clone-consent input'))"), 'style simulator')
+    assert.match(await js("document.querySelector('.clone-style summary').textContent"), /全部历史/)
+    const profileResult = await js("window.electronAPI.aiClone.profile('friend')")
+    assert.ok(profileResult.profile.sampleCount > 880)
+    assert.equal(profileResult.profile.firstTime, early)
     assert.equal(await js("document.querySelector('.clone-composer textarea').disabled"), true)
     await js(`(async () => {
       const file = new File([await (await fetch(${JSON.stringify(alternateAvatar)})).blob()], 'synthetic-avatar.png', {type:'image/png'})
@@ -143,6 +186,9 @@ module.exports = async ({ app, profile }) => {
     await js("document.querySelector('.clone-consent input').click()")
     await until(() => js("document.querySelector('.clone-turn.simulation p')?.textContent.includes('白茶')"), 'proactive opening')
     assert.equal(requests[1].trigger, 'proactive')
+    assert.equal(requests[1].style.sampleCount, profileResult.profile.sampleCount)
+    assert.ok(requests[1].styleExamples.includes('很早以前的表达？'))
+    assert.ok(requests[1].styleExamples.length <= 16)
     assert.equal(requests[1].simulatedConversation.length, 0)
     const send = text => js(`(() => {
       const input = document.querySelector('.clone-composer textarea')
@@ -191,19 +237,68 @@ module.exports = async ({ app, profile }) => {
     await capture('task-selection-dark.png')
 
     await js("window.electronAPI.config.set('interfaceStyle','nocturne')")
-    write(profile, 'message/message_1.db', `UPDATE ${table} SET message_content='今天方便聊聊吗？' WHERE local_id=199;`)
+    write(profile, 'message/message_1.db', `UPDATE ${table} SET create_time=${base + 173900},message_content='今天方便聊聊吗？' WHERE local_id=199;`)
+    write(profile, 'message/message_1.db', `INSERT INTO ${table}(local_id,create_time,local_type,real_sender_id,message_content)
+      VALUES (201,${base + 175000},49,1,'<msg><appmsg><title>2026 年合成测试附件与很长很长的示例文件名用于验证小窗口阅读.pdf</title><type>6</type><appattach><totallen>233668</totallen><fileext>pdf</fileext></appattach></appmsg></msg>');`)
+    write(profile, 'contact/contact.db', "UPDATE contact SET flag=flag|2048 WHERE username='friend';")
+    write(profile, 'session/session.db', `UPDATE SessionTable SET sort_timestamp=${base + 176000},last_timestamp=${base + 176000} WHERE username='group@chatroom';`)
     await js("location.hash='/chat'")
+    await win.webContents.capturePage()
     const friend = "[...document.querySelectorAll('.session-item')].find(item => item.innerText.includes('演示备注'))"
     await until(() => js("Boolean(" + friend + ")"), 'synthetic chat list')
+    await until(() => js("document.querySelector('.session-item')?.dataset.sessionId === 'friend' && Boolean(document.querySelector('.session-item .session-pin'))"), 'pinned session precedes newer chats')
     await js(friend + ".click()")
-    await until(() => js("Boolean(document.querySelector('.message-content-wrapper.loaded:not(.switching)')) && document.querySelector('.message-list')?.innerText.includes('今天方便聊聊吗') && !document.querySelector('.message-list').innerText.includes('测试编号')"), 'synthetic chat timeline')
+    await until(() => js("Boolean(document.querySelector('.message-content-wrapper.loaded:not(.switching)'))"), 'synthetic chat timeline')
+    await js(`for (const scroller of document.querySelectorAll('.message-area [data-virtuoso-scroller],.message-area [data-testid="virtuoso-scroller"]')) scroller.scrollTop = scroller.scrollHeight`)
+    await until(() => js("Boolean(document.querySelector('.message-bubble.sent .file-message'))"), 'sent file card in the synthetic timeline')
+    assert.doesNotMatch(await js("document.querySelector('.message-list').innerText"), /13800138000/)
     await capture('chat-dark.png')
-    report.checks.push('task selection and chat timeline in two alternate styles')
+    win.setSize(820, 760)
+    await until(() => js(`(() => {
+      const file = document.querySelector('.message-bubble.sent .file-message')
+      if (!file) return false
+      const title = file.querySelector('.file-name')
+      const bounds = file.getBoundingClientRect()
+      const style = getComputedStyle(file)
+      return bounds.width > 160 && bounds.right <= innerWidth && style.backgroundColor !== 'rgb(255, 255, 255)' &&
+        getComputedStyle(title).textOverflow === 'ellipsis' && title.title.endsWith('.pdf')
+    })()`), 'file card follows the dark theme and long filenames truncate cleanly')
+    await js("document.querySelector('.message-bubble.sent .file-message').scrollIntoView({block:'center',behavior:'instant'})")
+    await until(() => js(`(() => {
+      const card = document.querySelector('.message-bubble.sent .file-message')?.getBoundingClientRect()
+      const timeline = document.querySelector('.message-content-wrapper')?.getBoundingClientRect()
+      return card && timeline && card.top >= timeline.top && card.bottom <= timeline.bottom
+    })()`), 'file card fully visible in the timeline')
+    assert.equal(await js(`(() => {
+      const heading = document.querySelector('.message-header h3')
+      return heading.title.length > 0 && heading.offsetHeight <= Number.parseFloat(getComputedStyle(heading).lineHeight) + 2
+    })()`), true, 'chat heading must stay on one line beside the tools')
+    await capture('chat-file-compact.png')
+    write(profile, 'contact/contact.db', "UPDATE contact SET flag=flag&~2048 WHERE username='friend';")
+    await until(() => js("document.querySelector('.session-item')?.dataset.sessionId !== 'friend' && !document.querySelector('.session-item[data-session-id=friend] .session-pin')"), 'live pin refresh')
+    report.checks.push('pinned and regular sessions sort by activity and refresh live; file cards use the current theme and fit narrow windows')
+    report.stage = 'default design and keyboard-accessible shortcuts'
+    win.setSize(1320, 900)
+    await js("Promise.all([window.electronAPI.config.set('interfaceStyle','default'),window.electronAPI.config.set('theme','light')])")
+    await js("location.hash='/home'")
+    await until(() => js("document.querySelector('.studio-default .studio-shortcuts')?.children.length===4 && document.documentElement.dataset.mode==='light'"), 'default home')
+    await capture('home-default-light.png')
+    await js("[...document.querySelectorAll('.studio-default .studio-shortcuts a')].find(link => link.hash === '#/ai').click()")
+    await until(() => js("Boolean(document.querySelector('.agent-page[data-ai-style=default] .agent-studio-suggestions'))"), 'default assistant')
+    await capture('assistant-default-light.png')
+    assert.equal(await js("document.querySelector('.agent-page').scrollWidth <= document.querySelector('.agent-page').clientWidth"), true)
+    report.checks.push('default home and assistant typography, spacing and direct module navigation')
+    report.remoteRequests = [...remote]
+    report.remoteUploads = report.remoteRequests.filter(request => !/^(?:GET|HEAD|OPTIONS) /.test(request))
+    assert.deepEqual(report.remoteUploads, [], 'unexpected remote uploads from the packaged app scenario')
+    assert.equal(await js("typeof window.electronAPI.cloud"), 'undefined')
+    report.checks.push('legacy telemetry is absent; remote upload monitoring during startup, analysis, clone and chat found zero uploads')
     delete report.stage
     report.passed = true
   } catch (error) {
     report.error = error.stack || String(error)
   } finally {
+    if (win && !win.isDestroyed()) win.webContents.endFrameSubscription()
     server.close()
     fs.writeFileSync(path.join(profile, 'conversation-tools-result.json'), JSON.stringify(report, null, 2))
     app.exit(report.passed ? 0 : 1)

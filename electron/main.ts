@@ -1,5 +1,5 @@
 import './preload-env'
-import { app, BrowserWindow, ipcMain, nativeTheme, Tray, Menu, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme, Tray, Menu, nativeImage, shell, type WebContents } from 'electron'
 import { Worker } from 'worker_threads'
 import { fork, type ChildProcess, type ForkOptions } from 'child_process'
 import { createHash, randomUUID } from 'crypto'
@@ -25,7 +25,6 @@ import { videoService } from './services/videoService'
 import { snsService, isVideoUrl } from './services/snsService'
 import { windowsHelloService } from './services/windowsHelloService'
 import { exportCardDiagnosticsService } from './services/exportCardDiagnosticsService'
-import { cloudControlService } from './services/cloudControlService'
 
 import { destroyNotificationWindow, registerNotificationHandlers, showNotification, setNotificationNavigateHandler } from './windows/notificationWindow'
 import { httpService } from './services/httpService'
@@ -2135,21 +2134,43 @@ const runLegacySnsCacheMigration = async (
 
 // 注册 IPC 处理器
 function registerIpcHandlers() {
-  ipcMain.handle('relationshipAnalysis:load', async (_, session: unknown) => {
+  const conversationOwners = new Set<number>()
+  const conversationOwner = (sender: WebContents) => {
+    const owner = sender.id
+    if (!conversationOwners.has(owner)) {
+      conversationOwners.add(owner)
+      sender.once('destroyed', () => {
+        conversationOwners.delete(owner)
+        void import('./services/relationshipAnalysisService').then(service => service.releaseConversationAnalysis(owner))
+      })
+    }
+    return owner
+  }
+  ipcMain.handle('relationshipAnalysis:load', async ({ sender }, session: unknown, range: unknown) => {
+    const owner = conversationOwner(sender)
     const { loadRelationshipAnalysis } = await import('./services/relationshipAnalysisService')
-    return loadRelationshipAnalysis(session)
+    return sender.isDestroyed() ? { success: false } : loadRelationshipAnalysis(owner, session, range)
   })
-  ipcMain.handle('relationshipAnalysis:advise', async (_, session: unknown, goal: unknown, approved: unknown) => {
+  ipcMain.handle('relationshipAnalysis:advise', async ({ sender }, session: unknown, goal: unknown, approved: unknown, range: unknown) => {
+    const owner = conversationOwner(sender)
     const { askRelationshipAdvice } = await import('./services/relationshipAnalysisService')
-    return askRelationshipAdvice(session, goal, approved)
+    return sender.isDestroyed() ? { success: false } : askRelationshipAdvice(owner, session, goal, approved, range)
   })
-  ipcMain.handle('aiClone:profile', async (_, session: unknown) => {
+  ipcMain.handle('aiClone:profile', async ({ sender }, session: unknown) => {
+    const owner = conversationOwner(sender)
     const { loadCloneProfile } = await import('./services/relationshipAnalysisService')
-    return loadCloneProfile(session)
+    return sender.isDestroyed() ? { success: false } : loadCloneProfile(owner, session)
   })
-  ipcMain.handle('aiClone:reply', async (_, session: unknown, turns: unknown, approved: unknown, trigger?: unknown) => {
+  ipcMain.handle('aiClone:reply', async ({ sender }, session: unknown, turns: unknown, approved: unknown, trigger?: unknown) => {
+    const owner = conversationOwner(sender)
     const { requestCloneReply } = await import('./services/relationshipAnalysisService')
-    return requestCloneReply(session, turns, approved, trigger)
+    return sender.isDestroyed() ? { success: false } : requestCloneReply(owner, session, turns, approved, trigger)
+  })
+  ipcMain.handle('conversationAnalysis:release', async ({ sender }, view: unknown) => {
+    const owner = sender.id
+    if (view !== 'relationship' && view !== 'clone') return
+    const { releaseConversationAnalysis } = await import('./services/relationshipAnalysisService')
+    releaseConversationAnalysis(owner, view)
   })
   const senderOwners = new Set<number>()
   ipcMain.handle('wechatSender:connect', async (event, session: string, allowSelection?: boolean, prepareBackground?: boolean) => {
@@ -3205,19 +3226,6 @@ function registerIpcHandlers() {
       return { success: false, error: '导出路径不能为空' }
     }
     return exportCardDiagnosticsService.exportCombinedLogs(filePath, payload?.frontendLogs || [])
-  })
-
-  // 数据收集服务
-  ipcMain.handle('cloud:init', async () => {
-    await cloudControlService.init()
-  })
-
-  ipcMain.handle('cloud:recordPage', (_, pageName: string) => {
-    cloudControlService.recordPage(pageName)
-  })
-
-  ipcMain.handle('cloud:getLogs', async () => {
-    return cloudControlService.getLogs()
   })
 
   ipcMain.handle('app:checkForUpdates', async () => {
@@ -5774,7 +5782,6 @@ const shutdownAppServices = async (): Promise<void> => {
       app.exit(0)
     }, 5000)
     forceExitTimer.unref()
-    try { await cloudControlService.stop() } catch {}
     // 停止自动下载服务
     try { await imageDownloadService.stopAutoDownload() } catch {}
     // 停止 chatService（内部会关闭 cursor 与 DB），避免退出阶段仍触发监控回调

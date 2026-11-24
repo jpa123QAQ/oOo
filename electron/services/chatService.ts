@@ -1,4 +1,5 @@
 import { revokeNotice } from '../../shared/revokeNotice'
+import { compareChatSessions } from '../../shared/chatSessionOrder'
 import { join, dirname, basename, extname } from 'path'
 import { existsSync, mkdirSync, readdirSync, statSync, readFileSync, writeFileSync, copyFileSync, unlinkSync, watch, promises as fsPromises } from 'fs'
 import { createRequire } from 'module'
@@ -58,6 +59,7 @@ export interface ChatSession {
   summary: string
   sortTimestamp: number  // 用于排序
   lastTimestamp: number  // 用于显示时间
+  isPinned?: boolean
   lastMsgType: number
   messageCountHint?: number
   displayName?: string
@@ -1404,6 +1406,7 @@ class ChatService {
           summary: summary || this.getMessageTypeLabel(lastMsgType),
           sortTimestamp: sortTs,
           lastTimestamp: lastTs,
+          isPinned: [true, 1, '1'].includes(row.isPinned ?? row.is_pinned),
           lastMsgType,
           messageCountHint,
           displayName,
@@ -1440,7 +1443,7 @@ class ChatService {
           return { success: false, error: '账号已切换，已丢弃过期会话结果' }
         }
       }
-      sessions.sort((a, b) => Number(b.sortTimestamp || b.lastTimestamp || 0) - Number(a.sortTimestamp || a.lastTimestamp || 0))
+      sessions.sort(compareChatSessions)
 
       // 不等待联系人信息加载，直接返回基础会话列表
       // 前端可以异步调用 enrichSessionsWithContacts 来补充信息
@@ -11706,6 +11709,7 @@ class ChatService {
       endTimestamp?: number
       batchSize?: number
       maxMessages?: number
+      completeHistory?: boolean
       signal?: AbortSignal
     },
     onBatch: (messages: ConversationAnalysisScanMessage[]) => void | Promise<void>
@@ -11719,7 +11723,9 @@ class ChatService {
     const beginTimestamp = Math.max(0, Math.floor(Number(options.beginTimestamp) || 0))
     const endTimestamp = Math.max(0, Math.floor(Number(options.endTimestamp) || 0))
     const batchSize = Math.max(400, Math.min(4_000, Math.floor(Number(options.batchSize) || 2_000)))
-    const maxMessages = Math.max(1_000, Math.min(500_000, Math.floor(Number(options.maxMessages) || 300_000)))
+    const maxMessages = options.completeHistory
+      ? Infinity
+      : Math.max(1_000, Math.min(500_000, Math.floor(Number(options.maxMessages) || 300_000)))
     if (!normalizedSessionId) {
       return { success: false, scannedMessages: 0, sourceExhausted: false, error: '会话标识为空' }
     }
@@ -11738,13 +11744,14 @@ class ChatService {
     let scannedMessages = 0
     let sourceHasMore = true
     try {
+      options.signal?.throwIfAborted()
       const cursorResult = await wcdbService.openMessageCursor(
         normalizedSessionId,
         batchSize,
         true,
         beginTimestamp,
         endTimestamp,
-        'journey'
+        options.completeHistory ? 'timeline' : 'journey'
       )
       if (!cursorResult.success || !cursorResult.cursor) {
         return {
@@ -11782,7 +11789,7 @@ class ChatService {
         emptyBatchStreak = 0
 
         const remaining = maxMessages - scannedMessages
-        const sourceRows = rows.slice(0, remaining)
+        const sourceRows = remaining >= rows.length ? rows : rows.slice(0, remaining)
         const projected = this.mapRowsToRelationshipJourneyMessages(sourceRows, normalizedSessionId)
         const messages: ConversationAnalysisScanMessage[] = []
         for (let index = 0; index < projected.length; index += 1) {

@@ -1,6 +1,6 @@
 {
   "name": "weflow",
-  "version": "0.9.0-rc.14",
+  "version": "0.9.0-rc.15",
   "description": "oOo — personal memory workspace, based on WeFlow",
   "main": "rebuild-bootstrap.cjs",
   "author": {

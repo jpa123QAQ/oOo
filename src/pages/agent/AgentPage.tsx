@@ -2106,6 +2106,7 @@ export default function AgentPage({ active = true, routeSessionId: routeSessionI
   const topbarTitle = !isEmptyConversation && conversationTitleGenerated && conversationTitle.trim()
     ? conversationTitle.trim()
     : ''
+  const visibleStyle = assistantStyle === 'follow' ? appStyle : assistantStyle
 
   // 跨页面运行只保留 useChat、IPC 流和持久化状态；隐藏时卸载消息 Markdown、
   // WebGL、粒子及视觉动画，避免后台流式更新重绘用户正在使用的其他页面。
@@ -2114,7 +2115,7 @@ export default function AgentPage({ active = true, routeSessionId: routeSessionI
   return (
     <Surface
       className="agent-page relative flex h-full min-h-0 flex-col overflow-hidden"
-      data-ai-style={assistantStyle==='follow'?appStyle:assistantStyle}
+      data-ai-style={visibleStyle}
       ref={agentPageRef}
       style={{ '--agent-radius': '18px' } as CSSProperties}
       variant="transparent"
@@ -2156,13 +2157,16 @@ export default function AgentPage({ active = true, routeSessionId: routeSessionI
       <main className={`agent-main relative min-h-0 flex-1 overflow-hidden ${isEmptyConversation ? 'is-empty' : ''}`}>
         {isEmptyConversation ? (
           <div className="agent-empty-copy-shell">
-            <div className="agent-studio-art" aria-hidden="true">{(assistantStyle==='follow'?appStyle:assistantStyle)==='orbital'?<OrbitalField compact/>:<span>oOo</span>}</div>
-            <span className="agent-studio-kicker">YOUR THOUGHTFUL LITTLE COMPANION</span>
+            <div className="agent-studio-art" aria-hidden="true">{visibleStyle === 'orbital' ? <OrbitalField compact/> : <span>oOo</span>}</div>
             <h1 className="agent-empty-copy" key={`empty-copy-${emptyCopyIndex}`}>
               {EMPTY_PROMPT_LINES[emptyCopyIndex]}
             </h1>
-            <p className="agent-studio-subtitle">从一个问题开始，让想法慢慢清晰。</p>
-            <div className="agent-studio-suggestions">{['帮我整理今天的想法','我想写一段更好的表达','一起回顾最近的聊天'].map(text=><button key={text} type="button" onClick={()=>{promptControllerRef.current?.textInput.setInput(text);promptTextareaRef.current?.focus()}}>{text}<span>↗</span></button>)}</div>
+            <div className="agent-studio-suggestions" aria-label="常用指令">{['整理今天的想法', '帮我斟酌一句回复', '回顾最近的聊天'].map(text =>
+              <button key={text} type="button" onClick={() => {
+                promptControllerRef.current?.textInput.setInput(text)
+                promptTextareaRef.current?.focus()
+              }}>{text}<span aria-hidden="true">↗</span></button>
+            )}</div>
           </div>
         ) : (
           <Conversation className="agent-conversation min-h-0 min-w-0 w-full flex-1">

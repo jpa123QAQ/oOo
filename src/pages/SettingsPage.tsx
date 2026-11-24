@@ -256,8 +256,6 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
   const [wordCloudExcludeWords, setWordCloudExcludeWords] = useState<string[]>([])
   const [excludeWordsInput, setExcludeWordsInput] = useState('')
 
-  // 数据收集同意状态
-  const [analyticsConsent, setAnalyticsConsent] = useState<boolean>(false)
 
 
 
@@ -704,8 +702,6 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
 
       const savedAutoDownloadHighRes = await configService.getAutoDownloadHighRes()
       const savedAutoDownloadWhitelist = await configService.getAutoDownloadWhitelist()
-      const savedAnalyticsConsent = await configService.getAnalyticsConsent()
-      setAnalyticsConsent(savedAnalyticsConsent ?? false)
       setAutoDownloadHighRes(savedAutoDownloadHighRes)
       setAutoDownloadSelectedIds(new Set(savedAutoDownloadWhitelist))
 

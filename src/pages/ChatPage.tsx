@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Search, MessageSquare, AlertCircle, Loader2, RefreshCw, X, ChevronDown, ChevronLeft, ChevronRight, Info, Calendar, Database, Hash, Play, Pause, Image as ImageIcon, Mic, CheckCircle, Copy, Check, CheckSquare, ArrowDownUp, MoreHorizontal, Download, BarChart3, Trash2, BellOff, Users, FolderClosed, UserCheck, Crown, Aperture, Newspaper, Star, Sparkles, Code2 } from 'lucide-react'
+import { Search, MessageSquare, AlertCircle, Loader2, RefreshCw, X, ChevronDown, ChevronLeft, ChevronRight, Info, Calendar, Database, Hash, Play, Pause, Image as ImageIcon, Mic, CheckCircle, Copy, Check, CheckSquare, ArrowDownUp, MoreHorizontal, Download, BarChart3, Trash2, BellOff, Users, FolderClosed, UserCheck, Crown, Aperture, Newspaper, Star, Sparkles, Code2, Pin } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
@@ -10,6 +10,7 @@ import { useBatchTranscribeStore, type BatchVoiceTaskType } from '../stores/batc
 import { useBatchImageDecryptStore } from '../stores/batchImageDecryptStore'
 import type { ChatRecordItem, ChatSession, Message } from '../types/models'
 import type { GroupSummaryRecord, GroupSummaryRecordSummary } from '../types/electron'
+import { compareChatSessions, sessionActivityTime } from '../../shared/chatSessionOrder'
 import { renderTextWithEmoji } from '../utils/renderTextWithEmoji'
 import { displayNameOrFallback, pickDisplayName } from '../utils/displayName'
 import { chatVideoKeys } from '../utils/chatVideoKeys'
@@ -18,6 +19,7 @@ import { isEligiblePrivateFriendSession } from '../features/relationship-achieve
 import { VoiceTranscribeDialog } from '../components/VoiceTranscribeDialog'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ErrorReferenceLink from '../components/ErrorReferenceLink'
+import { userErrorMessage } from '../utils/errorReference'
 import { LivePhotoIcon } from '../components/LivePhotoIcon'
 import { AnimatedStreamingText } from '../components/AnimatedStreamingText'
 import JumpToDatePopover from '../components/JumpToDatePopover'
@@ -1628,6 +1630,7 @@ const SessionItem = React.memo(function SessionItem({
         <div className="session-bottom">
           {summaryContent}
           <div className="session-badges">
+            {session.isPinned && <span className="session-pin" role="img" aria-label="已置顶" title="已置顶"><Pin size={12} /></span>}
             {session.isMuted && <BellOff size={12} className="mute-icon" />}
             {session.unreadCount > 0 && (
               <span className={`unread-badge ${session.isMuted ? 'muted' : ''}`}>
@@ -1650,6 +1653,7 @@ const SessionItem = React.memo(function SessionItem({
     prevProps.session.unreadCount === nextProps.session.unreadCount &&
     prevProps.session.lastTimestamp === nextProps.session.lastTimestamp &&
     prevProps.session.sortTimestamp === nextProps.session.sortTimestamp &&
+    prevProps.session.isPinned === nextProps.session.isPinned &&
     prevProps.session.isMuted === nextProps.session.isMuted &&
     prevProps.isActive === nextProps.isActive &&
     prevProps.searchKeyword === nextProps.searchKeyword
@@ -5877,6 +5881,7 @@ function ChatPage(props: ChatPageProps) {
       prev.summary === next.summary &&
       prev.sortTimestamp === next.sortTimestamp &&
       prev.lastTimestamp === next.lastTimestamp &&
+      prev.isPinned === next.isPinned &&
       prev.lastMsgType === next.lastMsgType &&
       prev.displayName === next.displayName &&
       prev.avatarUrl === next.avatarUrl &&
@@ -6773,25 +6778,13 @@ function ChatPage(props: ChatPageProps) {
       return []
     }
 
-    const getSessionSortTime = (session: Pick<ChatSession, 'sortTimestamp' | 'lastTimestamp'>) =>
-      Number(session.sortTimestamp || session.lastTimestamp || 0)
-    const insertSessionByTimeDesc = (list: ChatSession[], entry: ChatSession) => {
-      const entryTime = getSessionSortTime(entry)
-      const insertIndex = list.findIndex(s => getSessionSortTime(s) < entryTime)
-      if (insertIndex === -1) {
-        list.push(entry)
-      } else {
-        list.splice(insertIndex, 0, entry)
-      }
-    }
-
     const officialSessions = sessions.filter(s => s.username.startsWith('gh_'))
 
     // 检查是否有折叠的群聊
     const foldedGroups = sessions.filter(s => s.isFolded && !s.username.toLowerCase().includes('placeholder_foldgroup'))
     const hasFoldedGroups = foldedGroups.length > 0
 
-    let visible = sessions.filter(s => {
+    const visible = sessions.filter(s => {
       if (s.isFolded && !s.username.toLowerCase().includes('placeholder_foldgroup')) return false
       if (s.username.startsWith('gh_')) return false
       return true
@@ -6799,12 +6792,12 @@ function ChatPage(props: ChatPageProps) {
 
     const latestOfficial = officialSessions.reduce<ChatSession | null>((latest, current) => {
       if (!latest) return current
-      const latestTime = getSessionSortTime(latest)
-      const currentTime = getSessionSortTime(current)
+      const latestTime = sessionActivityTime(latest)
+      const currentTime = sessionActivityTime(current)
       return currentTime > latestTime ? current : latest
     }, null)
     const officialUnreadCount = officialSessions.reduce((sum, s) => sum + (s.unreadCount || 0), 0)
-    const officialLatestTime = latestOfficial ? getSessionSortTime(latestOfficial) : 0
+    const officialLatestTime = latestOfficial ? sessionActivityTime(latestOfficial) : 0
 
     const bizEntry: ChatSession = {
       username: OFFICIAL_ACCOUNTS_VIRTUAL_ID,
@@ -6822,16 +6815,13 @@ function ChatPage(props: ChatPageProps) {
     }
 
     if (!visible.some(s => s.username === OFFICIAL_ACCOUNTS_VIRTUAL_ID)) {
-      insertSessionByTimeDesc(visible, bizEntry)
+      visible.push(bizEntry)
     }
 
     if (hasFoldedGroups && !visible.some(s => s.username.toLowerCase().includes('placeholder_foldgroup'))) {
 
-      const latestFolded = foldedGroups.reduce((latest, current) => {
-        const latestTime = latest.sortTimestamp || latest.lastTimestamp
-        const currentTime = current.sortTimestamp || current.lastTimestamp
-        return currentTime > latestTime ? current : latest
-      })
+      const latestFolded = foldedGroups.reduce((latest, current) =>
+        sessionActivityTime(current) > sessionActivityTime(latest) ? current : latest)
 
       const foldEntry: ChatSession = {
         username: 'placeholder_foldgroup',
@@ -6846,8 +6836,9 @@ function ChatPage(props: ChatPageProps) {
         isFolded: false
       }
 
-      insertSessionByTimeDesc(visible, foldEntry)
+      visible.push(foldEntry)
     }
+    visible.sort(compareChatSessions)
 
     if (!searchKeyword.trim()) {
       return visible
@@ -6882,7 +6873,7 @@ function ChatPage(props: ChatPageProps) {
   // 折叠群列表（独立计算，供折叠 panel 使用）
   const foldedSessions = useMemo(() => {
     if (!Array.isArray(sessions)) return []
-    const folded = sessions.filter(s => s.isFolded)
+    const folded = sessions.filter(s => s.isFolded).sort(compareChatSessions)
     if (!searchKeyword.trim() || !foldedView) return folded
     const lower = searchKeyword.toLowerCase()
     return folded
@@ -8816,11 +8807,13 @@ function ChatPage(props: ChatPageProps) {
         </div>
 
         {connectionError && (
-          <div className="connection-error">
-            <AlertCircle size={16} />
-            <span>{connectionError}</span>
-            <ErrorReferenceLink error={connectionError} compact />
-            <button onClick={connect}>重试</button>
+          <div className="connection-error" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <p>{userErrorMessage(connectionError) || '暂时无法加载聊天记录。'}</p>
+            <div className="connection-error-actions">
+              <ErrorReferenceLink error={connectionError} compact />
+              <button type="button" className="connection-error-retry" onClick={connect}>重试</button>
+            </div>
           </div>
         )}
 
@@ -13535,9 +13528,7 @@ function MessageBubble({
             </div>
             <div className="file-info">
               <div className="file-name" title={fileName}>{fileName}</div>
-              <div className="file-meta">
-                {fileSize ? formatFileSize(fileSize) : ''}
-              </div>
+              {fileSize !== undefined && fileSize > 0 && <div className="file-meta">{formatFileSize(fileSize)}</div>}
             </div>
           </div>
         )

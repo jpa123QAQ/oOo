@@ -6,6 +6,7 @@ export interface ChatSession {
   summary: string
   sortTimestamp: number  // 用于排序
   lastTimestamp: number  // 用于显示时间
+  isPinned?: boolean
   lastMsgType: number
   messageCountHint?: number // 会话总消息数提示（若底层直接可取）
   displayName?: string

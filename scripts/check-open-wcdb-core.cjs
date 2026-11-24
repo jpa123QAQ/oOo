@@ -154,11 +154,62 @@ test('private session ordering uses message times', () => connected(async core =
   assert.equal(result.scope, 'private-snapshot')
   assert.equal((await core.getSessions()).sessions[0].username, 'group@chatroom')
 }))
-test('active cursor prevents mutation', () => connected(async core => {
-  const { cursor } = await core.openMessageCursor('friend', 2, true)
-  await assert.rejects(core.updateMessage('friend', 1, 100, '不可写入'), /游标/)
-  await core.closeMessageCursor(cursor)
-  assert.equal((await core.getMessageById('friend', 1)).message.message_content, '第一条')
+test('edits are visible to new readers while an existing export keeps its original snapshot', () => connected(async (core, directory) => {
+  const old = (await core.openMessageCursor('friend', 2, true)).cursor
+  const editor = new OpenWcdbCore()
+  editor.setPaths('', directory)
+  try {
+    assert.equal(await editor.open(account, manifest.key), true)
+    assert.equal((await editor.updateMessage('friend', 1, 100, '修改后的文字')).success, true)
+    const fresh = (await core.openMessageCursor('friend', 2, true)).cursor
+    assert.equal((await core.fetchMessageBatch(old)).rows[0].message_content, '第一条')
+    assert.equal((await core.fetchMessageBatch(fresh)).rows[0].message_content, '修改后的文字')
+    await core.closeMessageCursor(fresh)
+    await editor.deleteMessage('friend', 2, 100)
+    assert.equal((await editor.getMessageCount('friend')).count, 2)
+    await editor.restoreMessage('friend', 2)
+    await editor.restoreMessage('friend', 1)
+    assert.equal((await editor.getMessageCount('friend')).count, 3)
+    assert.equal((await editor.getMessageById('friend', 1)).message.message_content, '第一条')
+  } finally {
+    editor.close()
+    await core.closeMessageCursor(old)
+  }
+  assert.equal(core.cursorViews.size, 0)
+}))
+
+test('analysis cursors filter and order millisecond timestamps across different shards', () => connected(async core => {
+  const { DatabaseSync } = require('node:sqlite')
+  const now = 1_783_000_000
+  for (const { table_name, db_path } of (await core.getMessageTables('friend')).tables) {
+    const entry = core.entries.find(item => item.source === db_path)
+    core.database(entry)
+    const writer = new DatabaseSync(entry.cached)
+    try {
+      writer.prepare(`UPDATE "${table_name}" SET create_time=CASE local_id WHEN 1 THEN ? WHEN 2 THEN ? ELSE ? END`)
+        .run(now - 1, now * 1000 + 999, now + 1)
+    } finally { writer.close() }
+  }
+  const range = await core.openMessageCursor('friend', 1, true, now, now + 1, 'timeline')
+  try {
+    assert.equal((await core.fetchMessageBatch(range.cursor)).rows[0].local_id, 2)
+    assert.equal((await core.fetchMessageBatch(range.cursor)).rows[0].local_id, 3)
+    assert.equal((await core.fetchMessageBatch(range.cursor)).hasMore, false)
+  } finally { await core.closeMessageCursor(range.cursor) }
+}))
+
+test('snapshot sessions pick up WeChat pin flags from contacts', () => connected(async core => {
+  const { DatabaseSync } = require('node:sqlite')
+  const contacts = core.entries.find(item => path.basename(item.source) === 'contact.db')
+  core.database(contacts)
+  const writer = new DatabaseSync(contacts.cached)
+  try {
+    const setFlag = writer.prepare("UPDATE contact SET flag=? WHERE username='friend'")
+    setFlag.run(2048 | 64)
+    assert.equal((await core.getSessions()).sessions.find(row => row.username === 'friend').isPinned, true)
+    setFlag.run(64)
+    assert.equal((await core.getSessions()).sessions.find(row => row.username === 'friend').isPinned, false)
+  } finally { writer.close() }
 }))
 test('empty profile name queries do not expose the entire contact list', () => connected(async core => {
   assert.deepEqual((await core.getDisplayNames([])).map, {})

@@ -17,13 +17,14 @@ module.exports=async({app,profile})=>{
  const until=async fn=>{const end=Math.min(deadline,Date.now()+20000);while(Date.now()<end){const v=await fn();if(v)return v;await pause(120)}throw Error('design acceptance timeout: '+report.stage)};
  try{
   await app.whenReady();
-  if(process.argv.includes('--rebuild-headless-audit')){
+  if(process.argv.includes('--rebuild-headless-audit')&&!process.argv.includes('--rebuild-live-chat-test')){
    await pause(800);win=new BrowserWindow({show:false,width:1400,height:900,webPreferences:{offscreen:true,preload:path.join(app.getAppPath(),'dist-electron/preload.js'),contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});await win.loadFile(path.join(app.getAppPath(),'dist/index.html'));await until(()=>win.webContents.executeJavaScript("Boolean(document.querySelector('[data-start-layout]'))"));await pause(800);
   }
   const startupDeadline=Date.now()+90000;
   while(!win&&Date.now()<startupDeadline){win=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().includes('/dist/index.html')&&!/notification-window|onboarding-window|agreement-window|error-window/.test(w.webContents.getURL())&&w.getSize()[0]>=700&&w.getSize()[1]>=500&&!w.webContents.isLoadingMainFrame());if(!win)await pause(150)}
   if(!win)throw Error('Main application window did not become ready');
   win.webContents.setBackgroundThrottling(false);win.setSize(1400,900);if(!process.argv.includes('--rebuild-headless-audit'))win.show();
+  if (process.argv.includes('--rebuild-live-chat-test')) win.webContents.beginFrameSubscription(true,()=>{});
   await win.webContents.executeJavaScript("void Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'});void Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})");
   const js=s=>win.webContents.executeJavaScript(s),settle=async()=>{await js('new Promise(r=>{const timer=setTimeout(r,300);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(timer);r()}))})');await pause(450)};
   const settings=async()=>{await js("location.hash='/settings'");await until(()=>js("Boolean(document.querySelector('.settings-page'))"));await js("if(!document.querySelector('.interface-style-picker'))[...document.querySelectorAll('.settings-tabs .tab-btn')].find(e=>e.textContent==='外观')?.click()");await until(()=>js("Boolean(document.querySelector('.interface-style-picker'))"));await settle()};
@@ -103,7 +104,7 @@ module.exports=async({app,profile})=>{
   trace('live chat refresh and own recall');
   report.pageVisibilityEmulated=true;
   await js("void Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'})");
-  if(process.argv.includes('--rebuild-live-chat-test')){await until(()=>js("Boolean(document.querySelector('[data-start-layout]'))"));await pause(800)}
+  if(process.argv.includes('--rebuild-live-chat-test')){await until(()=>js("Boolean(document.querySelector('.studio-connection.online'))"))}
   trace('live chat route');
   await js("location.hash='/chat'");await until(()=>js("Boolean([...document.querySelectorAll('.session-item')].find(e=>e.innerText.includes('演示备注')))"));
   await js("[...document.querySelectorAll('.session-item')].find(e=>e.innerText.includes('演示备注')).click()");await until(()=>js("Boolean(document.querySelector('.message-bubble.sent')) && Boolean(document.querySelector('.wechat-composer'))"));

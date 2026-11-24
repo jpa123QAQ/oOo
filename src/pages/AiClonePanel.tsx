@@ -6,6 +6,8 @@ import { CLONE_FOLLOW_UP_MS, CLONE_TEXT_LIMIT, CLONE_TURN_LIMIT, type CloneProfi
 import { RELATIONSHIP_MODEL_EXCERPTS } from '../../shared/relationshipAnalysis'
 import './AiClonePanel.scss'
 
+const sampleDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' })
+
 async function makeCloneAvatar(file: File) {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 3 * 1024 * 1024) {
     throw new Error('请选择 3 MB 以内的 PNG、JPEG 或 WebP 图片')
@@ -70,6 +72,8 @@ export default function AiClonePanel({ session, name, avatar, account }: { sessi
     }).catch(() => {})
     return () => { cancelled = true; currentRequest.current++ }
   }, [session, revision])
+
+  useEffect(() => () => { void window.electronAPI.aiClone.release().catch(() => {}) }, [session])
 
   useEffect(() => {
     setCustomAvatar(savedAvatar(avatarKey))
@@ -193,20 +197,21 @@ export default function AiClonePanel({ session, name, avatar, account }: { sessi
       <button type="button" className="relationship-refresh" onClick={() => setRevision(value => value + 1)}>重新读取</button>
     </div>}
     {profile && profile.sampleCount > 0 && <details className="clone-style">
-      <summary><span>表达样本 · {profile.sampleCount} 条</span><ChevronDown size={15} /></summary>
+      <summary><span>全部历史 · {profile.sampleCount.toLocaleString('zh-CN')} 条文字样本</span><ChevronDown size={15} /></summary>
+      {profile.firstTime && profile.lastTime && <p>{sampleDate.format(profile.firstTime * 1000)} — {sampleDate.format(profile.lastTime * 1000)}</p>}
       <p>平均每条 {profile.averageLength} 个字符，{profile.questionCount} 条带问号。{profile.sampleCount < 4 && '样本较少，模拟可能有偏差。'}</p>
     </details>}
     {Boolean(profile?.sampleCount) && <div className="clone-options">
       {profile?.aiConfigured
         ? <label className="clone-consent"><input type="checkbox" disabled={Boolean(pending)} checked={approved} onChange={event => setApproved(event.target.checked)} />
-          <span>同意让已配置的模型使用最多 {RELATIONSHIP_MODEL_EXCERPTS} 条近期表达样本和模拟对话。</span>
+          <span>同意将表达统计、最多 {RELATIONSHIP_MODEL_EXCERPTS} 条脱敏样本和模拟对话交给已配置的模型。</span>
         </label>
         : <Link className="clone-config-link" to="/settings">配置 AI 模型以开始模拟 <ArrowUpRight size={15} /></Link>}
       {approved && <label className="clone-proactive"><input type="checkbox" checked={proactive} onChange={event => setProactive(event.target.checked)} />主动开场与续聊</label>}
     </div>}
     <div className="clone-transcript" ref={transcript} role="log" aria-label="模拟对话记录">
-      {!turns.length && !outgoing && !pending && <p className="clone-first-message">{!profile ? '正在读取文字样本…' : !profile.sampleCount
-        ? '近期聊天里没有可用于模拟的对方文字。' : ready ? '从一句你想说的话开始。' : '启用模型后开始对话。'}</p>}
+      {!turns.length && !outgoing && !pending && !loadError && <p className="clone-first-message">{!profile ? '正在读取本机全部聊天记录…' : !profile.sampleCount
+        ? '本机聊天记录里没有可用于模拟的对方文字。' : ready ? '从一句你想说的话开始。' : '启用模型后开始对话。'}</p>}
       {turns.map((turn, index) => renderTurn(turn, index))}
       {outgoing && renderTurn({ role: 'self', text: outgoing }, 'outgoing')}
       {pending && <div className="clone-turn simulation" role="status">

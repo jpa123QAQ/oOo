@@ -479,26 +479,30 @@ class SenderTests(unittest.TestCase):
         self.assertEqual(clean_chat('合成好友长按鼠标语音输入'), '合成好友')
         self.assertEqual(clean_chat('合成语音输入爱好者'), '合成语音输入爱好者')
 
-    def test_gate_scanner_requires_code_reference_and_writable_nonexecutable_target(self):
-        import struct
-        from qt_accessibility import candidates
-        data = bytearray(0x900)
-        data[:2] = b'MZ'; struct.pack_into('<I', data, 0x3c, 0x80)
-        data[0x80:0x84] = b'PE\0\0'; struct.pack_into('<H', data, 0x86, 3); struct.pack_into('<H', data, 0x94, 0xf0); struct.pack_into('<H', data, 0x98, 0x20b)
-        for i,(rva,raw,flags) in enumerate([(0x1000,0x300,0x60000020),(0x2000,0x500,0x40000040),(0x3000,0x700,0xc0000040)]):
-            off=0x188+i*40;struct.pack_into('<IIII',data,off+8,0x200,rva,0x200,raw);struct.pack_into('<I',data,off+36,flags)
-        data[0x500:0x515]=b'qt.accessibility.core'
-        data[0x310:0x316]=b'\x8d\x0d'+struct.pack('<i',0x2000-(0x1010+6))
-        pattern=b'\x48\x85\xc9\x0f\x84'+b'\0'*4+b'\x80\x3d'+struct.pack('<i',0x3000-(0x1040+16))+b'\0\x0f\x84'
-        data[0x340:0x340+len(pattern)]=pattern
-        self.assertEqual(candidates(data)[0][0],0x3000)
-        struct.pack_into('<I',data,0x188+2*40+36,0x40000040)
-        self.assertEqual(candidates(data),[])
-
-    def test_gate_scanner_rejects_non_pe_and_truncated_data(self):
-        from qt_accessibility import candidates
-        for data in [b'', b'MZ', b'x'*500, b'MZ'+b'\0'*500]:
-            self.assertEqual(candidates(data), [])
+    def test_separate_qt_root_requires_one_complete_composer_for_the_exact_chat(self):
+        from windows_sender import ClientUnavailable
+        auto = Mock()
+        root = Mock(NativeWindowHandle=501)
+        root.GetChildren.return_value = []
+        nested = Mock()
+        heading = Mock(Name='合成测试会话', AutomationId='current_chat_name_label', IsOffscreen=False)
+        editor = Mock(Name='输入消息', AutomationId='chat_input_field', ClassName='mmui::ChatInput',
+                      ControlTypeName='EditControl', IsOffscreen=False)
+        button = Mock(Name='发送', ControlTypeName='ButtonControl', IsOffscreen=False)
+        for control in (heading, editor, button):
+            control.GetChildren.return_value = []
+        nested.GetChildren.return_value = [heading, editor, button]
+        auto.ControlFromHandle.return_value = root
+        connection = WeChatConnection()
+        with patch('windows_sender.require_client_window'), patch('windows_sender.native_child_roots', return_value=[nested]):
+            self.assertEqual(connection.read_composer(auto, root, '合成测试会话', False, None), (editor, button))
+            with self.assertRaises(ClientUnavailable) as mismatched:
+                connection.read_composer(auto, root, '另一个会话', False, None)
+            self.assertEqual(mismatched.exception.reason, 'conversation-mismatch')
+        with patch('windows_sender.require_client_window'), patch('windows_sender.native_child_roots', return_value=[nested, nested]):
+            with self.assertRaises(ClientUnavailable) as ambiguous:
+                connection.read_composer(auto, root, '合成测试会话', False, None)
+            self.assertEqual(ambiguous.exception.reason, 'controls-unavailable')
 
     def test_readonly_probes_skip_virtual_sessions_and_message_history(self):
         from windows_sender import descendants

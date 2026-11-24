@@ -14,7 +14,7 @@
     "welive/win32/x64/resources/win32/x64/wcdb_api.dll": "b7f1b97bd3931cee789f559eb7db545ad604eb67057f7c54489cb5915bc7028c",
     "keyscan/alpha-keyscan.exe": "5768893c4c967ccceb67205f55e21606136333a0e9efd095da13cb1b43d5c0c5",
     "sqlcipher/win32/x64/sqlite3mc_x64.dll": "683927db7e16cca301c5f2a236830de28c26b47f01d948f6abf2f0d60776ce4d",
-    "wechat-sender/alpha-wechat-sender.exe": "2e7e325cdc5136d7666bd458149895b8db9467a8f973264c3a6f9203bf9da07f",
+    "wechat-sender/alpha-wechat-sender.exe": "1d67d02595adbfd04add770197edd5231b655089e7fe37ff9e2cee0eb99c9951",
     "wechat-sender/_internal/_bz2.pyd": "0a3fde0a080a517eda131e07d66d0408b3ea836a50c79bff69a555ecebae5e10",
     "wechat-sender/_internal/_ctypes.pyd": "f86271e94eb3e2c83f4ad6042c0ad0de0134cbae4814b7e617ed27248754c669",
     "wechat-sender/_internal/_decimal.pyd": "b013b8469ac1b85bf0a8637bbf7a2f50b4043d4a60f810e3c7367e4bc6eb34a1",
@@ -67,7 +67,7 @@
     "wechat-sender/_internal/api-ms-win-crt-string-l1-1-0.dll": "fcf12466cc12fd3b73611fc0763a5a1f9d44e90349513c34a0c83b0f36421793",
     "wechat-sender/_internal/api-ms-win-crt-time-l1-1-0.dll": "886e57c4a6adb299b38f02945369f590a67da4e79a798359fc60aaa067212d7c",
     "wechat-sender/_internal/api-ms-win-crt-utility-l1-1-0.dll": "5f8f26b216ade615b67a41f6fbbb910972fc6153315a65bb8f09912be50215b1",
-    "wechat-sender/_internal/base_library.zip": "74fb0a8edb351342929a8b0b89708ebd450b33ee5acc64490056600afb6240f1",
+    "wechat-sender/_internal/base_library.zip": "eaebab9c7f68101378b4c48ab71250f1d1cb55316fddf9ff4be2f1e058a589bb",
     "wechat-sender/_internal/libcrypto-3-x64.dll": "8d5a1636754a9529030166f34480f74f5347ba9a57d39d2f4420493140e25b14",
     "wechat-sender/_internal/libffi-8.dll": "65955c185141a8a54f73cf617fd51e738661151985069f15516300e24008d706",
     "wechat-sender/_internal/libssl-3-x64.dll": "bf3563978fc87d07f62cd5e4820c09dba18b0a4f4f3c783c6dde5893edfebc7d",
@@ -213,9 +213,9 @@
     "license": "GPL-3.0-or-later"
   },
   "sender_source": {
-    "scope": "Verified chat controls, no-activation background connection and single Return submission with stable draft readback.",
-    "sha256": "6642ee481b8601be18d1b554a446c24b4fbc66e9b8ab84025be891e19a4b66d8",
-    "revision": "uia-background-25",
-    "path": "wechat-sender/windows_sender.py"
+    "sha256": "924b93152d8164740658314d06fe52e85acebe22dbd3ed2a301c6291dc4a83b6",
+    "scope": "Verified chat controls including independent native child roots, and single background submission with draft readback.",
+    "path": "wechat-sender/windows_sender.py",
+    "revision": "uia-background-26"
   }
 }

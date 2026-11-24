@@ -165,12 +165,17 @@ class WeChatConnection:
                 if editors and buttons:
                     break
         if not editors or not buttons:
-            raise ClientUnavailable('controls-unavailable', '当前微信未提供可核验的聊天输入框和发送按钮。可复制草稿到微信发送。')
+            raise ClientUnavailable('controls-unavailable', '微信暂未开放发送控件。连接会自动重试，草稿会保留。')
         if len(editors) != 1 or len(buttons) != 1:
             raise ClientUnavailable('controls-unavailable', '微信发送区域无法唯一核对，请关闭微信的其他聊天窗口后重试。')
         editor, button = editors[0], buttons[0]
         editor_name = str(editor.Name or '').strip()
-        matches = chat in (editor_name, clean_chat(editor_name)) and all(str(c.Name).strip() == chat for c in headers)
+        cleaned_name = clean_chat(editor_name)
+        header_matches = len(headers) == 1 and str(headers[0].Name).strip() == chat
+        # Some builds name the composer generically but expose the actual
+        # conversation as a separate, uniquely identified heading.
+        placeholder = cleaned_name in ('', '聊天输入框', '输入消息', '输入文字', 'Type a message')
+        matches = header_matches if placeholder else chat in (editor_name, cleaned_name) and (not headers or header_matches)
         if not matches and allow_select:
             focus = activate_wechat_window(window)
             try:
@@ -313,6 +318,44 @@ def uia_client(auto):
     return auto.uiautomation._AutomationClient.instance().IUIAutomation
 
 
+def composer_in_controls(controls):
+    editors, buttons, headers = [], [], []
+    for control in controls:
+        role = control.ControlTypeName
+        if role == 'EditControl' and is_qt_chat_editor(control) and not control.IsOffscreen:
+            editors.append(control)
+        if role == 'ButtonControl' and is_send_label(control.Name) and not control.IsOffscreen:
+            buttons.append(control)
+        if str(control.AutomationId).split('.')[-1] == 'current_chat_name_label' and not control.IsOffscreen:
+            headers.append(control)
+    return editors, buttons, headers
+
+
+def native_child_roots(auto, window):
+    hwnd = window.NativeWindowHandle
+    if not isinstance(hwnd, int) or not hwnd:
+        return
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumChildWindows.argtypes = [wintypes.HWND, callback_type, wintypes.LPARAM]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    handles = []
+
+    @callback_type
+    def collect(handle, _):
+        if user32.IsWindowVisible(handle):
+            handles.append(handle)
+        return len(handles) < 12
+
+    user32.EnumChildWindows(hwnd, collect, 0)
+    for handle in handles:
+        try:
+            child = auto.ControlFromHandle(handle)
+            if child is not None and child.ProcessId == window.ProcessId:
+                yield child
+        except Exception:
+            continue
+
+
 def composer_controls(auto, window):
     # Fetch the small set of composer roles in a single UIA round trip.
     # Use the cached properties only for this search; draft values, titles and
@@ -356,10 +399,19 @@ def composer_controls(auto, window):
         fresh = auto.ControlFromHandle(window.NativeWindowHandle)
         if fresh is not None:
             controls = list(descendants(fresh, depth=30, skip_sessions=True))
-    editors = [c for c in controls if c.ControlTypeName == 'EditControl' and is_qt_chat_editor(c) and not c.IsOffscreen]
-    buttons = [c for c in controls if c.ControlTypeName == 'ButtonControl' and is_send_label(c.Name) and not c.IsOffscreen]
-    headers = [c for c in controls if str(c.AutomationId).split('.')[-1] == 'current_chat_name_label' and not c.IsOffscreen]
-    return editors, buttons, headers
+    main = composer_in_controls(controls)
+    if main[0] and main[1]:
+        return main
+    # A separate native Qt surface can have its own automation root.
+    # Keep its heading, editor and send button together.
+    matches = []
+    for child in native_child_roots(auto, window):
+        result = composer_in_controls(descendants(child, depth=22, limit=500, skip_sessions=True))
+        if len(result[0]) == len(result[1]) == len(result[2]) == 1:
+            matches.append(result)
+    if len(matches) == 1:
+        return matches[0]
+    return main
 
 
 def wechat_windows(auto):
