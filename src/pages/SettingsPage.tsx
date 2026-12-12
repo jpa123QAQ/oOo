@@ -37,6 +37,7 @@ import './SettingsPage.scss'
 import { interfaceStyles } from '../utils/interfaceStyle'
 import NotificationPreview from '../components/NotificationPreview'
 import GlassEffectSettings from '../components/GlassEffectSettings'
+import WeChatComposerSetting from '../components/WeChatComposerSetting'
 
 type SettingsTab =
   | 'appearance'
@@ -1787,6 +1788,7 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
 
   const renderAppearanceTab = () => (
     <div className="tab-content">
+      <WeChatComposerSetting />
       <div className="interface-style-section">
         <div className="interface-style-heading"><label>界面风格</label><span>切换后立即生效，并在下次启动时保留</span></div>
         <div className="interface-style-picker" role="radiogroup" aria-label="界面风格" onKeyDown={event=>{

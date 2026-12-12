@@ -3,7 +3,7 @@
 .app-container :is(.nav-item,.btn,.preset-chip,.studio-shortcut,.spatial-categories button,.interface-style-card){transition:transform .22s var(--ooo-spring),background .2s,border-color .2s,box-shadow .25s}
 .app-container :is(.btn,.preset-chip,.interface-style-card):active{transform:scale(.97)}
 .app-container .nav-item:active{transform:translateX(2px) scale(.985)}
-.app-container :is(button,a,input,select,textarea):focus-visible{outline:2px solid color-mix(in srgb,var(--primary) 65%,transparent);outline-offset:3px}
+.app-container :where(button,a,input,select,textarea):focus-visible{outline:1px solid color-mix(in srgb,var(--primary) 85%,transparent);outline-offset:2px}
 .studio-shortcuts>div{animation:ooo-reveal .55s var(--ooo-spring) both;@for $i from 1 through 4{&:nth-child(#{$i}){animation-delay:#{($i - 1)*45}ms}}}
 html:is([data-interface-style='orbital'],[data-interface-style='nocturne'],[data-interface-style='monograph'],[data-interface-style='liquid-glass']){.content{padding:22px 32px}.title-brand>.title-logo,.title-brand>.titles{display:none}.settings-page{border-radius:26px}.annual-cover-art>i{border:1px solid var(--border-color);position:absolute;right:calc(10% + var(--art)*3%);top:calc(25% + var(--art)*4%);height:32vw;width:32vw;border-radius:50%;transform:rotateX(55deg) rotateZ(calc(var(--art)*26deg));opacity:.45}.annual-report-window #scene-0{background:radial-gradient(ellipse at 80% 55%,color-mix(in srgb,var(--primary) 12%,transparent),transparent 55%)}}
 html[data-interface-style='monograph'] .annual-cover-art>i{border-radius:30px;transform:rotate(calc(var(--art)*8deg));height:28vw;width:20vw}

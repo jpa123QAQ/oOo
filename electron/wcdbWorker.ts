@@ -2,7 +2,7 @@ import { parentPort, workerData } from 'worker_threads'
 import { createResilientWcdbCore } from './services/resilientWcdbCore'
 import { databaseIdentity } from './utils/databaseIdentity'
 
-const core = createResilientWcdbCore()
+const core = createResilientWcdbCore(workerData?.exportSnapshot === true)
 let activeIdentity: string | null = null
 const unscoped = new Set(['setPaths', 'setLibPath', 'setLogEnabled', 'testConnection', 'open', 'close', 'isConnected', 'getLastInitError', 'getBackendStatus'])
 

@@ -763,7 +763,7 @@ function App() {
 
             {/* Export 模块按需挂载（首次访问或有自动化任务时），挂载后 keepalive 保持任务/调度状态 */}
             {exportMounted && (
-              <Suspense fallback={null}>
+              <Suspense fallback={isExportRoute ? <div className="route-loading" role="status"><span /><small>正在打开导出中心…</small></div> : null}>
                 <div className={`export-keepalive-page ${isExportRoute ? 'active' : 'hidden'}`} aria-hidden={!isExportRoute}>
                   <ExportPage />
                 </div>

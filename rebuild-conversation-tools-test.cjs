@@ -6,9 +6,14 @@ module.exports = async ({ app, profile }) => {
   const fs = require('node:fs')
   const http = require('node:http')
   const path = require('node:path')
+  const restart = process.argv.includes('--rebuild-conversation-restart')
   const report = { passed: false, syntheticAccountOnly: true, realMessagesSent: 0, checks: [] }
   let win
   const requests = []
+  const completedBatches = []
+  let firstHistoryTimeout = !restart
+  let failNextReply
+  let redirectedPosts = 0
   const remote = new Set()
   const countRemote = (value, method) => {
     try {
@@ -31,25 +36,73 @@ module.exports = async ({ app, profile }) => {
     const authority = request.getHeader('host')
     if (authority) countRemote((request.protocol || 'http:') + '//' + authority, request.method)
   })
+  let partialAdvice = false
   const server = http.createServer((request, response) => {
     let raw = ''
     request.setEncoding('utf8')
     request.on('data', part => { raw += part })
     request.on('end', () => {
       try {
+        if (request.url === '/unexpected') {
+          redirectedPosts++
+          response.writeHead(400).end('{}')
+          return
+        }
         assert.equal(request.url, '/v1/chat/completions')
         const body = JSON.parse(raw)
         const text = body.messages.findLast(message => message.role === 'user').content
         const prompt = JSON.parse(text)
+        if (body.model === 'deepseek-v4-pro' && body.thinking?.type !== 'disabled') {
+          response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+            id:'reasoning', object:'chat.completion', created:1, model:body.model,
+            choices:[{index:0, message:{role:'assistant',reasoning_content:'synthetic thinking',content:''},finish_reason:'length'}]
+          }))
+          return
+        }
+        if (prompt.excerpts && !partialAdvice) {
+          partialAdvice = true
+          response.writeHead(200, { 'Content-Type':'application/json' }).end(JSON.stringify({
+            id:'partial', object:'chat.completion', created:1, model:body.model,
+            choices:[{index:0,message:{role:'assistant',content:'{"reading":'},finish_reason:'length'}]
+          }))
+          return
+        }
+        if (prompt.excerpts) assert.ok(body.max_tokens >= 2300)
         requests.push(prompt)
-        const content = prompt.styleExamples
+        if (prompt.messages && firstHistoryTimeout) {
+          firstHistoryTimeout = false
+          setTimeout(() => response.writeHead(504, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+            error: { message: 'synthetic timeout', type: 'upstream_timeout' }
+          })), 450)
+          return
+        }
+        if (prompt.trigger && failNextReply) {
+          const failure = failNextReply
+          failNextReply = undefined
+          if (failure === 'redirect') {
+            response.writeHead(307, { Location: '/unexpected' }).end()
+          } else if (failure === 'timeout') {
+            response.writeHead(504, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+              error: { message: 'synthetic reply timeout', type: 'upstream_timeout' }
+            }))
+          } else {
+            response.writeHead(429, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+              error: { message: 'fixture private value must stay out of the UI', type: 'rate_limit' }
+            }))
+          }
+          return
+        }
+        const content = prompt.messages
+          ? '对方常用简短的中文句子和问句，会顺着茶的话题接话。'
+          : prompt.styleNotes
           ? prompt.trigger === 'proactive'
             ? (prompt.simulatedConversation.length ? '有空再接着说，晚点也可以呀。' : '今天喝到一壶很清的白茶，你今天怎么样？')
             : prompt.simulatedConversation.length > 2 ? '好呀，今天想从哪件事聊起？' : '那就先聊今天的小事吧。'
           : JSON.stringify({
           reading: '两边都在接话，近期有几句关于今天安排的交流。',
-          replies: [{ label: '接住话题', text: '你方便时跟我讲讲今天的事吧。' }, { label: '简单问候', text: '今天还顺利吗？' }]
+          replies: [{ label: '接住话题', text: '这壶茶闻起来是什么味道？' }, { label: '简单问候', text: '你今天泡的是什么茶？' }]
         })
+        if (prompt.messages) completedBatches.push(prompt)
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
           id: 'synthetic-model', object: 'chat.completion', created: 1, model: 'test-model',
           choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
@@ -86,13 +139,54 @@ module.exports = async ({ app, profile }) => {
       fs.writeFileSync(path.join(profile, name), (await win.webContents.capturePage()).toPNG())
     }
     await until(() => js("location.hash === '#/home' && Boolean(document.querySelector('.studio-connection.online'))"), 'connected home')
-    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
+    const previous = restart ? JSON.parse(fs.readFileSync(path.join(profile, 'conversation-tools-result.json'), 'utf8')) : null
+    await new Promise((resolve, reject) => server.once('error', reject).listen(previous?.loopbackPort ?? 0, '127.0.0.1', resolve))
+    report.loopbackPort = server.address().port
     const endpoint = JSON.stringify('http://127.0.0.1:' + server.address().port + '/v1')
+    if (restart) {
+      report.stage = 'restart cache and simulated transcript'
+      await js("location.hash='/ai-clone?session=friend'")
+      await until(() => js("document.querySelector('.clone-style summary')?.textContent.includes('已保存整理结果')"), 'previously saved history')
+      const restored = await js("document.querySelector('.clone-transcript').textContent")
+      assert.match(restored, /今天过得怎么样/)
+      assert.match(restored, /我们接着聊/)
+      assert.equal(await js("document.querySelector('.clone-consent input').checked"), false)
+      assert.equal(requests.length, 0)
+      const directory = path.join(profile, 'clone-state')
+      const files = fs.readdirSync(directory)
+      assert.equal(files.length, 1)
+      assert.doesNotMatch(fs.readFileSync(path.join(directory, files[0])).toString('utf8'), /今天过得怎么样|芒果|对方常用/)
+      await js("document.querySelector('.clone-consent input').click()")
+      await js(`(() => {
+        const input = document.querySelector('.clone-composer textarea')
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'重启后继续')
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+      })()`)
+      failNextReply = 'timeout'
+      await js("document.querySelector('.clone-composer button').click()")
+      await until(() => js("document.querySelector('.clone-transcript').textContent.includes('重启后继续') && !document.querySelector('.clone-turn[role=status]')"), 'reply using the existing saved profile')
+      assert.equal(requests.length, 2, 'restart uses one reply retry and zero analysis batches')
+      assert.ok(requests.every(prompt => prompt.trigger === 'reply' && prompt.styleNotes && !prompt.messages))
+      await js("document.querySelector('.clone-clear').click()")
+      await until(() => js("document.querySelectorAll('.clone-turn').length === 0"), 'clear only the transcript')
+      const remaining = await js("window.electronAPI.aiClone.profile('friend')")
+      assert.equal(remaining.profile.prepared, true)
+      assert.equal(remaining.turns.length, 0)
+      report.checks.push('second process restores encrypted results, retries a timeout and continues without sharing history again')
+      report.remoteUploads = [...remote].filter(request => !/^(?:GET|HEAD|OPTIONS) /.test(request))
+      assert.deepEqual(report.remoteUploads, [])
+      delete report.stage
+      report.passed = true
+      return
+    }
     await js(`(async () => {
       const config = window.electronAPI.config
       await config.set('aiModelApiBaseUrl', ${endpoint})
       await config.set('aiModelApiKey', 'loopback-only-fixture')
-      await config.set('aiModelApiModel', 'test-model')
+      await config.set('aiModelApiModel', 'deepseek-v4-pro')
+      await config.set('aiModelApiMaxTokens', 500000)
+      await config.set('aiModelProfilesJson', JSON.stringify([{id:'fixture',provider:'deepseek',protocol:'openai-compatible'}]))
+      await config.set('activeAiModelProfileId','fixture')
     })()`)
     const table = '"Msg_' + createHash('md5').update('friend').digest('hex') + '"'
     const base = Math.floor(Date.now() / 1000) - 3 * 86400
@@ -129,6 +223,8 @@ module.exports = async ({ app, profile }) => {
         (197,${base + 86520},2,'还是上次的白茶，很轻。'),
         (198,${base + 173000},1,'这周想找个地方坐坐。'),
         (199,${(base + 173900) * 1000},2,'今天方便聊聊吗？ 测试编号 13800138000');
+      INSERT INTO ${table}(local_id,create_time,local_type,real_sender_id,message_content)
+        VALUES (200,${base + 174000},3,1,'<msg><img secret="synthetic-private-media-token"/></msg>');
     `)
     const analysis = await js("window.electronAPI.relationshipAnalysis.load('friend')")
     assert.equal(analysis.success, true, analysis.error)
@@ -150,14 +246,21 @@ module.exports = async ({ app, profile }) => {
     await js("[...document.querySelectorAll('.relationship-ranges button')].find(button=>button.textContent==='最近一周').click()")
     await until(() => js("!document.querySelector('.relationship-reading[aria-busy=true]') && document.querySelector('.relationship-ranges button[aria-pressed=true]')?.textContent==='最近一周'"), 'recent week range')
     assert.equal(await js("Number(document.querySelectorAll('.relationship-metrics strong')[1]?.textContent || 0)"), week.analysis.messages.peer + week.analysis.messages.self)
-    assert.equal(await js("document.querySelectorAll('.relationship-reply').length"), 2)
+    assert.equal(await js("document.querySelectorAll('.relationship-reply').length"), 0)
+    await js("document.querySelector('.relationship-target-picker').open=true;[...document.querySelectorAll('.relationship-target-picker button')].find(button=>button.textContent.includes('刚泡好一壶茶')).click()")
+    assert.match(await js("document.querySelector('.relationship-target > p').textContent"), /刚泡好一壶茶/)
     await js("window.electronAPI.config.set('interfaceStyle','liquid-glass')")
     await until(() => js("document.documentElement.dataset.interfaceStyle==='liquid-glass'"), 'light glass style')
     await capture('relationship-light.png')
-    await js("document.querySelector('.relationship-model').open=true;document.querySelector('.relationship-consent input').click()")
     await js("document.querySelector('.relationship-generate').click()")
-    await until(() => js("document.querySelector('.relationship-ai-result')?.textContent.includes('简单问候')"), 'model advice')
+    await until(async () => {
+      const state = await js("({ready: document.querySelector('.relationship-ai-result')?.textContent.includes('简单问候'), error: document.querySelector('.relationship-reading .relationship-error')?.textContent})")
+      if (state.error) throw new Error('Synthetic model advice failed after ' + requests.length + ' loopback request(s): ' + state.error)
+      return state.ready
+    }, 'model advice')
+    assert.equal(partialAdvice, true, 'truncated advice is recovered before it reaches the UI')
     assert.equal(requests.length, 1)
+    assert.equal(requests[0].target.text, '刚泡好一壶茶。')
     assert.ok(requests[0].excerpts.length <= 16)
     assert.ok(requests[0].excerpts.some(turn => turn.text.includes('[电话]')))
     assert.doesNotMatch(JSON.stringify(requests[0]), /13800138000|演示备注/)
@@ -166,12 +269,15 @@ module.exports = async ({ app, profile }) => {
     report.checks.push('all-history and weekly date ranges include the expected data, with redacted advice and private-chat isolation')
 
     report.stage = 'avatar selection and simulated conversation'
-    await js("Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'});location.hash='/ai-clone?session=friend'")
-    await until(() => js("Boolean(document.querySelector('.clone-consent input'))"), 'style simulator')
-    assert.match(await js("document.querySelector('.clone-style summary').textContent"), /全部历史/)
     const profileResult = await js("window.electronAPI.aiClone.profile('friend')")
     assert.ok(profileResult.profile.sampleCount > 880)
+    assert.ok(profileResult.profile.messageCount > profileResult.profile.sampleCount)
     assert.equal(profileResult.profile.firstTime, early)
+    await js("Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'});location.hash='/ai-clone?session=friend'")
+    await until(() => js("Boolean(document.querySelector('.clone-consent input'))"), 'style simulator')
+    assert.match(await js("document.querySelector('.clone-style summary').textContent"), /全部消息/)
+    assert.match(await js("document.querySelector('.clone-consent').textContent"), /此私聊的全部消息/)
+    assert.equal(requests.length, 1, 'loading the clone must be local until the consent checkbox is checked')
     assert.equal(await js("document.querySelector('.clone-composer textarea').disabled"), true)
     await js(`(async () => {
       const file = new File([await (await fetch(${JSON.stringify(alternateAvatar)})).blob()], 'synthetic-avatar.png', {type:'image/png'})
@@ -184,29 +290,48 @@ module.exports = async ({ app, profile }) => {
     await until(() => js("document.querySelector('.clone-header img')?.src.startsWith('data:image/png') && document.querySelector('.clone-actions').innerText.includes('恢复头像')"), 'custom clone avatar')
     const customAvatar = await js("document.querySelector('.clone-header img').src")
     await js("document.querySelector('.clone-consent input').click()")
+    await until(() => js("document.querySelector('.clone-activity-body')?.textContent.includes('第 24 条')"), 'first history request shows activity immediately')
     await until(() => js("document.querySelector('.clone-turn.simulation p')?.textContent.includes('白茶')"), 'proactive opening')
-    assert.equal(requests[1].trigger, 'proactive')
-    assert.equal(requests[1].style.sampleCount, profileResult.profile.sampleCount)
-    assert.ok(requests[1].styleExamples.includes('很早以前的表达？'))
-    assert.ok(requests[1].styleExamples.length <= 16)
-    assert.equal(requests[1].simulatedConversation.length, 0)
+    const historicalBatches = completedBatches
+    const fullHistory = historicalBatches.flatMap(prompt => prompt.messages)
+    assert.ok(historicalBatches.length >= 3)
+    assert.equal(historicalBatches[0].messages.length, 12)
+    assert.deepEqual(fullHistory.map(row => row.number), Array.from({length: profileResult.profile.messageCount}, (_, index) => index + 1))
+    assert.equal(fullHistory[0].text, '很早以前的表达？')
+    assert.ok(fullHistory.some(row => row.speaker === 'peer' && row.text.includes('较早表达示例 431')))
+    assert.ok(fullHistory.some(row => row.speaker === 'self' && row.type === 3 && row.text === '[图片]'))
+    assert.ok(fullHistory.some(row => row.text.includes('[电话]')))
+    assert.doesNotMatch(JSON.stringify(fullHistory), /13800138000|演示备注|synthetic-private-media-token|data:image/)
+    const opening = requests.at(-1)
+    assert.equal(opening.trigger, 'proactive')
+    assert.equal(opening.style.sampleCount, profileResult.profile.sampleCount)
+    assert.match(opening.styleNotes, /简短/)
+    assert.equal(opening.simulatedConversation.length, 0)
     const send = text => js(`(() => {
       const input = document.querySelector('.clone-composer textarea')
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,${JSON.stringify(text)})
       input.dispatchEvent(new Event('input',{bubbles:true}))
     })()`).then(() => js("document.querySelector('.clone-composer button').click()"))
+    failNextReply = 'rate'
     await send('今天过得怎么样？')
+    await until(() => js("document.querySelector('.clone-read-error p')?.textContent.includes('过于频繁')"), 'specific model failure')
+    assert.equal(await js("document.querySelector('.clone-composer textarea').value"), '今天过得怎么样？')
+    assert.doesNotMatch(await js("document.querySelector('.clone-read-error').textContent"), /fixture private value/)
+    failNextReply = 'redirect'
+    await js("document.querySelector('.clone-read-error button').click()")
+    await until(() => js("document.querySelector('.clone-read-error p')?.textContent.includes('模型调用失败')"), 'model redirect fails locally')
+    assert.equal(redirectedPosts, 0, 'private conversation requests must not follow redirects')
+    await js("document.querySelector('.clone-read-error button').click()")
     await until(() => js("document.querySelectorAll('.clone-turn.simulation').length===2 && !document.querySelector('.clone-turn[role=status]')"), 'first simulated reply')
     assert.equal(await js("document.querySelector('.clone-turn.self img').src"), originalAvatar)
     assert.equal(await js("document.querySelector('.clone-turn.simulation img').src"), customAvatar)
     await send('我们接着聊。')
     await until(() => js("document.querySelectorAll('.clone-turn.simulation p').length===3 && !document.querySelector('.clone-turn[role=status]')"), 'second simulated reply')
-    assert.equal(requests.length, 4)
-    assert.equal(requests[3].simulatedConversation.length, 4)
-    assert.ok(requests[3].styleExamples.some(text => text.includes('[电话]')))
-    assert.doesNotMatch(JSON.stringify(requests[3]), /13800138000|演示备注|data:image/)
+    assert.equal(requests.filter(prompt => prompt.messages).length, historicalBatches.length + 1, 'reply retries must reuse processed history')
+    assert.equal(requests.at(-1).simulatedConversation.length, 4)
+    assert.doesNotMatch(JSON.stringify(requests.at(-1)), /13800138000|演示备注|data:image/)
     await until(() => js("document.querySelector('.clone-transcript').textContent.includes('晚点也可以')"), 'proactive follow-up')
-    assert.equal(requests[4].trigger, 'proactive')
+    assert.equal(requests.at(-1).trigger, 'proactive')
     await js("Promise.all([window.electronAPI.config.set('interfaceStyle','nocturne'),window.electronAPI.config.set('theme','dark')])")
     await until(() => js("document.documentElement.dataset.theme==='dark' && document.documentElement.dataset.interfaceStyle==='nocturne'"), 'dark theme')
     await capture('ai-clone-dark.png')
@@ -214,18 +339,18 @@ module.exports = async ({ app, profile }) => {
     await capture('ai-clone-compact.png')
     assert.equal(await js("document.querySelector('.relationship-analysis').scrollWidth <= document.querySelector('.relationship-analysis').clientWidth + 2"), true)
     assert.equal(await js("document.querySelector('.clone-composer button').getBoundingClientRect().bottom <= innerHeight"), true, 'compact composer stays inside the window')
-    report.stage = 'clear conversation and reopen'
-    await js("document.querySelector('.clone-clear').click()")
-    await until(() => js("document.querySelectorAll('.clone-turn').length === 0"), 'clear transcript')
+    report.stage = 'restore saved conversation'
     await js("location.hash='/relationship-analysis?session=friend'")
     await until(() => js("Boolean(document.querySelector('.relationship-overview'))"), 'leave simulator')
     await js("location.hash='/ai-clone?session=friend'")
     await until(() => js("Boolean(document.querySelector('.clone-consent input'))"), 'reopen simulator')
-    assert.equal(await js("document.querySelector('.clone-consent input').checked || document.querySelectorAll('.clone-turn').length > 0"), false)
+    assert.equal(await js("document.querySelector('.clone-consent input').checked"), false)
+    assert.ok(await js("document.querySelectorAll('.clone-turn').length >= 5"))
+    assert.equal((await js(`window.electronAPI.aiClone.reply('friend',[{role:'self',text:'测试'}],${JSON.stringify(profileResult.profile.approval)})`)).success, false)
     await until(() => js(`document.querySelector('.clone-header img')?.src === ${JSON.stringify(customAvatar)}`), 'avatar persisted locally')
     await js("[...document.querySelectorAll('.clone-actions button')].find(button=>button.textContent.includes('恢复头像')).click()")
     await until(() => js("!document.querySelector('.clone-actions').innerText.includes('恢复头像')"), 'restore default avatar')
-    report.checks.push('style sample, proactive opening and follow-up, two contextual replies, original and custom avatars, redaction, compact layout and transcript clearing')
+    report.checks.push('all qualifying records including both directions and media reach the consented model; progress survives slow and timed-out batches, replies reuse history, and simulated chat restores')
 
     report.stage = 'showcase modules'
     win.setSize(1360, 900)
@@ -235,6 +360,17 @@ module.exports = async ({ app, profile }) => {
     await until(() => js("Boolean(document.querySelector('.spatial-tasks .spatial-card'))"), 'task selection')
     await pause(600)
     await capture('task-selection-dark.png')
+    win.setSize(820, 680)
+    await pause(700)
+    await capture('task-selection-compact.png')
+    assert.equal(await js(`document.querySelector('.content').scrollWidth <= document.querySelector('.content').clientWidth + 1`), true)
+    win.setSize(1360, 900)
+    await js(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true,cancelable:true}))`)
+    assert.equal(await js(`document.activeElement.matches('.spatial-search input')`), true)
+    await js(`(() => {const el = document.activeElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '年度'); el.dispatchEvent(new Event('input', {bubbles:true}))})()`)
+    await until(() => js(`document.querySelector('.spatial-detail h2')?.innerText.includes('年度')`), 'task search filters the active card')
+    await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`)
+    await until(() => js(`document.querySelector('.spatial-search input').value === '' && document.querySelectorAll('.spatial-card').length > 1`), 'Escape restores task deck')
 
     await js("window.electronAPI.config.set('interfaceStyle','nocturne')")
     write(profile, 'message/message_1.db', `UPDATE ${table} SET create_time=${base + 173900},message_content='今天方便聊聊吗？' WHERE local_id=199;`)
@@ -300,7 +436,7 @@ module.exports = async ({ app, profile }) => {
   } finally {
     if (win && !win.isDestroyed()) win.webContents.endFrameSubscription()
     server.close()
-    fs.writeFileSync(path.join(profile, 'conversation-tools-result.json'), JSON.stringify(report, null, 2))
+    fs.writeFileSync(path.join(profile, restart ? 'conversation-restart-result.json' : 'conversation-tools-result.json'), JSON.stringify(report, null, 2))
     app.exit(report.passed ? 0 : 1)
   }
 }

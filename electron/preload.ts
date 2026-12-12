@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { RelationshipRange } from '../shared/relationshipAnalysis'
+import type { CloneProgress, CloneTrigger, CloneTurn } from '../shared/aiClone'
 
 type CloseConfirmPayload = {
   canMinimizeToTray: boolean
@@ -10,16 +11,23 @@ type CloseConfirmPayload = {
 contextBridge.exposeInMainWorld('electronAPI', {
   relationshipAnalysis: {
     load: (session: string, range?: RelationshipRange) => ipcRenderer.invoke('relationshipAnalysis:load', session, range),
-    advise: (session: string, goal: string, approved: boolean, range?: RelationshipRange) => ipcRenderer.invoke('relationshipAnalysis:advise', session, goal, approved, range),
+    advise: (session: string, goal: string, approved: boolean, range?: RelationshipRange, target?: number) => ipcRenderer.invoke('relationshipAnalysis:advise', session, goal, approved, range, target),
     release: () => ipcRenderer.invoke('conversationAnalysis:release', 'relationship')
   },
   aiClone: {
-    profile: (session: string) => ipcRenderer.invoke('aiClone:profile', session),
-    reply: (session: string, turns: unknown, approved: boolean, trigger?: unknown) => ipcRenderer.invoke('aiClone:reply', session, turns, approved, trigger),
+    profile: (session: string, refresh?: boolean) => ipcRenderer.invoke('aiClone:profile', session, refresh),
+    reply: (session: string, turns: CloneTurn[], approval: string, trigger?: CloneTrigger) => ipcRenderer.invoke('aiClone:reply', session, turns, approval, trigger),
+    cancel: (approval: string) => ipcRenderer.invoke('aiClone:cancel', approval),
+    clear: (approval: string) => ipcRenderer.invoke('aiClone:clear', approval),
+    onProgress: (callback: (progress: CloneProgress) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, progress: CloneProgress) => callback(progress)
+      ipcRenderer.on('aiClone:progress', listener)
+      return () => { ipcRenderer.removeListener('aiClone:progress', listener) }
+    },
     release: () => ipcRenderer.invoke('conversationAnalysis:release', 'clone')
   },
   wechatSender: {
-    connect: (session: string, allowSelection?: boolean, prepareBackground?: boolean) => ipcRenderer.invoke('wechatSender:connect', session, allowSelection, prepareBackground),
+    connect: (session: string, allowSelection?: boolean) => ipcRenderer.invoke('wechatSender:connect', session, allowSelection),
     status: (input: {session: string; token: string}) => ipcRenderer.invoke('wechatSender:status', input),
     send: (input: { session: string; token: string; requestId: string; text: string }) => ipcRenderer.invoke('wechatSender:send', input),
     disconnect: (reuse?: boolean) => ipcRenderer.invoke('wechatSender:disconnect', reuse)

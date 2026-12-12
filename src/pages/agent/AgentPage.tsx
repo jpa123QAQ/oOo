@@ -5,7 +5,7 @@ import { Chat, useChat } from '@ai-sdk/react'
 import { isToolUIPart, lastAssistantMessageIsCompleteWithApprovalResponses, type ChatStatus, type UIMessage } from 'ai'
 import { Button as HeroButton, Surface, Tooltip } from '@heroui/react'
 import { CircleInfo, PencilToSquare } from '@gravity-ui/icons'
-import { X } from 'lucide-react'
+import { X, NotebookPen, MessagesSquare, History, ArrowUpRight } from 'lucide-react'
 import '@/styles/agent.css'
 import '@/styles/agent-styles.scss'
 import { normalizeInterfaceStyle, type InterfaceStyle } from '@/utils/interfaceStyle'
@@ -2161,11 +2161,11 @@ export default function AgentPage({ active = true, routeSessionId: routeSessionI
             <h1 className="agent-empty-copy" key={`empty-copy-${emptyCopyIndex}`}>
               {EMPTY_PROMPT_LINES[emptyCopyIndex]}
             </h1>
-            <div className="agent-studio-suggestions" aria-label="常用指令">{['整理今天的想法', '帮我斟酌一句回复', '回顾最近的聊天'].map(text =>
+            <div className="agent-studio-suggestions" aria-label="常用指令">{[{text:'整理今天的想法', Icon:NotebookPen}, {text:'帮我斟酌一句回复', Icon:MessagesSquare}, {text:'回顾最近的聊天', Icon:History}].map(({text, Icon}) =>
               <button key={text} type="button" onClick={() => {
                 promptControllerRef.current?.textInput.setInput(text)
                 promptTextareaRef.current?.focus()
-              }}>{text}<span aria-hidden="true">↗</span></button>
+              }}><Icon size={15} aria-hidden="true"/>{text}<ArrowUpRight size={13} aria-hidden="true"/></button>
             )}</div>
           </div>
         ) : (

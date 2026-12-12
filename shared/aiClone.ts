@@ -1,4 +1,4 @@
-import { conversationPlainText, conversationTimestamp, RELATIONSHIP_MODEL_EXCERPTS, type ConversationAnalysisMessage } from './relationshipAnalysis'
+import { conversationPlainText, conversationTimestamp, type ConversationAnalysisMessage } from './relationshipAnalysis'
 
 export const CLONE_TURN_LIMIT = 9
 export const CLONE_TEXT_LIMIT = 600
@@ -15,20 +15,23 @@ export type CloneStyle = {
   emojiCount: number
 }
 export type CloneProfile = CloneStyle & {
+  messageCount: number
   firstTime: number | null
   lastTime: number | null
   aiConfigured: boolean
+  approval: string
+  prepared: boolean
+}
+export type CloneProgress = {
+  approval: string
+  phase: 'reading' | 'history' | 'reply' | 'retry'
+  messages: number
+  through?: number
+  retrying?: boolean
 }
 
-export function createCloneSamples() {
-  type Example = { index: number; text: string }
-  const first: Example[] = []
-  const middle: Example[] = []
-  const recent: Example[] = []
-  const firstLimit = 2
-  const recentLimit = 6
-  const middleLimit = RELATIONSHIP_MODEL_EXCERPTS - firstLimit - recentLimit
-  let stride = 1
+export function createCloneStats() {
+  let messageCount = 0
   let sampleCount = 0
   let characters = 0
   let questionCount = 0
@@ -39,9 +42,13 @@ export function createCloneSamples() {
   let lastTime: number | null = null
 
   function add(message: ConversationAnalysisMessage) {
-    if (message.isSend !== 0 || message.localType % 0x1_0000_0000 !== 1) return
+    messageCount++
     const time = conversationTimestamp(message.createTime)
-    if (!Number.isFinite(time) || time <= 0 || time >= 253_402_300_800) return
+    if (Number.isFinite(time) && time > 0 && time < 253_402_300_800) {
+      firstTime = Math.min(firstTime ?? time, time)
+      lastTime = Math.max(lastTime ?? time, time)
+    }
+    if (message.isSend !== 0 || message.localType % 0x1_0000_0000 !== 1) return
     const text = conversationPlainText(message.parsedContent)
     if (!text) return
     let length = 0
@@ -51,22 +58,7 @@ export function createCloneSamples() {
     if (/[?？]/.test(text)) questionCount++
     if (/[!！]/.test(text)) exclamationCount++
     if (/\p{Extended_Pictographic}/u.test(text)) emojiCount++
-    firstTime ??= time
-    lastTime = time
-    const example = { index: ++sampleCount, text: text.slice(0, 260) }
-    if (first.length < firstLimit) first.push(example)
-    if (example.index % stride === 0) {
-      middle.push(example)
-      // Double the spacing to keep coverage from the first chats through now.
-      if (middle.length > middleLimit) {
-        stride *= 2
-        for (let index = middle.length - 1; index >= 0; index--) {
-          if (middle[index].index % stride !== 0) middle.splice(index, 1)
-        }
-      }
-    }
-    if (recent.length === recentLimit) recent.shift()
-    recent.push(example)
+    sampleCount++
   }
 
   function finish() {
@@ -78,10 +70,7 @@ export function createCloneSamples() {
       exclamationCount,
       emojiCount,
     }
-    const examples = [...new Map([...first, ...middle, ...recent].map(example => [example.index, example])).values()]
-      .sort((a, b) => a.index - b.index)
-      .map(example => example.text)
-    return { style, examples, firstTime, lastTime }
+    return { style, messageCount, firstTime, lastTime }
   }
   return { add, finish }
 }

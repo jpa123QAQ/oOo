@@ -2,6 +2,25 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),path=requ
 function load(file){const m=new Module(file,module);m.filename=file;m.paths=module.paths;m._compile(buildSync({entryPoints:[file],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text,file);return m.exports}
 const {WeChatSendCoordinator}=load(path.resolve(__dirname,'../electron/services/wechatSender.ts'));
 
+function setup(options = {}) {
+  let scope = 'account-a', closed = 0
+  const calls = []
+  const transport = {
+    async request(method, value) {
+      calls.push({method, value})
+      return {success: true, message: 'submitted'}
+    },
+    close() { closed++ }
+  }
+  const coordinator = new WeChatSendCoordinator({
+    scope: () => scope,
+    sessions: async () => [{username: 'friend', displayName: '合成测试联系人'}],
+    open: () => transport,
+    ...options
+  })
+  return {coordinator, calls, setScope: value => { scope = value }, closed: () => closed}
+}
+
 test('overlapping heartbeat requests share one native check and one recovery result', async () => {
   let finish, checks = 0;
   const t = setup({open: () => ({async request(method) {
@@ -20,9 +39,34 @@ test('overlapping heartbeat requests share one native check and one recovery res
   finish({success: true});
   assert.equal((await next).success, true);
 });
-test('background focus guard releases exactly once and fails without locking when no foreground exists',()=>{const {acquireSenderFocusGuard}=load(path.resolve(__dirname,'../electron/services/wechatSender.ts'));const calls=[];const api=foreground=>()=>({load(){return{func(signature){return signature.includes('GetForegroundWindow')?()=>foreground:code=>{calls.push(code);return 1}}}}});assert.equal(acquireSenderFocusGuard(api(0)),null);assert.deepEqual(calls,[]);const guard=acquireSenderFocusGuard(api(123));if(process.platform==='win32'){assert.equal(guard.window,'123');guard.release();guard.release();assert.deepEqual(calls,[1,2])}else assert.equal(guard,null)});
-test('foreground permission targets only a valid helper PID and fails closed',()=>{const {grantSenderForeground}=load(path.resolve(__dirname,'../electron/services/wechatSender.ts'));let calls=[];const loader=()=>({load(name){assert.equal(name,'user32.dll');return{func(signature){assert.match(signature,/AllowSetForegroundWindow/);return pid=>{calls.push(pid);return 1}}}}});for(const pid of [undefined,null,0,-1,1.5,'123',0xffffffff])assert.equal(grantSenderForeground(pid,loader),false);assert.deepEqual(calls,[]);assert.equal(grantSenderForeground(123,loader),process.platform==='win32');assert.deepEqual(calls,process.platform==='win32'?[123]:[]);assert.equal(grantSenderForeground(123,()=>{throw Error('unavailable')}),false)});
-function setup(extra={}){let scope='account-a',calls=[],closed=0;const transport={async request(method,value){calls.push({method,value});return {success:true,message:'submitted'}},close(){closed++}},coordinator=new WeChatSendCoordinator({scope:()=>scope,sessions:async()=>[{username:'friend',displayName:'合成测试联系人'}],open:()=>transport,...extra});return {coordinator,calls,setScope:s=>scope=s,closed:()=>closed}}
+test('a window with no verified editor returns a recoverable preflight without a handoff', async () => {
+  const operations = []
+  const t = setup({
+    open: () => ({async request(method, value) {
+      operations.push([method, value])
+      if (method === 'connect') return {success: true, mode: 'window'}
+      return {success: false, mode: 'window', reason: 'controls-unavailable', recovering: true}
+    }, close() {}})
+  })
+  const connection = await t.coordinator.connect(1, 'friend', {allowSelection: true})
+  const result = await t.coordinator.send(1, {
+    session: 'friend', token: connection.token, requestId: 'window-001', text: '保留草稿'
+  })
+  assert.equal(result.success, false)
+  assert.equal(result.mode, 'window')
+  assert.equal(result.uncertain, undefined)
+  assert.deepEqual(operations, [['connect', '合成测试联系人'], ['send', '保留草稿']])
+})
+
+test('ordinary background sending validates owner, token and duplicate request IDs', async () => {
+  const t = setup()
+  const connection = await t.coordinator.connect(1, 'friend', {allowSelection: true})
+  const input = {session: 'friend', token: connection.token, requestId: 'background-001', text: '合成发送'}
+  assert.equal((await t.coordinator.send(2, input)).success, false)
+  assert.equal((await t.coordinator.send(1, input)).success, true)
+  assert.equal((await t.coordinator.send(1, input)).success, false)
+  assert.equal(t.calls.filter(item => item.method === 'send').length, 1)
+})
 test('soft native window failures retain their token and block sending until a healthy read',async()=>{let healthy=false,closed=0;const t=setup({open:()=>({async request(method){return method==='connect'||healthy?{success:true}:{success:false,error:'window temporarily unavailable'}},close(){closed++}})}),r=await t.coordinator.connect(1,'friend');for(let i=0;i<20;i++){assert.equal((await t.coordinator.status(1,{session:'friend',token:r.token})).recovering,true);assert.equal((await t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-001',text:'synthetic'})).success,false)}assert.equal(closed,0);healthy=true;assert.equal((await t.coordinator.status(1,{session:'friend',token:r.token})).success,true);assert.equal((await t.coordinator.send(1,{session:'friend',token:r.token,requestId:'request-001',text:'synthetic'})).success,true)});
 
 test('a healthy heartbeat restores the same token after a temporary window failure', async () => {
@@ -186,3 +230,23 @@ test('live reconciliation updates recalls in place, adds same-second messages an
 test('live reconciliation keeps older reading position and separate shard identities',()=>{const current=[message(2)];const result=reconcileLiveMessages(current,[message(3),message(2,{recallText:'已撤回'})],false);assert.equal(result.length,1);assert.equal(result[0].recallText,'已撤回');assert.equal(reconcileLiveMessages(current,[message(2,{_db_path:'message_0.db'})]).length,2)});
 test('editing raw content clears obsolete media/quote fields during live refresh without duplicating rows',()=>{const before=message(2,{rawContent:'old xml',imageMd5:'old',quotedContent:'old quote',messageKey:'stable'}),after=message(2,{rawContent:'new xml',parsedContent:'new title',imageMd5:undefined});const result=reconcileLiveMessages([before],[after]);assert.equal(result.length,1);assert.equal(result[0].imageMd5,undefined);assert.equal(result[0].quotedContent,undefined);assert.equal(result[0].messageKey,'stable');assert.equal(result[0].parsedContent,'new title');assert.equal(reconcileLiveMessages(result,[after]),result)});
 test('a recent tail bypasses expensive history cursors while a large backlog still requests catch-up',()=>{const {liveTailContainsAnchor}=load(path.resolve(__dirname,'../src/utils/liveMessages.ts'));assert.equal(liveTailContainsAnchor([message(2,{recallText:'已撤回'}),message(3)],message(2)),true);assert.equal(liveTailContainsAnchor([message(2,{_db_path:'message_0.db'})],message(2)),false);assert.equal(liveTailContainsAnchor(Array.from({length:240},(_,i)=>message(i+1000)),message(2)),false)});
+
+test('a disconnected idle worker is replaced before submission and receives no draft', async () => {
+  let instances = 0
+  const ops = []
+  const t = setup({open() {
+    const id = ++instances
+    let dead = false
+    return {async request(method) {
+      ops.push([id, method])
+      if (dead) return {success:false,disconnected:true}
+      dead = id === 1
+      return {success:true,mode:'direct'}
+    }, close(){}}
+  }})
+  await t.coordinator.connect(1,'friend')
+  const fresh = await t.coordinator.connect(1,'friend')
+  const result = await t.coordinator.send(1,{session:'friend',token:fresh.token,requestId:'fixture-26',text:'test'})
+  assert.equal(result.success,true)
+  assert.deepEqual(ops,[[1,'connect'],[1,'connect'],[2,'connect'],[2,'send']])
+})

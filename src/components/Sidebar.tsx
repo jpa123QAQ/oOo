@@ -317,11 +317,7 @@ function Sidebar({ collapsed }: SidebarProps) {
   return (
     <>
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
-        <nav className="nav-menu">
-          <NavLink to="/tasks" className={`nav-item ${isActive('/tasks') ? 'active' : ''}`} title={collapsed ? '任务选择' : undefined}>
-            <span className="nav-icon"><FolderClosed size={20}/></span><span className="nav-label">任务选择</span>
-          </NavLink>
-          {/* 首页 */}
+        <nav className="nav-menu" aria-label="主要功能">
           <NavLink
             to="/home"
             className={`nav-item ${isActive('/home') ? 'active' : ''}`}
@@ -330,8 +326,9 @@ function Sidebar({ collapsed }: SidebarProps) {
             <span className="nav-icon"><Home size={20} /></span>
             <span className="nav-label">首页</span>
           </NavLink>
-
-          {/* 聊天 */}
+          <NavLink to="/tasks" className={`nav-item ${isActive('/tasks') ? 'active' : ''}`} title={collapsed ? '任务选择' : undefined}>
+            <span className="nav-icon"><FolderClosed size={20}/></span><span className="nav-label">任务选择</span>
+          </NavLink>
           <NavLink
             to="/chat"
             className={`nav-item ${isActive('/chat') ? 'active' : ''}`}
@@ -340,8 +337,60 @@ function Sidebar({ collapsed }: SidebarProps) {
             <span className="nav-icon"><MessageSquare size={20} /></span>
             <span className="nav-label">聊天</span>
           </NavLink>
-
-          {/* AI Agent */}
+          <NavLink
+            to="/contacts"
+            className={`nav-item ${isActive('/contacts') ? 'active' : ''}`}
+            title={collapsed ? '通讯录' : undefined}
+          >
+            <span className="nav-icon"><UserCircle size={20} /></span>
+            <span className="nav-label">通讯录</span>
+          </NavLink>
+          <NavLink
+            to="/sns"
+            className={`nav-item ${isActive('/sns') ? 'active' : ''}`}
+            title={collapsed ? '朋友圈' : undefined}
+          >
+            <span className="nav-icon"><Aperture size={20} /></span>
+            <span className="nav-label">朋友圈</span>
+          </NavLink>
+          <NavLink
+            to="/resources"
+            className={`nav-item ${isActive('/resources') ? 'active' : ''}`}
+            title={collapsed ? '资源浏览' : undefined}
+          >
+            <span className="nav-icon"><FolderClosed size={20} /></span>
+            <span className="nav-label">图片与视频</span>
+          </NavLink>
+          <div className="nav-section-label" aria-hidden="true">分析与回顾</div>
+          <NavLink
+            to="/analytics"
+            className={`nav-item ${isActive('/analytics') ? 'active' : ''}`}
+            title={collapsed ? '聊天分析' : undefined}
+          >
+            <span className="nav-icon"><BarChart3 size={20} /></span>
+            <span className="nav-label">聊天分析</span>
+          </NavLink>
+          <NavLink to="/relationship-analysis" className={`nav-item ${isActive('/relationship-analysis') ? 'active' : ''}`} title={collapsed ? '情感分析' : undefined}>
+            <span className="nav-icon"><HeartHandshake size={20} /></span>
+            <span className="nav-label">情感分析</span>
+          </NavLink>
+          <NavLink
+            to="/annual-report"
+            className={`nav-item ${isActive('/annual-report') ? 'active' : ''}`}
+            title={collapsed ? '年度报告' : undefined}
+          >
+            <span className="nav-icon"><FileText size={20} /></span>
+            <span className="nav-label">年度报告</span>
+          </NavLink>
+          <NavLink
+            to="/footprint"
+            className={`nav-item ${isActive('/footprint') ? 'active' : ''}`}
+            title={collapsed ? '我的足迹' : undefined}
+          >
+            <span className="nav-icon"><Footprints size={20} /></span>
+            <span className="nav-label">我的足迹</span>
+          </NavLink>
+          <div className="nav-section-label" aria-hidden="true">智能工具</div>
           <NavLink
             to="/ai"
             className={`nav-item ${isActive('/ai') ? 'active' : ''}`}
@@ -351,17 +400,10 @@ function Sidebar({ collapsed }: SidebarProps) {
             <span className="nav-icon"><MessageSquareMore size={20} strokeWidth={1.8} /></span>
             <span className="nav-label">AI 助手</span>
           </NavLink>
-
-          {/* 朋友圈 */}
-          <NavLink
-            to="/sns"
-            className={`nav-item ${isActive('/sns') ? 'active' : ''}`}
-            title={collapsed ? '朋友圈' : undefined}
-          >
-            <span className="nav-icon"><Aperture size={20} /></span>
-            <span className="nav-label">朋友圈</span>
+          <NavLink to="/ai-clone" className={`nav-item ${isActive('/ai-clone') ? 'active' : ''}`} title={collapsed ? 'AI 克隆' : undefined}>
+            <span className="nav-icon"><Fingerprint size={20} /></span>
+            <span className="nav-label">AI 克隆</span>
           </NavLink>
-
           <NavLink
             to="/insight-inbox"
             className={`nav-item ${isActive('/insight-inbox') ? 'active' : ''}`}
@@ -370,73 +412,7 @@ function Sidebar({ collapsed }: SidebarProps) {
             <span className="nav-icon"><Sparkles size={20} /></span>
             <span className="nav-label">灵感信箱</span>
           </NavLink>
-
-          {/* 通讯录 */}
-          <NavLink
-            to="/contacts"
-            className={`nav-item ${isActive('/contacts') ? 'active' : ''}`}
-            title={collapsed ? '通讯录' : undefined}
-          >
-            <span className="nav-icon"><UserCircle size={20} /></span>
-            <span className="nav-label">通讯录</span>
-          </NavLink>
-
-          {/* 资源浏览 */}
-          <NavLink
-            to="/resources"
-            className={`nav-item ${isActive('/resources') ? 'active' : ''}`}
-            title={collapsed ? '资源浏览' : undefined}
-          >
-            <span className="nav-icon"><FolderClosed size={20} /></span>
-            <span className="nav-label">图片与视频</span>
-          </NavLink>
-
-          {/* 聊天分析 */}
-          <NavLink
-            to="/analytics"
-            className={`nav-item ${isActive('/analytics') ? 'active' : ''}`}
-            title={collapsed ? '聊天分析' : undefined}
-          >
-            <span className="nav-icon"><BarChart3 size={20} /></span>
-            <span className="nav-label">聊天分析</span>
-          </NavLink>
-
-          <NavLink to="/relationship-analysis" className={`nav-item ${isActive('/relationship-analysis') ? 'active' : ''}`} title={collapsed ? '情感分析' : undefined}>
-            <span className="nav-icon"><HeartHandshake size={20} /></span>
-            <span className="nav-label">情感分析</span>
-          </NavLink>
-          <NavLink to="/ai-clone" className={`nav-item ${isActive('/ai-clone') ? 'active' : ''}`} title={collapsed ? 'AI 克隆' : undefined}>
-            <span className="nav-icon"><Fingerprint size={20} /></span>
-            <span className="nav-label">AI 克隆</span>
-          </NavLink>
-
-          {/* 年度报告 */}
-          <NavLink
-            to="/annual-report"
-            className={`nav-item ${isActive('/annual-report') ? 'active' : ''}`}
-            title={collapsed ? '年度报告' : undefined}
-          >
-            <span className="nav-icon"><FileText size={20} /></span>
-            <span className="nav-label">年度报告</span>
-          </NavLink>
-
-          <NavLink to="/advanced" className={`nav-item ${isActive('/advanced') ? 'active' : ''}`} title={collapsed ? '高级功能' : undefined}>
-            <span className="nav-icon"><Settings size={20} /></span><span className="nav-label">高级功能</span>
-          </NavLink>
-          <NavLink to="/biz" className={`nav-item ${isActive('/biz') ? 'active' : ''}`} title={collapsed ? '其他资料' : undefined}>
-            <span className="nav-icon"><FolderClosed size={20} /></span><span className="nav-label">其他资料</span>
-          </NavLink>
-          {/* 我的足迹 */}
-          <NavLink
-            to="/footprint"
-            className={`nav-item ${isActive('/footprint') ? 'active' : ''}`}
-            title={collapsed ? '我的足迹' : undefined}
-          >
-            <span className="nav-icon"><Footprints size={20} /></span>
-            <span className="nav-label">我的足迹</span>
-          </NavLink>
-
-          {/* 导出 */}
+          <div className="nav-section-label" aria-hidden="true">管理</div>
           <NavLink
             to="/export"
             className={`nav-item ${isActive('/export') ? 'active' : ''}`}
@@ -453,9 +429,6 @@ function Sidebar({ collapsed }: SidebarProps) {
               <span className="nav-badge">{exportTaskBadge}</span>
             )}
           </NavLink>
-
-
-
           <NavLink
             to="/backup"
             className={`nav-item ${isActive('/backup') ? 'active' : ''}`}
@@ -464,8 +437,12 @@ function Sidebar({ collapsed }: SidebarProps) {
             <span className="nav-icon"><ArchiveRestore size={20} /></span>
             <span className="nav-label">数据库备份</span>
           </NavLink>
-
-
+          <NavLink to="/biz" className={`nav-item ${isActive('/biz') ? 'active' : ''}`} title={collapsed ? '其他资料' : undefined}>
+            <span className="nav-icon"><FolderClosed size={20} /></span><span className="nav-label">其他资料</span>
+          </NavLink>
+          <NavLink to="/advanced" className={`nav-item ${isActive('/advanced') ? 'active' : ''}`} title={collapsed ? '高级功能' : undefined}>
+            <span className="nav-icon"><Settings size={20} /></span><span className="nav-label">高级功能</span>
+          </NavLink>
         </nav>
         <div className="sidebar-footer">
           <button

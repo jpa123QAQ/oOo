@@ -1,12 +1,14 @@
 import type { ChatSession, Message, Contact, ContactInfo, ChatRecordItem } from './models'
 import type { RelationshipAdvice, RelationshipAnalysis, RelationshipRange } from '../../shared/relationshipAnalysis'
-import type { CloneProfile, CloneTrigger, CloneTurn } from '../../shared/aiClone'
+import type { CloneProfile, CloneProgress, CloneTrigger, CloneTurn } from '../../shared/aiClone'
 
-export type WeChatSenderReason = 'window-unavailable' | 'controls-unavailable' | 'conversation-mismatch'
+export type WeChatSenderReason = 'window-unavailable' | 'composer-not-exposed' | 'controls-unavailable' | 'conversation-mismatch'
+export type WeChatSenderMode = 'direct' | 'draft' | 'window'
 
 interface WeChatSenderResult {
   success: boolean
   token?: string
+  mode?: WeChatSenderMode
   message?: string
   error?: string
   reason?: WeChatSenderReason
@@ -497,12 +499,15 @@ export interface RelayOneOrderInfo {
 export interface ElectronAPI {
   relationshipAnalysis: {
     load: (session: string, range?: RelationshipRange) => Promise<{ success: boolean; analysis?: RelationshipAnalysis; aiConfigured?: boolean; error?: string }>
-    advise: (session: string, goal: string, approved: boolean, range?: RelationshipRange) => Promise<{ success: boolean; advice?: RelationshipAdvice; error?: string }>
+    advise: (session: string, goal: string, approved: boolean, range?: RelationshipRange, target?: number) => Promise<{ success: boolean; advice?: RelationshipAdvice; error?: string }>
     release(): Promise<void>
   }
   aiClone: {
-    profile(session: string): Promise<{ success: boolean; profile?: CloneProfile; error?: string }>
-    reply(session: string, turns: CloneTurn[], approved: boolean, trigger?: CloneTrigger): Promise<{ success: boolean; reply?: string; error?: string }>
+    profile(session: string, refresh?: boolean): Promise<{ success: boolean; profile?: CloneProfile; turns?: CloneTurn[]; error?: string }>
+    reply(session: string, turns: CloneTurn[], approval: string, trigger?: CloneTrigger): Promise<{ success: boolean; reply?: string; error?: string; messageCount?: number; saved?: boolean; prepared?: boolean }>
+    cancel(approval: string): Promise<void>
+    clear(approval: string): Promise<{ success: boolean; error?: string }>
+    onProgress(callback: (progress: CloneProgress) => void): () => void
     release(): Promise<void>
   }
   transfers: {
@@ -774,7 +779,7 @@ export interface ElectronAPI {
     onImageKeyStatus: (callback: (payload: { message: string }) => void) => () => void
   }
   wechatSender: {
-    connect(session: string, allowSelection?: boolean, prepareBackground?: boolean): Promise<WeChatSenderResult>
+    connect(session: string, allowSelection?: boolean): Promise<WeChatSenderResult>
     status(input: { session: string; token: string }): Promise<WeChatSenderResult>
     send(input: { session: string; token: string; requestId: string; text: string }): Promise<WeChatSenderResult>
     disconnect(reuse?: boolean): Promise<{ success: boolean }>

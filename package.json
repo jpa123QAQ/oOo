@@ -1,6 +1,6 @@
 {
   "name": "weflow",
-  "version": "0.9.0-rc.15",
+  "version": "0.9.0-rc.26",
   "description": "oOo — personal memory workspace, based on WeFlow",
   "main": "rebuild-bootstrap.cjs",
   "author": {
@@ -24,7 +24,7 @@
     "preview": "vite preview",
     "electron:dev": "node scripts/prepare-electron-runtime.cjs && vite --mode electron",
     "electron:build": "npm run build",
-    "check:rebuild": "node --test --test-concurrency=4 scripts/check-rebuild-components.cjs scripts/check-rebuild-key-provider.cjs scripts/check-rebuild-streaming-animation.cjs scripts/check-wcdb-optional-exports.cjs scripts/check-open-database-snapshot.cjs scripts/check-open-wcdb-core.cjs scripts/check-rebuild-security.cjs scripts/check-rebuild-worker.cjs scripts/check-rebuild-excel.cjs scripts/check-rebuild-transfers.cjs scripts/check-rebuild-connection.cjs scripts/check-rebuild-message-cache.cjs scripts/check-rebuild-sns-protection.cjs scripts/check-rebuild-images.cjs scripts/check-rebuild-video.cjs scripts/check-rebuild-live-report-media.cjs scripts/check-rebuild-automatic-setup.cjs scripts/check-rebuild-design.cjs scripts/check-rebuild-sender.cjs scripts/check-rebuild-footprint.cjs scripts/check-rebuild-studio.cjs scripts/check-rebuild-ui-performance.cjs scripts/check-rebuild-notification.cjs scripts/check-rebuild-connection-lifecycle.cjs scripts/check-rebuild-optical-parity.cjs scripts/check-rebuild-glass-pointer.cjs scripts/check-rebuild-sender-pipe.cjs scripts/check-rebuild-live-reconcile.cjs scripts/check-rebuild-composer.cjs scripts/check-rebuild-groups.cjs scripts/check-rebuild-relationship.cjs scripts/check-agent-sampling-options.cjs"
+    "check:rebuild": "node --test --test-concurrency=4 scripts/check-rebuild-components.cjs scripts/check-rebuild-key-provider.cjs scripts/check-rebuild-streaming-animation.cjs scripts/check-wcdb-optional-exports.cjs scripts/check-open-database-snapshot.cjs scripts/check-open-wcdb-core.cjs scripts/check-rebuild-security.cjs scripts/check-rebuild-worker.cjs scripts/check-rebuild-excel.cjs scripts/check-rebuild-transfers.cjs scripts/check-rebuild-connection.cjs scripts/check-rebuild-message-cache.cjs scripts/check-rebuild-sns-protection.cjs scripts/check-rebuild-images.cjs scripts/check-rebuild-video.cjs scripts/check-rebuild-live-report-media.cjs scripts/check-rebuild-automatic-setup.cjs scripts/check-rebuild-design.cjs scripts/check-rebuild-sender.cjs scripts/check-rebuild-footprint.cjs scripts/check-rebuild-studio.cjs scripts/check-rebuild-ui-performance.cjs scripts/check-rebuild-notification.cjs scripts/check-rebuild-connection-lifecycle.cjs scripts/check-rebuild-optical-parity.cjs scripts/check-rebuild-glass-pointer.cjs scripts/check-rebuild-sender-pipe.cjs scripts/check-rebuild-live-reconcile.cjs scripts/check-rebuild-composer.cjs scripts/check-rebuild-groups.cjs scripts/check-rebuild-relationship.cjs scripts/check-agent-sampling-options.cjs scripts/check-rebuild-splash.cjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.12",
@@ -76,7 +76,7 @@
     "streamdown": "^2.5.0",
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "4.3.2",
-    "tar": "^7.5.19",
+    "tar": "8.0.2",
     "turndown": "^7.2.4",
     "tw-animate-css": "1.4.0",
     "use-stick-to-bottom": "^1.1.6",
@@ -90,7 +90,7 @@
     "@types/react-dom": "^19.1.0",
     "@types/turndown": "^5.0.6",
     "@vitejs/plugin-react": "^6.0.3",
-    "electron": "^43.5.0",
+    "electron": "44.12.1",
     "electron-builder": "^26.15.3",
     "esbuild": "^0.28.1",
     "patch-package": "^8.0.1",
@@ -250,7 +250,12 @@
     "ip-address": "^10.2.0",
     "picomatch": "^4.0.4",
     "js-yaml": "^4.3.0",
-    "tar": "^7.5.19",
+    "tar": "8.0.2",
+    "cross-spawn": "7.1.1",
+    "minimatch": "11.0.10",
+    "archiver-utils": {
+      "glob": "14.0.6"
+    },
     "tmp": "^0.2.7",
     "immutable": "^5.1.5"
   }

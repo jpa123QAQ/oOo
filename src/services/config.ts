@@ -14,6 +14,7 @@ export const CONFIG_KEYS = {
   THEME_ID: 'themeId',
   INTERFACE_STYLE: 'interfaceStyle',
   LAST_SESSION: 'lastSession',
+  SHOW_WECHAT_COMPOSER: 'showWeChatComposer',
   WINDOW_BOUNDS: 'windowBounds',
   CACHE_PATH: 'cachePath',
   LAUNCH_AT_STARTUP: 'launchAtStartup',
@@ -379,6 +380,14 @@ export async function getLastSession(): Promise<string | null> {
 // 设置上次打开的会话
 export async function setLastSession(sessionId: string): Promise<void> {
   await config.set(CONFIG_KEYS.LAST_SESSION, sessionId)
+}
+
+export async function getShowWeChatComposer(): Promise<boolean> {
+  return (await config.get(CONFIG_KEYS.SHOW_WECHAT_COMPOSER)) !== false
+}
+
+export async function setShowWeChatComposer(visible: boolean): Promise<void> {
+  await config.set(CONFIG_KEYS.SHOW_WECHAT_COMPOSER, visible)
 }
 
 

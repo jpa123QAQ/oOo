@@ -104,6 +104,7 @@ export class ExportContext {
     private weliveRawExportPaths = new Map<string, string>();
     private weliveRawExportManifests = new Map<string, WeliveRawExportManifest>();
     private logicalOutputPaths = new Map<string, string>();
+    private voiceModelReady?: Promise<boolean>
     private contactMetadataOpenPromise: Promise<boolean> | null = null;
 
     constructor() {
@@ -1407,10 +1408,10 @@ export class ExportContext {
         if (!decryptKey) return { success: false, error: '请先在设置页面配置解密密钥' }
 
         const cleanedAccountId = this.cleanAccountDirName(accountId);
-        const accountDir = this.configService.getAccountDir(dbPath, accountId);
+        const accountDir = this.getConfiguredAccountDir();
         if (!accountDir) return { success: false, error: '无法找到账号目录' }
 
-        const ok = await wcdbService.open(accountDir, decryptKey);
+        const ok = wcdbService.isOpenFor(accountDir, decryptKey) || await wcdbService.open(accountDir, decryptKey);
         if (!ok) return { success: false, error: 'WCDB 打开失败' }
 
         return { success: true, cleanedAccountId }
@@ -3251,6 +3252,7 @@ export class ExportContext {
      */
     public async preloadVoiceWavCache(sessionId: string, messages: any[], control?: ExportTaskControl): Promise<void> {
         if (!Array.isArray(messages) || messages.length === 0) return
+        if (this.voiceModelReady && !await this.voiceModelReady) return
         const normalizedSessionId = String(sessionId || '').trim();
         if (!normalizedSessionId) return
         const normalized: Array<{
@@ -3348,6 +3350,9 @@ export class ExportContext {
      */
     public async transcribeVoice(sessionId: string, msgId: string, createTime: number, senderAccountId: string | null, serverId?: string | number): Promise<string> {
         try {
+          const cached = chatService.getCachedVoiceTranscript(sessionId, msgId, createTime)
+          if (cached) return `[语音转文字] ${cached}`
+          if (!await this.ensureVoiceModel()) return '[语音消息 - 暂无转写]'
           const transcript = await chatService.getVoiceTranscript(sessionId, msgId, createTime, undefined, senderAccountId || undefined, serverId)
           if (transcript.success) {
             const text = String(transcript.transcript || '').trim()
@@ -5732,36 +5737,12 @@ export class ExportContext {
     /**
      * 确保语音转写模型已下载
      */
-    public async ensureVoiceModel(onProgress?: (progress: ExportProgress) => void): Promise<boolean> {
-        try {
-          const status = await voiceTranscribeService.getModelStatus()
-          if (status.success && status.exists) {
-            return true
-          }
-
-          onProgress?.({
-            current: 0,
-            total: 100,
-            currentSession: '正在下载 AI 模型',
-            phase: 'preparing'
-          })
-
-          const downloadResult = await voiceTranscribeService.downloadModel((progress: any) => {
-            if (progress.percent !== undefined) {
-              onProgress?.({
-                current: progress.percent,
-                total: 100,
-                currentSession: `正在下载 AI 模型 (${progress.percent.toFixed(0)}%)`,
-                phase: 'preparing'
-              })
-            }
-          })
-
-          return downloadResult.success
-        } catch (e) {
-          console.error('Auto download model failed:', e)
-          return false
-        }
+    public ensureVoiceModel(_onProgress?: (progress: ExportProgress) => void): Promise<boolean> {
+        // Exports are allowed to use installed resources, never block on a
+        // model download. Parallel sessions share one local availability check.
+        return this.voiceModelReady ??= voiceTranscribeService.getModelStatus()
+          .then(status => status.success && status.exists === true)
+          .catch(() => false)
     }
 
     public getVirtualScrollScript(): string {

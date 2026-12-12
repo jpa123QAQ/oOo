@@ -73,6 +73,30 @@ module.exports = async ({ app, profile }) => {
     assert.equal(batch.successCount, 1)
     assert.ok(fs.readFileSync(batch.sessionOutputPaths.friend, 'utf8').includes('第二条'))
     report.checks.push('导出中心批量任务产生可读文件')
+    report.stage = 'concurrent Markdown export'
+    const sessions = Array.from({length: 7}, (_, i) => 'archive_' + i)
+    const write = require('./rebuild-synthetic-writer.cjs')
+    write(profile, 'message/message_1.db', sessions.map((id, i) => {
+      const table = 'Msg_' + require('node:crypto').createHash('md5').update(id).digest('hex')
+      return `CREATE TABLE "${table}"(local_id INTEGER PRIMARY KEY, create_time INTEGER, local_type INTEGER, real_sender_id INTEGER, message_content TEXT);
+        WITH RECURSIVE series(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM series WHERE n < ${i ? 3 : 6200})
+        INSERT INTO "${table}" SELECT n,1710000000+n,CASE WHEN ${i} = 1 AND n = 2 THEN 34 ELSE 1 END,2,'样本 ' || n || ' 结束' FROM series;`
+    }).join(''))
+    const markdownDir = path.join(output, '导出测试')
+    const runMarkdown = () => js(`window.electronAPI.export.exportSessions(${JSON.stringify(sessions)},${JSON.stringify(markdownDir)},{
+      format:'markdown',exportWriteLayout:'A',exportAvatars:true,exportMedia:true,exportImages:true,
+      exportVoices:true,exportEmojis:true,exportVideos:false,exportFiles:false,exportVoiceAsText:true,
+      exportConcurrency:4, exportConflictStrategy:'incremental'
+    })`)
+    const multi = await runMarkdown()
+    assert.equal(multi.success, true, JSON.stringify(multi.failedSessionErrors) || multi.error)
+    assert.equal(multi.successCount, sessions.length)
+    assert.equal(fs.readdirSync(profile).some(name => name.startsWith('export-view-')), false)
+    assert.match(fs.readFileSync(multi.sessionOutputPaths[sessions[1]],'utf8'), /语音/)
+    const longFile = fs.readFileSync(multi.sessionOutputPaths[sessions[0]],'utf8')
+    assert.equal((longFile.match(/样本 [0-9]+ 结束/g) || []).length, 6200)
+    report.checks.push('四路并发 Markdown 导出七个会话，长会话 6200 条完整')
+
 
     report.stage = 'contacts export'
     for (const format of ['json', 'csv', 'vcf']) {

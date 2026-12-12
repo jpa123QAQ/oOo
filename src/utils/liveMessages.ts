@@ -14,6 +14,27 @@ export function liveMessageIdentity(message: Message): string {
   return message.messageKey || `fallback:${message.serverIdRaw || message.serverId}:${message.createTime}:${message.localId}:${message.senderUsername || ''}`
 }
 
+function compareTimeline(a: Message, b: Message): number {
+  return a.createTime - b.createTime || a.sortSeq - b.sortSeq || a.localId - b.localId
+}
+
+/** Only a time edit should move a row. Keep its UI key even when the parser generates a new one. */
+export function applySavedMessageEdit(
+  current: Message[], original: Message, parsed: Message | undefined, content: string, createTime: number
+): Message[] {
+  const identity = liveMessageIdentity(original)
+  const index = current.findIndex(row => liveMessageIdentity(row) === identity)
+  if (index < 0) return current
+  const row = current[index]
+  const result = current.slice()
+  // Replace parser metadata as a unit so stale quotes and attachments disappear.
+  result[index] = parsed
+    ? { ...parsed, messageKey: row.messageKey || parsed.messageKey,
+        _db_path: row._db_path ?? parsed._db_path, _table_name: row._table_name ?? parsed._table_name }
+    : { ...row, content, rawContent: content, parsedContent: content, createTime }
+  return result[index].createTime === row.createTime ? result : result.sort(compareTimeline)
+}
+
 export function liveTailContainsAnchor(tail: Message[], anchor: Message): boolean {
   const identity=liveMessageIdentity(anchor)
   return tail.some(message=>liveMessageIdentity(message)===identity)
@@ -43,5 +64,5 @@ export function reconcileLiveMessages(current: Message[], incoming: Message[], i
     if (changed) writable()[index] = { ...(contentChanged ? {} : original), ...message, messageKey: original.messageKey || message.messageKey } as Message
   }
   if (result === current) return current
-  return result.sort((a,b) => a.createTime-b.createTime || a.sortSeq-b.sortSeq || a.localId-b.localId)
+  return result.sort(compareTimeline)
 }

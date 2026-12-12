@@ -3,9 +3,9 @@ import { OpenWcdbCore } from './openWcdbCore'
 
 /** Keep externally supplied providers usable, with an independently implemented
  * snapshot backend when their initialization or connection fails. */
-export function createResilientWcdbCore(): WcdbCore {
+export function createResilientWcdbCore(exportSnapshot = false): WcdbCore {
   const native = new WcdbCore()
-  const independent = new OpenWcdbCore()
+  const independent = new OpenWcdbCore(exportSnapshot)
   let active = false
   let preferred = false
   let externallyConfigured = false

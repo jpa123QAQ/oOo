@@ -17,7 +17,7 @@ module.exports=async({app,profile})=>{
   for(const [id,route] of routes){
    fs.writeFileSync(path.join(profile,'visual-audit-progress.json'),JSON.stringify({style,mode,page:id,complete:report.pages.length}));
    try{await js(`location.hash=${JSON.stringify(route)}`);await pause(220);await until(()=>js("!document.querySelector('.route-loading') && Boolean(document.querySelector('.main-layout'))"));
-    const readySelector={relationship:'.relationship-overview',clone:'.clone-transcript',tasks:'.task-open'}[id];
+    const readySelector={relationship:'.relationship-overview',clone:'.clone-transcript',tasks:'.task-open',export:'.export-keepalive-page.active .export-v2-page'}[id];
     if(readySelector)await until(()=>js(`Boolean(document.querySelector(${JSON.stringify(readySelector)}))`));
     if(id==='chat'){await until(()=>js("Boolean([...document.querySelectorAll('.session-item')].find(e=>e.innerText.includes('演示备注')))"));await js("[...document.querySelectorAll('.session-item')].find(e=>e.innerText.includes('演示备注')).click()");await until(()=>js("Boolean(document.querySelector('.wechat-composer')) && Boolean(document.querySelector('.message-content-wrapper.loaded:not(.switching)'))"));await pause(350)}
     if(route==='/settings'){await until(()=>js("Boolean(document.querySelector('.settings-page'))"));const tab=id==='notifications'?'通知':id==='about'?'关于':'外观';await js(`[...document.querySelectorAll('.settings-tabs .tab-btn')].find(e=>e.textContent===${JSON.stringify(tab)})?.click()`)}

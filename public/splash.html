@@ -1,579 +1,336 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
   <title>oOo</title>
   <script>
-    (function initSplashMode() {
-      var params = new URLSearchParams(window.location.search || "");
-      var mode = params.get("themeMode") || params.get("mode") || "system";
-      var themeId = params.get("themeId") || "cloud-dancer";
-      var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
-      var resolved = mode === "dark" || (mode === "system" && mq && mq.matches) ? "dark" : "light";
+    const params = new URLSearchParams(location.search);
+    const themeMode = params.get('themeMode') || params.get('mode') || 'system';
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 
-      document.documentElement.setAttribute("data-theme", themeId);
-      document.documentElement.setAttribute("data-theme-mode", mode);
-      document.documentElement.setAttribute("data-mode", resolved);
-    })();
+    function applyTheme() {
+      const dark = themeMode === 'dark' || (themeMode !== 'light' && systemTheme.matches);
+      document.documentElement.dataset.mode = dark ? 'dark' : 'light';
+    }
+
+    applyTheme();
+    if (themeMode !== 'light' && themeMode !== 'dark') {
+      systemTheme.addEventListener('change', applyTheme);
+    }
   </script>
   <style>
     :root {
-      /* Satin White Gold (白金) */
-      --page-bg: #f5f4ef;
-      --card-bg: rgba(250, 250, 253, 0.96); /* 几乎不透明，确保极佳的文本可读性与深邃感 */
-      --border-color: rgba(234, 226, 211, 0.8); /* 温润的淡白金边框线 */
-      --gold-start: #c3aa87; /* 雅致浅香槟金 */
-      --gold-mid: #a88c64;
-      --gold-end: #7c6340;
-      --glow-color: rgba(168, 140, 100, 0.03);
-      --desc-text: #8e8a84; /* 提升浅色模式下小字的可见性 */
-      --brand-text: #d6d3d1; /* stone-300 */
-      --track-bg: #e7e5e4; /* stone-200 */
-      --active-track-bg: #a88c64;
-      --subtle-dot: #a88c64;
-      /* 极其精致、紧凑的阴影，确保完全不超出 40px 的窗口边缘（避免被 Electron 窗口裁剪成难看的黑边） */
-      --window-shadow: 0 12px 28px rgba(168, 140, 100, 0.12), 0 3px 10px rgba(168, 140, 100, 0.06), 0 0 0 1px var(--border-color);
+      color-scheme: light;
+      --paper: #fff9fc;
+      --wash: #edc6db;
+      --ink: #352332;
+      --quiet: #685361;
+      --line: #e5d0dd;
+      --track: #ead7e3;
+      --accent: #a64576;
+      --highlight: #c66c9f;
+      --shadow: #63334e26;
+      --glass-light: #fff9;
+      --glass-dark: #f2c7df4d;
+      --glass-rim: #fff9;
+      --orb: #ca77a957;
     }
 
-    [data-mode="dark"] {
-      /* Obsidian Dark Gold (黑金) */
-      --page-bg: #080809;
-      --card-bg: rgba(14, 15, 17, 0.95); /* 几乎不透明（从 0.65 显著提升至 0.95），完美遮挡亮色背景，确保文字与金色填充清晰可见 */
-      --border-color: rgba(46, 41, 34, 0.8); /* 稍亮且带暖金调的暗金边框线，更有高级金属边框质感 */
-      --gold-start: #e5d2b8; /* 哑光古铜拉丝金 */
-      --gold-mid: #cca87a;
-      --gold-end: #997750;
-      --glow-color: rgba(204, 168, 122, 0.03);
-      --desc-text: #a19a8f; /* 显著提升小字可见性，从暗淡的 stone-600 升级为温润的古铜灰金 */
-      --brand-text: #423d38; /* 提升未填充字母的可见性，使其隐约可见又不喧宾夺主 */
-      --track-bg: #2d2924; /* 提升进度条轨道的可见性 */
-      --active-track-bg: #cca87a;
-      --subtle-dot: #cca87a;
-      /* 极其精致、紧凑的阴影，确保完全不超出 40px 的窗口边缘（避免被 Electron 窗口裁剪成难看的黑边） */
-      --window-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 3px 10px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--border-color);
+    :root[data-mode="dark"] {
+      color-scheme: dark;
+      --paper: #211922;
+      --wash: #3b243a;
+      --ink: #fff1f9;
+      --quiet: #d2b7c9;
+      --line: #63455a;
+      --track: #54334a;
+      --accent: #f293bf;
+      --highlight: #c3699d;
+      --shadow: #06020670;
+      --glass-light: #d2a3bc40;
+      --glass-dark: #77426338;
+      --glass-rim: #eac5d872;
+      --orb: #ae4c8872;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    *, *::before, *::after { box-sizing: border-box; }
 
     html, body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
+      inline-size: 100%;
+      block-size: 100%;
+      margin: 0;
       background: transparent;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      user-select: none;
     }
 
     body {
       display: grid;
       place-items: center;
+      padding: clamp(14px, 4vw, 32px);
+      color: var(--ink);
+      font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
       -webkit-app-region: drag;
+      user-select: none;
     }
 
-    .splash-shell {
-      width: 720px; /* 整体宽度从 600px 放大至 720px */
-      height: 420px; /* 整体高度从 380px 放大至 420px */
+    .splash {
+      display: grid;
+      grid-template-rows: 1fr auto;
+      inline-size: min(720px, 100%);
+      min-block-size: min(400px, 100%);
+      padding: clamp(20px, 6vw, 46px);
+      padding-block-end: clamp(18px, 5vw, 34px);
+      isolation: isolate;
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      background:
+        radial-gradient(ellipse at 103% 48%, var(--wash), transparent 60%),
+        var(--paper);
+      box-shadow: 0 14px 28px -12px var(--shadow);
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: clamp(8px, 4vw, 38px);
+      padding-block-end: 18px;
+      min-inline-size: 0;
+    }
+
+    .identity h1 {
+      margin: 0;
+      font-size: clamp(54px, 12.5vw, 106px);
+      font-weight: 650;
+      line-height: .86;
+      letter-spacing: -.075em;
+    }
+
+    .identity p {
+      margin: 17px 0 0 5px;
+      color: var(--quiet);
+      font-size: clamp(12px, 2.2vw, 15px);
+      font-weight: 500;
+      letter-spacing: .18em;
+    }
+
+    .artwork {
       position: relative;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 54px; /* 增加内边距，使留白更显大气 */
-      border-radius: 18px; /* 稍微加大圆角 */
-      background-color: var(--card-bg);
-      /* 顶级毛玻璃模糊效果，完美融入桌面壁纸 */
-      backdrop-filter: blur(30px);
-      -webkit-backdrop-filter: blur(30px);
-      border: 1px solid var(--border-color);
-      box-shadow: var(--window-shadow);
+      display: grid;
+      place-items: center;
+      justify-self: center;
+      inline-size: min(100%, 294px);
+      aspect-ratio: 1.18;
+      min-inline-size: 0;
       overflow: hidden;
-      transition: all 1s ease-in-out;
-      animation: windowReveal 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      isolation: isolate;
     }
 
-    /* Subtle slow beating ambient background flow light */
-    .ambient-glow {
+    .artwork::before {
+      content: "";
       position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      width: 440px; /* 随窗口等比例放大 */
-      height: 440px;
+      inset: 7% 0 0 1%;
+      z-index: -2;
       border-radius: 50%;
-      background-color: var(--glow-color);
-      pointer-events: none;
-      z-index: 0;
-      transition: background-color 1s ease-in-out;
+      background: radial-gradient(ellipse, var(--orb), transparent 68%);
     }
 
-    @keyframes subtle-breath {
-      0%, 100% { opacity: 0.15; filter: blur(45px); }
-      50% { opacity: 0.3; filter: blur(60px); }
-    }
-
-    .animate-breath {
-      animation: subtle-breath 9s ease-in-out infinite;
-    }
-
-    /* Header (Tucked away quietly) */
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      z-index: 10;
-      animation: itemFadeUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
-    }
-
-    .header-left {
-      font-size: 10px; /* 字体从 8px 放大至 10px */
-      letter-spacing: 0.3em;
-      font-weight: 300;
-      text-transform: uppercase;
-      color: var(--desc-text);
-      transition: color 0.7s ease;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-
-    .header-right {
-      font-size: 10px; /* 字体从 8px 放大至 10px */
-      letter-spacing: 0.2em;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      color: var(--desc-text);
-      transition: color 0.7s ease;
-    }
-
-    /* Center Brand Area: Creative Character Loading Filling */
-    .center-brand {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      margin-top: auto;
-      margin-bottom: auto;
-      z-index: 10;
-      animation: itemFadeUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
-    }
-
-    .brand-letters {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 14px; /* 间距从 10px 放大至 14px */
-      margin-bottom: 24px;
-    }
-
-    .letter {
-      position: relative;
-      display: inline-block;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, sans-serif;
-      font-weight: 200;
-      font-size: 72px; /* 字母大小从 56px 显著放大至 72px，气场全开 */
-      line-height: 1;
-      text-transform: lowercase;
-    }
-
-    .letter-bg {
-      opacity: 0.25;
-      color: var(--brand-text);
-      transition: color 0.7s ease;
-    }
-
-    .letter-fill-wrapper {
+    .glass {
       position: absolute;
-      top: 0;
-      left: 0;
-      width: 0%;
-      height: 100%;
-      overflow: hidden;
-      transition: width 0.15s linear;
+      inline-size: 55%;
+      block-size: 69%;
+      border: 1px solid var(--glass-rim);
+      border-radius: 24px;
+      background: linear-gradient(145deg, var(--glass-light), var(--glass-dark));
+      box-shadow: 0 13px 28px -10px var(--shadow), inset 0 1px 0 var(--glass-rim);
     }
 
-    .letter-fill-content {
+    .glass-back {
+      inset: 10% auto auto 11%;
+      transform: rotate(-18deg);
+      z-index: -1;
+    }
+
+    .glass-front {
+      inset: auto 11% 12% auto;
+      transform: rotate(17deg);
+      z-index: -1;
+    }
+
+    .glass-front::before, .glass-front::after {
+      content: "";
       position: absolute;
-      top: 0;
-      left: 0;
-      width: max-content;
-      height: 100%;
-      background: linear-gradient(to bottom, var(--gold-start), var(--gold-mid), var(--gold-end));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
+      inset-inline-end: 18%;
+      inset-block-end: 14%;
+      inline-size: 36%;
+      border-block-start: 1px solid var(--glass-rim);
     }
 
-    /* 对应字母的脉冲流光动画 */
-    .letter.pulse-active .letter-fill-content {
-      background: linear-gradient(90deg, var(--gold-start) 0%, var(--gold-mid) 35%, #ffffff 50%, var(--gold-mid) 65%, var(--gold-end) 100%);
-      background-size: 200% 100%;
-      animation: gold-flow 2s infinite linear;
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
+    .glass-front::after {
+      inset-block-end: 19%;
+      inline-size: 23%;
     }
 
-    /* 字母等待/停顿状态：优雅的微光呼吸与轻微悬浮动画 */
-    .brand-letters.waiting .letter {
-      animation: letter-waiting-breath 2.5s ease-in-out infinite;
+    .mark {
+      display: grid;
+      place-items: center;
+      inline-size: 44%;
+      aspect-ratio: 1;
+      border: 1px solid var(--glass-rim);
+      border-radius: 23%;
+      background: linear-gradient(155deg, var(--glass-light), var(--glass-dark));
+      box-shadow: 0 12px 30px -9px var(--shadow), inset 0 1px 0 var(--glass-rim);
     }
 
-    .brand-letters.waiting .letter:nth-child(1) { animation-delay: 0s; }
-    .brand-letters.waiting .letter:nth-child(2) { animation-delay: 0.15s; }
-    .brand-letters.waiting .letter:nth-child(3) { animation-delay: 0.3s; }
-    .brand-letters.waiting .letter:nth-child(4) { animation-delay: 0.45s; }
-    .brand-letters.waiting .letter:nth-child(5) { animation-delay: 0.6s; }
-    .brand-letters.waiting .letter:nth-child(6) { animation-delay: 0.75s; }
-
-    @keyframes letter-waiting-breath {
-      0%, 100% {
-        transform: translateY(0) scale(1);
-        filter: drop-shadow(0 0 0px rgba(0, 0, 0, 0));
-      }
-      50% {
-        transform: translateY(-4px) scale(1.03); /* 放大悬浮幅度 */
-        filter: drop-shadow(0 6px 16px var(--glow-color));
-      }
+    .mark img {
+      display: block;
+      inline-size: 76%;
+      block-size: auto;
+      aspect-ratio: 1;
+      box-shadow: 0 10px 18px -7px var(--shadow);
+      border-radius: 23%;
     }
 
-    /* Status Line (Absolute quiet) */
+    .footer {
+      padding-block-start: 20px;
+      border-block-start: 1px solid var(--line);
+    }
+
     .status-line {
-      height: 20px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .status-line p {
-      font-size: 10px; /* 状态字号从 8px 放大至 10px */
-      font-weight: 300;
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      color: var(--desc-text);
-      transition: color 0.7s ease;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-
-    /* Bottom Progress Section */
-    .progress-section {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      z-index: 10;
-      animation: itemFadeUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
-    }
-
-    .progress-track-wrapper {
-      position: relative;
-      width: 100%;
-      height: 2px; /* 发丝线厚度从 1.2px 放大至 2px，提升可见性 */
-    }
-
-    .progress-track {
-      width: 100%;
-      height: 100%;
-      background-color: var(--track-bg);
-      transition: background-color 0.7s ease;
-    }
-
-    .progress-fill {
-      position: absolute;
-      top: 0;
-      left: 0;
-      height: 100%;
-      width: 0%;
-      background-color: var(--active-track-bg);
-      transition: width 0.3s ease-out;
-    }
-
-    /* 进度条等待状态：整条发丝线化作流动的金色光河 */
-    .progress-fill.indeterminate {
-      width: 100% !important;
-      background: linear-gradient(90deg, var(--track-bg) 0%, var(--active-track-bg) 35%, #ffffff 50%, var(--active-track-bg) 65%, var(--track-bg) 100%);
-      background-size: 200% 100%;
-      animation: gold-flow 2s infinite linear;
-      border-radius: 3px;
-    }
-
-    /* 进度条卡顿脉冲状态：在当前进度范围内流动 */
-    .progress-fill.pulse-active {
-      background: linear-gradient(90deg, var(--active-track-bg) 0%, #ffffff 50%, var(--active-track-bg) 100%);
-      background-size: 200% 100%;
-      animation: gold-flow 2s infinite linear;
-    }
-
-    .progress-dot {
-      position: absolute;
-      top: 50%;
-      left: 0%;
-      width: 6px; /* 圆点从 4px 放大至 6px */
-      height: 6px;
-      border-radius: 50%;
-      background-color: var(--subtle-dot);
-      transform: translate(-50%, -50%);
-      transition: left 0.3s ease-out;
-      display: none;
-    }
-
-    /* Micro Details (Numeric and Active State) */
-    .metadata-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px; /* 字体从 9px 放大至 11px */
-      letter-spacing: 0.05em;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-
-    .metadata-left {
-      color: var(--desc-text);
-      transition: color 0.7s ease;
-      font-weight: 400;
-      letter-spacing: 0.1em;
-    }
-
-    .metadata-right {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       display: flex;
       align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-block-end: 11px;
+      min-inline-size: 0;
     }
 
-    .percent-num {
-      font-size: 15px; /* 进度百分比数字从 12px 放大至 15px */
-      font-weight: 300;
-      background: linear-gradient(to bottom, var(--gold-start), var(--gold-mid), var(--gold-end));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
+    .status {
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 550;
+      overflow-wrap: anywhere;
     }
 
-    .percent-symbol {
-      font-size: 10px; /* 从 8px 放大至 10px */
-      margin-left: 2px;
-      color: var(--desc-text);
-      transition: color 0.7s ease;
+    .version {
+      flex-shrink: 0;
+      color: var(--quiet);
+      font: 11px Consolas, ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
 
-    /* Animations */
-    @keyframes windowReveal {
-      0% { opacity: 0; transform: scale(0.97); }
-      100% { opacity: 1; transform: scale(1); }
+    .progress {
+      position: relative;
+      block-size: 4px;
+      overflow: hidden;
+      border-radius: 4px;
+      background: var(--track);
     }
 
-    @keyframes itemFadeUp {
-      0% { opacity: 0; transform: translateY(12px); }
-      100% { opacity: 1; transform: translateY(0); }
+    .fill {
+      inline-size: 100%;
+      block-size: 100%;
+      transform: scaleX(0);
+      transform-origin: left center;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--accent), var(--highlight));
+      transition: transform 180ms ease-out;
     }
 
-    @keyframes gold-flow {
-      0% { background-position: 100% 0; }
-      100% { background-position: -100% 0; }
+    .progress[data-waiting] .fill {
+      inline-size: 31%;
+      animation: waiting 1.5s ease-in-out infinite alternate;
+    }
+
+    @keyframes waiting {
+      from { transform: translateX(0); }
+      to { transform: translateX(222%); }
+    }
+
+    @media (max-width: 515px) {
+      .splash { min-block-size: min(325px, 100%); }
+      .hero { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: 10px; }
+      .glass { border-radius: 17px; }
+      .identity p { margin-inline-start: 3px; letter-spacing: .09em; }
+      .footer { padding-block-start: 14px; }
+    }
+
+    @media (max-width: 355px), (max-height: 290px) {
+      .splash { min-block-size: 0; }
+      .hero { padding-block-end: 21px; }
+      .artwork { inline-size: min(100%, 125px); }
+      .identity p { margin-block-start: 11px; }
+      .status-line { flex-wrap: wrap; gap: 4px 12px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .fill { transition: none; }
+      .progress[data-waiting] .fill {
+        animation: none;
+        transform: translateX(111%);
+      }
+    }
+
+    @media (forced-colors: active) {
+      .splash { border-color: CanvasText; }
+      .progress { border: 1px solid CanvasText; }
+      .fill { background: Highlight; forced-color-adjust: none; }
     }
   </style>
 </head>
 <body>
-  <main class="splash-shell" id="splash">
-    <!-- Subtle slow beating ambient background flow light -->
-    <div class="ambient-glow animate-breath"></div>
-
-    <!-- Header (Tucked away quietly) -->
-    <header class="card-header">
-      <span class="header-left">oOo</span>
-      <span class="header-right" id="versionText">STABLE</span>
-    </header>
-
-    <!-- Center Brand Area: Creative Character Loading Filling -->
-    <section class="center-brand">
-      <div class="brand-letters" id="brandLetters"><img src="./ooo-mark.svg" alt="oOo" width="96" height="96" style="border-radius:22px"></div>
+  <main class="splash" aria-label="oOo 启动界面">
+    <div class="hero">
+      <div class="identity">
+        <h1>oOo</h1>
+        <p>个人记忆工作台</p>
+      </div>
+      <div class="artwork" aria-hidden="true">
+        <span class="glass glass-back"></span>
+        <span class="glass glass-front"></span>
+        <div class="mark"><img src="./ooo-mark.svg" alt="" width="512" height="512"></div>
+      </div>
+    </div>
+    <div class="footer">
       <div class="status-line">
-        <p id="progressText">SYSTEM INITIALIZING...</p>
+        <span class="status" id="progressText" role="status">正在打开 oOo…</span>
+        <span class="version" id="versionText" hidden></span>
       </div>
-    </section>
-
-    <!-- Bottom Progress Section -->
-    <footer class="progress-section">
-      <div class="progress-track-wrapper">
-        <div class="progress-track"></div>
-        <div class="progress-fill" id="progressFill"></div>
-        <div class="progress-dot" id="progressDot"></div>
+      <div class="progress" id="progress" role="progressbar" aria-label="启动进度"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="fill" id="progressFill"></div>
       </div>
-      <div class="metadata-row">
-        <span class="metadata-left">系统初始化</span>
-        <div class="metadata-right">
-          <span class="percent-num" id="percentNum">0</span><span class="percent-symbol">%</span>
-        </div>
-      </div>
-    </footer>
+    </div>
   </main>
-
   <script>
-    var themeModeQuery = null;
-    var systemModeQuery = null;
-    var loadingTimeout = null;
-
-    function resolveMode(mode) {
-      if (mode === "dark" || mode === "light") return mode;
-      return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    }
-
-    function syncSystemModeListener(mode) {
-      if (!window.matchMedia) return;
-      var nextQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-      if (systemModeQuery && systemModeQuery !== nextQuery && systemModeQuery.removeEventListener) {
-        systemModeQuery.removeEventListener("change", handleSystemModeChange);
-      }
-
-      systemModeQuery = nextQuery;
-      themeModeQuery = mode;
-
-      if (mode === "system" && nextQuery.addEventListener) {
-        nextQuery.addEventListener("change", handleSystemModeChange);
-      }
-    }
-
-    function handleSystemModeChange() {
-      if (themeModeQuery === "system") {
-        document.documentElement.setAttribute("data-mode", resolveMode("system"));
-      }
-    }
-
-    function applyTheme(themeId, mode) {
-      var safeThemeId = String(themeId || "cloud-dancer");
-      var safeMode = mode === "light" || mode === "dark" || mode === "system" ? mode : "system";
-      var resolvedMode = resolveMode(safeMode);
-
-      document.documentElement.setAttribute("data-theme", safeThemeId);
-      document.documentElement.setAttribute("data-theme-mode", safeMode);
-      document.documentElement.setAttribute("data-mode", resolvedMode);
-      syncSystemModeListener(safeMode);
+    const version = params.get('version')?.trim();
+    if (version) {
+      const label = document.getElementById('versionText');
+      label.textContent = version;
+      label.hidden = false;
     }
 
     function updateProgress(percent, text, waiting) {
-      var fill = document.getElementById("progressFill");
-      var dot = document.getElementById("progressDot");
-      var label = document.getElementById("progressText");
-      var percentNum = document.getElementById("percentNum");
-      var lettersContainer = document.getElementById("brandLetters");
-      var metadataLeft = document.querySelector(".metadata-left");
-      var safePercent = Math.max(0, Math.min(100, Number(percent) || 0));
+      const value = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)));
+      const status = document.getElementById('progressText');
+      const progress = document.getElementById('progress');
+      const fill = document.getElementById('progressFill');
 
-      // 每次更新进度，清除之前的等待定时器
-      if (loadingTimeout) {
-        clearTimeout(loadingTimeout);
-        loadingTimeout = null;
+      if (typeof text === 'string' && text.trim() && status.textContent !== text) {
+        status.textContent = text;
       }
 
-      // 移除所有字母的脉冲动画类
-      var letters = document.querySelectorAll("#brandLetters .letter");
-      letters.forEach(function(letter) {
-        letter.classList.remove("pulse-active");
-      });
-
-      if (fill) {
-        fill.classList.remove("pulse-active");
-        if (waiting) {
-          fill.classList.add("indeterminate");
-          fill.style.width = "100%";
-          if (dot) dot.style.display = "none";
-          if (lettersContainer) lettersContainer.classList.add("waiting");
-        } else {
-          fill.classList.remove("indeterminate");
-          fill.style.width = safePercent + "%";
-          if (lettersContainer) lettersContainer.classList.remove("waiting");
-          if (dot) {
-            if (safePercent > 0 && safePercent < 100) {
-              dot.style.display = "block";
-              dot.style.left = safePercent + "%";
-            } else {
-              dot.style.display = "none";
-            }
-          }
-        }
-      }
-
-      if (percentNum) {
-        percentNum.textContent = Math.round(safePercent);
-      }
-
-      if (label && text) {
-        // 中间大字：智能转换为英文/拼音核心词，并大写、宽字距，营造高定科技感
-        var englishStatus = "PROCESSING";
-        var lowerText = text.toLowerCase();
-        if (lowerText.indexOf("预加载") !== -1 || lowerText.indexOf("preload") !== -1) {
-          englishStatus = "PRELOADING METADATA";
-        } else if (lowerText.indexOf("主窗口") !== -1 || lowerText.indexOf("window") !== -1) {
-          englishStatus = "PREPARING WINDOW";
-        } else if (lowerText.indexOf("初始化") !== -1 || lowerText.indexOf("init") !== -1) {
-          englishStatus = "INITIALIZING SYSTEM";
-        } else if (lowerText.indexOf("会话") !== -1 || lowerText.indexOf("session") !== -1) {
-          englishStatus = "SYNCHRONIZING SESSIONS";
-        } else if (lowerText.indexOf("配置") !== -1 || lowerText.indexOf("config") !== -1) {
-          englishStatus = "LOADING CONFIGURATION";
-        } else if (lowerText.indexOf("数据库") !== -1 || lowerText.indexOf("db") !== -1) {
-          englishStatus = "CONNECTING DATABASE";
-        } else if (lowerText.indexOf("准备") !== -1 || lowerText.indexOf("prepare") !== -1) {
-          englishStatus = "PREPARING ENVIRONMENT";
-        }
-        label.textContent = englishStatus;
-        
-        // 左下角小字：显示原始的中文状态文案，温润、清晰、本土化
-        if (metadataLeft) {
-          var cleanText = text.trim();
-          if (cleanText.length > 0) {
-            // 如果状态词太长，截取前 12 个字符，保持排版精致
-            metadataLeft.textContent = cleanText.length > 12 ? cleanText.slice(0, 11) + "..." : cleanText;
-          }
-        }
-      }
-
-      // Smooth letter-by-letter filling
-      if (letters.length > 0) {
-        var charProgress = (safePercent / 100) * letters.length;
-        letters.forEach(function(letter, index) {
-          var wrapper = letter.querySelector(".letter-fill-wrapper");
-          if (wrapper) {
-            var fillRatio = Math.max(0, Math.min(1, charProgress - index));
-            wrapper.style.width = (fillRatio * 100) + "%";
-          }
-        });
-      }
-
-      // 如果当前不是 waiting 状态，且进度未达到 100%，则启动 0.5s 定时器
-      if (!waiting && safePercent < 100) {
-        loadingTimeout = setTimeout(function() {
-          if (fill) {
-            fill.classList.add("pulse-active");
-            // 保持原来的 fill.style.width，即 safePercent% 宽度，不设为 100%
-          }
-          
-          if (letters.length > 0) {
-            var charProgress = (safePercent / 100) * letters.length;
-            var activeIndex = Math.min(letters.length - 1, Math.floor(charProgress));
-            if (activeIndex >= 0 && activeIndex < letters.length) {
-              letters[activeIndex].classList.add("pulse-active");
-              // 保持原来的 wrapper.style.width (即当前的 fillRatio * 100%)，不设为 100%
-            }
-          }
-        }, 500);
+      progress.toggleAttribute('data-waiting', Boolean(waiting));
+      if (waiting) {
+        progress.removeAttribute('aria-valuenow');
+        fill.style.removeProperty('transform');
+      } else {
+        progress.setAttribute('aria-valuenow', String(value));
+        fill.style.transform = `scaleX(${value / 100})`;
       }
     }
-
-    function setVersion(version) {
-      var el = document.getElementById("versionText");
-      if (!el) return;
-      var text = String(version || "").trim();
-      el.textContent = text ? (text.indexOf("-rc") >= 0 ? "PREVIEW " : "VERSION ") + text.replace(/^v/i, "") : "LOADING";
-    }
-
-    (function bootstrapSplash() {
-      var params = new URLSearchParams(window.location.search || "");
-      applyTheme(params.get("themeId") || "cloud-dancer", params.get("themeMode") || "system");
-      setVersion(params.get("version") || "");
-      updateProgress(0, "", false);
-    })();
   </script>
 </body>
 </html>

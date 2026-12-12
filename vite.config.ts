@@ -187,6 +187,8 @@ export default defineConfig({
                 'whisper-node',
                 'shelljs',
                 'exceljs',
+                'tar',
+                'cross-spawn',
                 'node-llama-cpp',
                 '@vscode/sudo-prompt',
                 'silk-wasm',

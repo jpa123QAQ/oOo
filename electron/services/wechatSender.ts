@@ -1,13 +1,14 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { createRequire } from 'node:module'
 import { resolveBundledRebuildComponent } from './bundledRebuildComponents'
 
-type UnavailableReason = 'window-unavailable' | 'controls-unavailable' | 'conversation-mismatch'
-type Result = { success: boolean; error?: string; message?: string; uncertain?: boolean; disconnected?: boolean; recovering?: boolean; token?: string; foregroundPreserved?: boolean; reason?: UnavailableReason }
-type ConnectOptions = { allowSelection?: boolean; prepareBackground?: boolean }
+type UnavailableReason = 'window-unavailable' | 'composer-not-exposed' | 'controls-unavailable' | 'conversation-mismatch'
+type ConnectionMode = 'direct' | 'draft' | 'window'
+type Result = { success: boolean; error?: string; message?: string; uncertain?: boolean; disconnected?: boolean; recovering?: boolean; token?: string; foregroundPreserved?: boolean; reason?: UnavailableReason; mode?: ConnectionMode }
+type ConnectOptions = { allowSelection?: boolean }
+type SenderMethod = 'connect' | 'send' | 'status'
 export type SenderTransport = {
-  request(method: 'connect' | 'send' | 'status', value: string, options?: ConnectOptions): Promise<Result>
+  request(method: SenderMethod, value: string, options?: ConnectOptions): Promise<Result>
   close(): void
 }
 type Dependencies = {
@@ -16,31 +17,12 @@ type Dependencies = {
   open(): SenderTransport
 }
 type IdleSender = { owner: number; scope: string; helper: SenderTransport; timer: ReturnType<typeof setTimeout> }
-
-/** Hand foreground permission only to our verified helper, never all processes. */
-export function grantSenderForeground(pid: unknown, load = () => createRequire(__filename)('koffi')): boolean {
-  if (process.platform !== 'win32' || !Number.isInteger(pid) || Number(pid) <= 0 || Number(pid) >= 0xffffffff) return false
-  try {
-    return !!load().load('user32.dll').func('int __stdcall AllowSetForegroundWindow(uint32_t dwProcessId)')(pid)
-  } catch { return false }
-}
-
-/** Temporarily prevent the client from activating itself during submission. */
-export function acquireSenderFocusGuard(load = () => createRequire(__filename)('koffi')): { window: string; release(): void } | null {
-  if (process.platform !== 'win32') return null
-  try {
-    const lib = load().load('user32.dll')
-    const foreground = lib.func('uintptr_t __stdcall GetForegroundWindow()')()
-    const lock = lib.func('int __stdcall LockSetForegroundWindow(uint32_t uLockCode)')
-    if (!foreground || !lock(1)) return null
-    let released = false
-    return { window: String(foreground), release() { if (!released) { released = true; lock(2) } } }
-  } catch { return null }
-}
+const isDraft = (text: unknown): text is string =>
+  typeof text === 'string' && Boolean(text.trim()) && !text.includes('\0') && Buffer.byteLength(text, 'utf8') <= 10000
 
 /** A binding belongs to one renderer, account and conversation. Nothing retries a send. */
 export class WeChatSendCoordinator {
-  private connections = new Map<number, { session: string; scope: string; token: string; helper: SenderTransport; busy: boolean; statusFailures: number; requests: Set<string>; checking?: Promise<Result> }>()
+  private connections = new Map<number, { session: string; scope: string; token: string; helper: SenderTransport; mode: ConnectionMode; busy: boolean; lastFailure?: Result; requests: Set<string>; checking?: Promise<Result> }>()
   private submitting = false
   private connecting?: { owner: number; helper?: SenderTransport }
   private idle?: IdleSender
@@ -84,7 +66,7 @@ export class WeChatSendCoordinator {
   async status(owner: number, input: { session?: unknown; token?: unknown }): Promise<Result> {
     const binding = this.connections.get(owner)
     if (!binding || binding.scope !== this.deps.scope() || binding.session !== input?.session || binding.token !== input?.token) return { success: false, disconnected: true, error: '微信连接已失效，将自动重新连接' }
-    if (binding.busy || this.submitting || this.connecting) return { success: true }
+    if (binding.busy || this.submitting || this.connecting) return binding.lastFailure ?? { success: true }
     // Focus/visibility events and polling can arrive together. Share the
     // entire check, including recovery bookkeeping, not only its pipe RPC.
     if (binding.checking) return binding.checking
@@ -99,21 +81,21 @@ export class WeChatSendCoordinator {
       const result = await binding.helper.request('status', '')
       if (this.connections.get(owner) !== binding) return { success: false, disconnected: true, error: '会话已切换' }
       if (binding.scope !== this.deps.scope()) { this.disconnect(owner); return { success: false, disconnected: true, error: '账号已切换，将自动重新连接' } }
-      if (binding.busy || this.submitting || this.connecting) return { success: true }
+      if (binding.busy || this.submitting || this.connecting) return binding.lastFailure ?? { success: true }
       if (result.success) {
-        binding.statusFailures = 0
+        binding.lastFailure = undefined
         return result
       }
-      binding.statusFailures = Math.min(binding.statusFailures + 1, 1000)
       // A hidden, minimized or rebuilt conversation is not a dead helper.
       // Keep the account-bound token for read-only recovery, with sending gated.
       if (!result.disconnected) {
-        return { ...result, recovering: true, error: result.error || '正在等待微信窗口恢复，连接将自动复查' }
+        binding.lastFailure = { ...result, recovering: true, error: result.error || '正在等待微信窗口恢复，连接将自动复查' }
+        return binding.lastFailure
       }
       this.disconnect(owner)
       return { ...result, disconnected: true }
     } catch {
-      if (this.connections.get(owner) === binding && (binding.busy || this.submitting || this.connecting)) return { success: true }
+      if (this.connections.get(owner) === binding && (binding.busy || this.submitting || this.connecting)) return binding.lastFailure ?? { success: true }
       if (this.connections.get(owner) === binding && !binding.busy) this.disconnect(owner)
       return { success: false, disconnected: true, error: '微信连接已停止，将自动重新连接' }
     }
@@ -136,9 +118,18 @@ export class WeChatSendCoordinator {
       const idle = this.removeIdle()
       const canReuse = idle?.owner === owner && idle.scope === scope
       if (!canReuse) idle?.helper.close()
-      const helper = canReuse ? idle.helper : this.deps.open()
+      let helper = canReuse ? idle.helper : this.deps.open()
       attempt.helper = helper
-      const result = await helper.request('connect', chat, options)
+      let result = await helper.request('connect', chat, options)
+      // An idle process can exit between messages. Only reconnect before the
+      // draft is transferred, and only for the same live account and owner.
+      if (canReuse && !result.success && result.disconnected && !result.uncertain &&
+          scope === this.deps.scope() && this.connecting === attempt) {
+        helper.close()
+        helper = this.deps.open()
+        attempt.helper = helper
+        result = await helper.request('connect', chat, options)
+      }
       if (scope !== this.deps.scope() || this.connecting !== attempt) return { success: false, error: '会话已切换，请重新连接' }
       if (!result.success) {
         if (result.reason && !result.disconnected) {
@@ -148,9 +139,10 @@ export class WeChatSendCoordinator {
         return result
       }
       const token = randomUUID()
-      this.connections.set(owner, { session, scope, token, helper, busy: false, statusFailures: 0, requests: new Set() })
+      const mode = result.mode ?? 'direct'
+      this.connections.set(owner, { session, scope, token, helper, mode, busy: false, requests: new Set() })
       attempt.helper = undefined
-      return { success: true, token, message: '已连接微信 · ' + chat, foregroundPreserved: result.foregroundPreserved }
+      return { success: true, token, mode, message: mode === 'direct' ? '已连接微信 · ' + chat : result.message, foregroundPreserved: result.foregroundPreserved }
     } catch (error) { return { success: false, error: error instanceof Error ? error.message : '连接微信失败' } }
     finally {
       if (this.connecting === attempt) {
@@ -166,9 +158,9 @@ export class WeChatSendCoordinator {
       return { success: false, disconnected: true, error: '微信连接已失效，请重新连接当前会话' }
     }
     if (binding.busy || this.submitting || this.connecting) return { success: false, error: '正在连接微信或提交消息，请稍候' }
-    if (binding.statusFailures > 0) return { success: false, recovering: true, error: '正在等待微信窗口恢复，文字已保留' }
+    if (binding.lastFailure) return binding.lastFailure
     if (typeof input.requestId !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(input.requestId) || binding.requests.has(input.requestId)) return { success: false, error: '此发送请求已处理，请勿重复提交' }
-    if (typeof input.text !== 'string' || !input.text.trim() || input.text.includes('\0') || Buffer.byteLength(input.text, 'utf8') > 10000) return { success: false, error: '消息不能为空，最多 10000 个 UTF-8 字节' }
+    if (!isDraft(input.text)) return { success: false, error: '消息不能为空，最多 10000 个 UTF-8 字节' }
     if (binding.requests.size >= 1000) { this.disconnect(owner); return { success: false, disconnected: true, error: '请重新连接微信后继续发送' } }
     binding.requests.add(input.requestId)
     binding.busy = true
@@ -176,7 +168,10 @@ export class WeChatSendCoordinator {
     try {
       const result = await binding.helper.request('send', input.text)
       if ((result.uncertain || result.disconnected) && this.connections.get(owner) === binding) this.disconnect(owner)
-      else if (result.recovering) binding.statusFailures = Math.max(1, binding.statusFailures)
+      else {
+        if (result.mode) binding.mode = result.mode
+        binding.lastFailure = result.recovering && result.mode !== 'draft' && result.mode !== 'window' ? result : undefined
+      }
       return result
     } catch { if (this.connections.get(owner) === binding) this.disconnect(owner); return { success: false, uncertain: true, disconnected: true, error: '提交结果未知，请到微信核对，勿重复发送' } }
     finally { binding.busy = false; this.submitting = false }
@@ -193,8 +188,6 @@ export function createWeChatSenderTransport(): SenderTransport {
 }
 
 type PipeOptions = {
-  grantForeground?: typeof grantSenderForeground
-  acquireFocus?: typeof acquireSenderFocusGuard
   stopChild?: () => void
   schedule?: typeof setTimeout
   cancel?: typeof clearTimeout
@@ -203,9 +196,7 @@ type PipeOptions = {
 /** Serialize the helper's single input loop; queue time is not execution time. */
 export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & { once(event: string, listener: () => void): unknown }, options: PipeOptions = {}): SenderTransport {
   const schedule = options.schedule || setTimeout, cancel = options.cancel || clearTimeout
-  const acquireFocus = options.acquireFocus || acquireSenderFocusGuard
-  const grantForeground = options.grantForeground || grantSenderForeground
-  type Request = { id: number; method: 'connect'|'send'|'status'; value: string; allowSelection: boolean; prepareBackground: boolean; sent: boolean; promise: Promise<Result>; resolve(value: Result): void; timer?: ReturnType<typeof setTimeout>; releaseFocus?: () => void }
+  type Request = { id: number; method: SenderMethod; value: string; allowSelection: boolean; sent: boolean; promise: Promise<Result>; resolve(value: Result): void; timer?: ReturnType<typeof setTimeout> }
   let sequence = 0, buffer = '', closed = false, helperPid: number | undefined
   let active: Request | undefined
   const queue: Request[] = []
@@ -223,7 +214,6 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
     } else child.kill()
     for (const request of pending.values()) {
       if (request.timer) cancel(request.timer)
-      request.releaseFocus?.()
       const uncertain = request.method === 'send' && request.sent
       request.resolve({ success: false, disconnected: true, uncertain, error: uncertain ? '提交结果未知，请到微信核对，勿重复发送' : request.method === 'send' ? '微信连接已停止，本次未发送，文字已保留' : '微信连接组件已停止' })
     }
@@ -235,21 +225,12 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
     if (closed || helperPid === undefined || active) return
     const request = queue.shift()
     if (!request) return
-    const focus = request.method === 'send' ? acquireFocus() : null
-    if (request.method === 'send' && !focus) {
-      pending.delete(request.id)
-      request.resolve({ success: false, error: '无法保持当前窗口焦点，本次未发送。请在 oOo 窗口中重试' })
-      pump()
-      return
-    }
-    request.releaseFocus = focus?.release
     active = request
     request.timer = schedule(stop, 20000)
-    const allowSelection = request.method === 'connect' && request.allowSelection && grantForeground(helperPid)
     request.sent = true
     const payload = request.method === 'connect'
-      ? { chat: request.value, allowSelection, ...(request.prepareBackground && !request.allowSelection ? { prepareBackground: true } : {}) }
-      : request.method === 'send' ? { text: request.value, foregroundWindow: focus!.window } : {}
+      ? { chat: request.value, allowSelection: request.allowSelection }
+      : request.method === 'send' ? { text: request.value } : {}
     try {
       child.stdin.write(JSON.stringify({ id: request.id, method: request.method, ...payload }) + '\n', error => { if (error) stop() })
     } catch { stop() }
@@ -268,7 +249,7 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
       try {
         const result = JSON.parse(line)
         if (result.ready === true) {
-          if (!Number.isInteger(result.processId) || result.processId <= 0 || result.processId >= 0xffffffff || helperPid !== undefined) { stop(); return }
+          if (result.protocol !== 2 || !Number.isInteger(result.processId) || result.processId <= 0 || result.processId >= 0xffffffff || helperPid !== undefined) { stop(); return }
           helperPid = result.processId
           if (startupTimer) cancel(startupTimer)
           pump()
@@ -277,14 +258,14 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
         const request = pending.get(result.id)
         if (!request) continue
         if (request !== active || !request.sent) { stop(); return }
-        // A one-file helper runs in a child of its launcher; child.pid is not
-        // necessarily the process that needs foreground permission.
-        if (request.method === 'connect' && result.success === true && result.processId !== undefined && result.processId !== helperPid) { stop(); return }
+        // Bind responses to the worker that completed the handshake.
+        if (result.success === true && result.processId !== undefined && result.processId !== helperPid) { stop(); return }
         if (request.timer) cancel(request.timer)
-        request.releaseFocus?.(); pending.delete(result.id); active = undefined
-        const reason = result.reason === 'window-unavailable' || result.reason === 'controls-unavailable' || result.reason === 'conversation-mismatch' ? result.reason : undefined
+        pending.delete(result.id); active = undefined
+        const reason = result.reason === 'window-unavailable' || result.reason === 'composer-not-exposed' || result.reason === 'controls-unavailable' || result.reason === 'conversation-mismatch' ? result.reason : undefined
+        const mode = result.mode === 'direct' || result.mode === 'draft' || result.mode === 'window' ? result.mode : undefined
         const error = typeof result.error === 'string' ? result.error : undefined
-        request.resolve({ success: result.success === true, uncertain: result.uncertain === true, disconnected: result.disconnected === true, recovering: result.recovering === true, foregroundPreserved: result.foregroundPreserved === true, message: typeof result.message === 'string' ? result.message : undefined, error, reason })
+        request.resolve({ success: result.success === true, uncertain: result.uncertain === true, disconnected: result.disconnected === true, recovering: result.recovering === true, foregroundPreserved: result.foregroundPreserved === true, message: typeof result.message === 'string' ? result.message : undefined, error, reason, mode })
         if (result.disconnected === true) { stop(); return }
         if (request.method === 'status' && result.success !== true) {
           // A send queued behind an unhealthy read has not touched WeChat.
@@ -310,7 +291,7 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
     const promise = new Promise<Result>(done => { resolve = done })
     const request: Request = {
       id: ++sequence, method, value, allowSelection: options?.allowSelection === true,
-      prepareBackground: options?.prepareBackground === true, sent: false, promise, resolve
+      sent: false, promise, resolve
     }
     pending.set(request.id, request)
     queue.push(request)

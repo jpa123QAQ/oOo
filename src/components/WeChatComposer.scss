@@ -20,12 +20,18 @@
 @media(max-height:700px){.wechat-composer{padding:6px 10px 9px}.composer-surface{padding:9px 12px 8px}.wechat-composer textarea{min-height:46px;padding-top:9px}}
 
 .wechat-composer {
+  .composer-bottom {
+    flex-wrap: wrap;
+    row-gap: 5px;
+    p { flex-basis: 180px; min-width: 0; }
+  }
   .composer-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
     gap: 6px;
+    margin-inline-start: auto;
   }
   .composer-secondary {
     min-height: 30px;

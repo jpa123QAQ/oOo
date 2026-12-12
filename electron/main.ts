@@ -1,5 +1,5 @@
 import './preload-env'
-import { app, BrowserWindow, ipcMain, nativeTheme, Tray, Menu, nativeImage, shell, type WebContents } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, Tray, Menu, nativeImage, shell, type WebContents } from 'electron'
 import { Worker } from 'worker_threads'
 import { fork, type ChildProcess, type ForkOptions } from 'child_process'
 import { createHash, randomUUID } from 'crypto'
@@ -1277,13 +1277,13 @@ function createAgreementWindow() {
  * 创建 Splash 启动窗口
  * 使用纯 HTML 页面，不依赖 React，确保极速显示
  */
-function createSplashWindow(): BrowserWindow {
+async function createSplashWindow(): Promise<void> {
   const isDev = !!process.env.VITE_DEV_SERVER_URL
   const splashThemeId = configService?.get('themeId') || 'cloud-dancer'
   const splashThemeMode = configService?.get('theme') || 'system'
   const iconPath = resolveAppIconPath()
 
-  splashWindow = new BrowserWindow({
+  const window = new BrowserWindow({
     width: 800,
     height: 500,
     resizable: false,
@@ -1301,15 +1301,22 @@ function createSplashWindow(): BrowserWindow {
     },
     show: false
   })
+  splashWindow = window
+
+  const readyToShow = new Promise<void>(resolve => window.once('ready-to-show', resolve))
+
+  window.once('closed', () => {
+    if (splashWindow === window) splashWindow = null
+  })
 
   if (isDev) {
     const splashUrl = new URL('splash.html', process.env.VITE_DEV_SERVER_URL)
     splashUrl.searchParams.set('themeId', splashThemeId)
     splashUrl.searchParams.set('themeMode', splashThemeMode)
     splashUrl.searchParams.set('version', app.getVersion())
-    splashWindow.loadURL(splashUrl.toString())
+    await window.loadURL(splashUrl.toString())
   } else {
-    splashWindow.loadFile(join(__dirname, '../dist/splash.html'), {
+    await window.loadFile(join(__dirname, '../dist/splash.html'), {
       query: {
         themeId: splashThemeId,
         themeMode: splashThemeMode,
@@ -1318,15 +1325,9 @@ function createSplashWindow(): BrowserWindow {
     })
   }
 
-  splashWindow.once('ready-to-show', () => {
-    splashWindow?.show()
+  void readyToShow.then(() => {
+    if (!window.isDestroyed()) window.show()
   })
-
-  splashWindow.on('closed', () => {
-    splashWindow = null
-  })
-
-  return splashWindow
 }
 
 /**
@@ -2151,20 +2152,32 @@ function registerIpcHandlers() {
     const { loadRelationshipAnalysis } = await import('./services/relationshipAnalysisService')
     return sender.isDestroyed() ? { success: false } : loadRelationshipAnalysis(owner, session, range)
   })
-  ipcMain.handle('relationshipAnalysis:advise', async ({ sender }, session: unknown, goal: unknown, approved: unknown, range: unknown) => {
+  ipcMain.handle('relationshipAnalysis:advise', async ({ sender }, session: unknown, goal: unknown, approved: unknown, range: unknown, target: unknown) => {
     const owner = conversationOwner(sender)
     const { askRelationshipAdvice } = await import('./services/relationshipAnalysisService')
-    return sender.isDestroyed() ? { success: false } : askRelationshipAdvice(owner, session, goal, approved, range)
+    return sender.isDestroyed() ? { success: false } : askRelationshipAdvice(owner, session, goal, approved, range, target)
   })
-  ipcMain.handle('aiClone:profile', async ({ sender }, session: unknown) => {
+  ipcMain.handle('aiClone:profile', async ({ sender }, session: unknown, refresh: unknown) => {
     const owner = conversationOwner(sender)
     const { loadCloneProfile } = await import('./services/relationshipAnalysisService')
-    return sender.isDestroyed() ? { success: false } : loadCloneProfile(owner, session)
+    return sender.isDestroyed() ? { success: false } : loadCloneProfile(owner, session, refresh)
   })
-  ipcMain.handle('aiClone:reply', async ({ sender }, session: unknown, turns: unknown, approved: unknown, trigger?: unknown) => {
+  ipcMain.handle('aiClone:reply', async ({ sender }, session: unknown, turns: unknown, approval: unknown, trigger?: unknown) => {
     const owner = conversationOwner(sender)
     const { requestCloneReply } = await import('./services/relationshipAnalysisService')
-    return sender.isDestroyed() ? { success: false } : requestCloneReply(owner, session, turns, approved, trigger)
+    return sender.isDestroyed() ? { success: false } : requestCloneReply(owner, session, turns, approval, trigger, progress => {
+      if (!sender.isDestroyed()) sender.send('aiClone:progress', progress)
+    })
+  })
+  ipcMain.handle('aiClone:cancel', async ({ sender }, approval: unknown) => {
+    const owner = sender.id
+    const { cancelCloneReply } = await import('./services/relationshipAnalysisService')
+    cancelCloneReply(owner, approval)
+  })
+  ipcMain.handle('aiClone:clear', async ({ sender }, approval: unknown) => {
+    const owner = sender.id
+    const { clearCloneConversation } = await import('./services/relationshipAnalysisService')
+    return sender.isDestroyed() ? { success: false } : clearCloneConversation(owner, approval)
   })
   ipcMain.handle('conversationAnalysis:release', async ({ sender }, view: unknown) => {
     const owner = sender.id
@@ -2173,13 +2186,13 @@ function registerIpcHandlers() {
     releaseConversationAnalysis(owner, view)
   })
   const senderOwners = new Set<number>()
-  ipcMain.handle('wechatSender:connect', async (event, session: string, allowSelection?: boolean, prepareBackground?: boolean) => {
+  ipcMain.handle('wechatSender:connect', async (event, session: string, allowSelection?: boolean) => {
     const owner = event.sender.id
     if (!senderOwners.has(owner)) {
       senderOwners.add(owner)
       event.sender.once('destroyed', () => { wechatSender.disconnect(owner); senderOwners.delete(owner) })
     }
-    return wechatSender.connect(owner, session, { allowSelection: allowSelection === true, prepareBackground: prepareBackground === true })
+    return wechatSender.connect(owner, session, { allowSelection: allowSelection === true })
   })
   ipcMain.handle('wechatSender:send', (event, input) => wechatSender.send(event.sender.id, input))
   ipcMain.handle('wechatSender:status', (event, input) => wechatSender.status(event.sender.id, input))
@@ -5621,17 +5634,12 @@ app.whenReady().then(async () => {
 
   if (!startInBackground) {
     // 非静默模式下显示 Splash，提供启动反馈（主题/版本号通过 URL 参数传入）
-    createSplashWindow()
-
-    // 等待 Splash 页面加载完成，确保后续 executeJavaScript 推送的进度可靠送达
-    if (splashWindow) {
-      await new Promise<void>((resolve) => {
-        if (splashWindow!.webContents.isLoading()) {
-          splashWindow!.webContents.once('did-finish-load', () => resolve())
-        } else {
-          resolve()
-        }
-      })
+    try {
+      await createSplashWindow()
+    } catch (error) {
+      console.warn('[Splash] 启动界面加载失败:', error)
+      // Keep an unsuccessfully loaded splash hidden until the main window is ready.
+      // Closing the last window here would trigger window-all-closed and quit startup.
     }
   }
 

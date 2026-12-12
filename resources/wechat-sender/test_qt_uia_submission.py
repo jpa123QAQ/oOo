@@ -1,7 +1,7 @@
 """Exercise the Windows UI Automation and Win32 bindings together.
 
-Run on Windows with PyQt5 and the sender dependencies. Only the fixture's
-own background window can receive input.
+Run on Windows with PyQt5 and the sender dependencies. The synthetic
+sender keeps its own caller foreground and addresses the fixture through UIA.
 """
 import json
 import os
@@ -36,16 +36,27 @@ def main():
     app = QApplication([])
     ui = MainThread()
     name = 'Synthetic Chat'
+    caller = QWidget() if '--wait-for-caller' in sys.argv else None
+    if caller is not None:
+        caller.setWindowTitle('oOo synthetic caller')
+        caller.setGeometry(110, 110, 360, 140)
+        caller.show()
+    caller_hwnd = int(caller.winId()) if caller is not None else sender.current_foreground()
     window = QWidget()
     window.setWindowTitle('oOo Windows UI Automation fixture')
     window.setAttribute(Qt.WA_ShowWithoutActivating)
-    window.setGeometry(-30000, -30000, 360, 140)
+    window.setGeometry(110, 110, 360, 140)
     layout = QVBoxLayout(window)
     editor = QLineEdit()
     editor.setAccessibleName(name)
     send_button = QPushButton('发送')
     send_button.setEnabled(False)
-    editor.textChanged.connect(lambda text: send_button.setEnabled(bool(text)))
+    def changed(text):
+        send_button.setEnabled(False)
+        if text:
+            # The real client can validate asynchronously after SetValue.
+            QTimer.singleShot(220, lambda: send_button.setEnabled(editor.text() == text))
+    editor.textChanged.connect(changed)
     submissions = []
 
     def submit():
@@ -54,22 +65,25 @@ def main():
             editor.clear()
 
     send_button.clicked.connect(submit)
-    editor.returnPressed.connect(submit)
+    # The fixture submits only through the button action.
     layout.addWidget(editor)
     layout.addWidget(send_button)
     editor.setFocus()
-    foreground = sender.current_foreground()
     window.show()
     hwnd = int(window.winId())
 
     def fixture_window(control):
         return control.ProcessId == os.getpid() and control.NativeWindowHandle == hwnd
 
-    def find_windows(auto):
-        return [auto.ControlFromHandle(hwnd)]
+    def find_windows(auto, chat=''):
+        return [auto.ControlFromHandle(hwnd)] if chat == name else []
 
-    def is_fixture_editor(control):
-        return control is not None and control.ProcessId == os.getpid() and control.ClassName == 'QLineEdit'
+    identify_control = sender.composer_part
+
+    def fixture_part(role, class_name, identifier, label):
+        if role == 'EditControl' and class_name == 'QLineEdit':
+            return 'editor'
+        return identify_control(role, class_name, identifier, label)
 
     def run():
         result = {'passed': False, 'realMessagesSent': 0}
@@ -80,38 +94,21 @@ def main():
             # discovery, Value reads, HWND lookups and submission remain real.
             with patch.object(sender, 'genuine_wechat', fixture_window), \
                  patch.object(sender, 'wechat_windows', find_windows), \
-                 patch.object(sender, 'is_qt_chat_editor', is_fixture_editor):
+                 patch.object(sender, 'composer_part', fixture_part):
                 connection = sender.WeChatConnection()
-                def wait_minimized(expected):
-                    deadline = time.monotonic() + 2
-                    while bool(sender.user32.IsIconic(hwnd)) != expected and time.monotonic() < deadline:
+                if caller is not None:
+                    ui.invoke(lambda: (caller.raise_(), caller.activateWindow()))
+                    deadline = time.monotonic() + 35
+                    while sender.current_foreground() != caller_hwnd and time.monotonic() < deadline:
                         time.sleep(.025)
-                    assert bool(sender.user32.IsIconic(hwnd)) == expected
-                    assert sender.current_foreground() == foreground
-
-                sender.user32.ShowWindowAsync.argtypes = [sender.wintypes.HWND, sender.ctypes.c_int]
-                sender.user32.IsIconic.argtypes = [sender.wintypes.HWND]
-                assert sender.user32.ShowWindowAsync(hwnd, sender.SW_SHOWMINNOACTIVE)
-                wait_minimized(True)
-                try:
-                    connection.connect(name)
-                except sender.ClientUnavailable as error:
-                    assert error.reason == 'window-unavailable'
-                else:
-                    raise AssertionError('Passive connection restored a minimized window')
-                wait_minimized(True)
-                try:
-                    connection.connect('Different synthetic chat', prepare_background=True)
-                except sender.ClientUnavailable as error:
-                    assert error.reason == 'conversation-mismatch'
-                else:
-                    raise AssertionError('Background connection accepted a different conversation')
-                wait_minimized(True)
-                connection.connect(name, prepare_background=True)
-                wait_minimized(False)
+                assert caller_hwnd and caller_hwnd != hwnd
+                assert sender.current_foreground() == caller_hwnd
+                connection.connect(name)
+                assert connection.mode == 'direct'
+                assert sender.current_foreground() == caller_hwnd
                 ui.invoke(lambda: editor.setText('existing fixture draft'))
                 try:
-                    connection.send('keep the existing draft', foreground)
+                    connection.send('keep the existing draft')
                 except ValueError:
                     assert ui.invoke(editor.text) == 'existing fixture draft'
                     assert ui.invoke(lambda: not submissions)
@@ -128,14 +125,21 @@ def main():
                 ui.invoke(lambda: editor.setAccessibleName(name))
                 connection.controls(name)
 
-                for message in messages:
-                    connection.send(message, foreground)
-                    assert connection.focus_preserved
+                for index, message in enumerate(messages):
+                    if index == 1:
+                        ui.invoke(window.showMinimized)
+                        assert ui.invoke(window.isMinimized)
+                        connection.connect(name, allow_select=True)
+                        assert ui.invoke(window.isMinimized)
+                    connection.send(message)
+                    if index == 1:
+                        assert ui.invoke(window.isMinimized)
+                        ui.invoke(window.showNormal)
                     assert ui.invoke(editor.text) == ''
                 assert ui.invoke(lambda: submissions[:]) == messages
-                assert sender.current_foreground() == foreground
-            result.update(passed=True, fixtureSubmissions=len(messages), foregroundPreserved=True,
-                          backgroundConnection=True, failedAttemptRestoredMinimizedState=True,
+                assert sender.current_foreground() == caller_hwnd
+            result.update(passed=True, fixtureSubmissions=len(messages), focusRestored=True,
+                          backgroundConnection=True, invokedSend=True, delayedButton=True, minimizedRecovered=True,
                           draftPreserved=True, conversationRecovered=True)
         except Exception:
             result['error'] = traceback.format_exc()
@@ -144,7 +148,7 @@ def main():
             ui.invoke(lambda: app.exit(0 if result['passed'] else 1))
 
     QTimer.singleShot(150, lambda: threading.Thread(target=run, daemon=True).start())
-    QTimer.singleShot(30000, lambda: app.exit(2))
+    QTimer.singleShot(50000, lambda: app.exit(2))
     return app.exec()
 
 

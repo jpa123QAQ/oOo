@@ -61,3 +61,60 @@ test('same-second messages and incoming reads with unchanged counters can notify
   assert.equal(incoming(previous, {...previous, unreadCount:2, isFolded:true}), false)
   assert.equal(incoming(previous, {...previous, summary:'recalled',lastMsgType:10002}), false)
 })
+
+const applyEdit = moduleUnderTest.exports.applySavedMessageEdit
+test('saving text keeps the timeline, row key and unaffected rows across the next live refresh', () => {
+  const before = Object.freeze([row(1), row(2, {quotedContent: 'old'}), row(3)])
+  const edited = row(2, {rawContent: 'saved', parsedContent: 'saved', messageKey: 'reparsed'})
+  const after = applyEdit(before, before[1], edited, 'saved', 102)
+  assert.deepEqual(after.map(r => r.localId), [1, 2, 3])
+  assert.equal(after[0], before[0]); assert.equal(after[2], before[2])
+  assert.equal(after[1].messageKey, before[1].messageKey)
+  assert.equal(after[1].quotedContent, undefined)
+  assert.equal(after[1].parsedContent, 'saved')
+  assert.equal(reconcile(after, [edited]), after)
+  const latest = reconcile(after, [row(4)])
+  assert.deepEqual(latest.map(r => r.localId), [1, 2, 3, 4])
+  assert.equal(latest[1].parsedContent, 'saved')
+})
+test('changing time only moves the selected shard row, with stable ordering for same-second messages', () => {
+  const sibling = row(1, {_db_path:'other.db', messageKey:'sibling'})
+  const before = [row(1, {sortSeq:5}), sibling, row(2), row(3)]
+  const after = applyEdit(before, before[0], undefined, 'new', 102)
+  assert.deepEqual(after.map(r => r.messageKey), ['sibling','stable-2','stable-1','stable-3'])
+  assert.equal(after[0], sibling); assert.equal(after[2].parsedContent, 'new')
+  assert.equal(applyEdit(after, row(9), undefined, 'absent', 109), after)
+})
+
+test('a late IPC tail cannot roll back a saved edit and the next fresh read still appends new messages', async () => {
+  let dispose, resolveTail, pending, state, reads = 0
+  const original = row(1), saved = row(1, {parsedContent: 'edited', rawContent: 'edited'})
+  const store = Object.assign(selector => selector(state), {
+    getState: () => state, subscribe: () => () => {}
+  })
+  state = {currentSessionId:'friend', isConnected:true, messages:[original],
+    setMessages(messages) { state = {...state, messages} }}
+  const noOp = () => {}, events = {addEventListener:noOp, removeEventListener:noOp}
+  const api = {config:{onChanged: () => noOp}, chat:{onWcdbChange: () => noOp,
+    getSessions: async () => ({success:true,sessions:[]}),
+    getLiveMessages: async () => ++reads === 1 ? new Promise(r => {resolveTail = r}) :
+      {success:true, messages:[saved,row(2)],revision:'fresh'} }}
+  const deps = {'react':{useEffect(fn) {dispose = fn()}, useRef:current => ({current})},
+    '../stores/appStore':{useAppStore:store}, '../stores/chatStore':{useChatStore:store},
+    '../utils/liveMessages':moduleUnderTest.exports, '../utils/liveSessions':liveSessions.exports}
+  const mod = {exports:{}}
+  vm.runInNewContext(transformSync(fs.readFileSync(path.resolve(__dirname,'../src/components/GlobalSessionMonitor.tsx'),'utf8'),
+    {loader:'tsx',format:'cjs'}).code, {module:mod, exports:mod.exports, require:name=>deps[name] || {},
+    window:{...events, electronAPI:api}, document:{...events, visibilityState:'visible',querySelector:()=>true},
+    setTimeout:fn => {pending = fn; return 1}, clearTimeout:noOp, setInterval:noOp, clearInterval:noOp})
+  mod.exports.GlobalSessionMonitor({enabled:true,viewingChat:true})
+  pending(); pending = null
+  state.setMessages(applyEdit(state.messages, original, saved, 'edited', saved.createTime))
+  resolveTail({success:true,messages:[original],revision:'stale'})
+  await new Promise(setImmediate)
+  assert.equal(state.messages[0].parsedContent,'edited')
+  assert.equal(typeof pending,'function')
+  pending(); await new Promise(setImmediate)
+  assert.equal(reads,2); assert.deepEqual(state.messages.map(m=>m.parsedContent),['edited','text 2'])
+  dispose()
+})

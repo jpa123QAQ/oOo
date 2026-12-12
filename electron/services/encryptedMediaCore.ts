@@ -1,9 +1,9 @@
 // Independent port of the cache/range protocol documented by rmqg/wechat-digest
 // and thisnick/agent-wechat (MIT). No client injection or license components.
 import { createDecipheriv, createHash, randomUUID } from 'node:crypto'
-import { promises as fs } from 'node:fs'
+import { constants, createReadStream, promises as fs } from 'node:fs'
 import { request } from 'node:http'
-import { dirname } from 'node:path'
+import { dirname, toNamespacedPath } from 'node:path'
 import { DOMParser } from 'linkedom'
 import { digest, requireValue, TransferError } from './rebuildTransferCommon'
 
@@ -163,6 +163,69 @@ export function mediaDescriptors(xml: string): MediaDescriptor[] {
   return out
 }
 
+const hardLinkUnavailable = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV'])
+let moveFileWithoutOverwrite: ((source: string, target: string) => number) | null | undefined
+
+function moveVerifiedFileOnWindows(source: string, target: string): number | undefined {
+  if (process.platform !== 'win32') return
+  if (moveFileWithoutOverwrite === undefined) {
+    try {
+      const kernel = require('koffi').load('kernel32.dll')
+      const move = kernel.func('int32 __stdcall MoveFileW(str16 source, str16 target)')
+      const lastError = kernel.func('uint32 __stdcall GetLastError()')
+      moveFileWithoutOverwrite = (from, to) => move(toNamespacedPath(from), toNamespacedPath(to)) ? 0 : lastError()
+    } catch {
+      moveFileWithoutOverwrite = null
+    }
+  }
+  return moveFileWithoutOverwrite?.(source, target)
+}
+
+async function verifyExistingMedia(destination: string, bytes: number, sha256: string, signal?: AbortSignal) {
+  const message = '目标位置已有不同文件'
+  requireValue(!signal?.aborted, '任务已暂停')
+  const stat = await fs.lstat(destination)
+  requireValue(stat.isFile() && stat.size === bytes, message)
+  const hash = createHash('sha256')
+  let read = 0
+  for await (const chunk of createReadStream(destination, { signal })) {
+    read += chunk.length
+    requireValue(read <= bytes, message)
+    hash.update(chunk)
+  }
+  requireValue(read === bytes && hash.digest('hex') === sha256, message)
+}
+
+async function commitVerifiedMedia(temporary: string, destination: string, bytes: number, sha256: string, signal?: AbortSignal) {
+  requireValue(!signal?.aborted, '任务已暂停')
+  try {
+    await fs.link(temporary, destination)
+    return
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'EEXIST') return verifyExistingMedia(destination, bytes, sha256, signal)
+    if (!code || !hardLinkUnavailable.has(code)) throw error
+  }
+
+  requireValue(!signal?.aborted, '任务已暂停')
+  // MoveFileW publishes a complete file and rejects an existing destination.
+  const moved = moveVerifiedFileOnWindows(temporary, destination)
+  if (moved === 0) return
+  if (moved === 80 || moved === 183) return verifyExistingMedia(destination, bytes, sha256, signal)
+  if (moved !== undefined && ![1, 17, 50, 120].includes(moved)) {
+    throw new TransferError('write_failed', `媒体文件保存失败（Windows 错误 ${moved}）`)
+  }
+
+  // For volumes without either operation, copy only to a new name. Node
+  // handles cleanup if the copy itself fails after creating the destination.
+  try {
+    await fs.copyFile(temporary, destination, constants.COPYFILE_EXCL)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    await verifyExistingMedia(destination, bytes, sha256, signal)
+  }
+}
+
 export async function downloadEncryptedMedia(route: CdnRoute, descriptor: MediaDescriptor, destination: string, options: { post?: CdnPost; signal?: AbortSignal; progress?: (bytes: number, total: number) => void } = {}) {
   const { signal } = options, post = options.post || postCdn
   requireValue(!descriptor.expires || descriptor.expires * 1000 > Date.now(), '媒体已过期，服务器可能已不再保留')
@@ -198,8 +261,7 @@ export async function downloadEncryptedMedia(route: CdnRoute, descriptor: MediaD
     requireValue(written === descriptor.size && (!descriptor.md5 || checksum === descriptor.md5) && (!serverMd5 || checksum === serverMd5), '媒体解密后的大小或摘要校验失败')
     requireValue(descriptor.md5 || serverMd5, '媒体缺少来源摘要，无法确认完整性')
     await handle.sync(); await handle.close()
-    // New names are content-addressed. Never overwrite an existing file silently.
-    await fs.link(temporary, destination).catch(async error => { if (error.code !== 'EEXIST') throw error; const existing = await fs.readFile(destination); requireValue(digest(existing) === sha256, '目标位置已有不同文件') })
+    await commitVerifiedMedia(temporary, destination, written, sha256, signal)
     return { path: destination, bytes: written, md5: checksum, sha256, variant: descriptor.variant }
   } finally { await handle.close().catch(() => {}); await fs.rm(temporary, { force: true }).catch(() => {}) }
 }

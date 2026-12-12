@@ -6,6 +6,7 @@ import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { useShallow } from 'zustand/react/shallow'
 import { useChatStore } from '../stores/chatStore'
+import { applySavedMessageEdit } from '../utils/liveMessages'
 import { useBatchTranscribeStore, type BatchVoiceTaskType } from '../stores/batchTranscribeStore'
 import { useBatchImageDecryptStore } from '../stores/batchImageDecryptStore'
 import type { ChatRecordItem, ChatSession, Message } from '../types/models'
@@ -1825,6 +1826,9 @@ function ChatPage(props: ChatPageProps) {
   // 消息右键菜单
   const [contextMenu, setContextMenu] = useState<{ x: number, y: number, message: Message } | null>(null)
   const [showMessageInfo, setShowMessageInfo] = useState<Message | null>(null)
+  const savingEditRef = useRef(false)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const messageWriteRevisionRef = useRef(0)
   const [editingMessage, setEditingMessage] = useState<{ message: Message, content: string } | null>(null)
   const [editingTime, setEditingTime] = useState('')
   const [showInsertMessageModal, setShowInsertMessageModal] = useState(false)
@@ -2486,6 +2490,7 @@ function ChatPage(props: ChatPageProps) {
     const currentScope = String(chatCacheScopeRef.current || '').trim()
     const sameAccountContext = isSameResolvedRendererCacheScope(currentScope, capturedScope)
     if (sameAccountContext) {
+      if (currentSessionRef.current === id) messageWriteRevisionRef.current++
       sessionWindowCacheRef.current.delete(id)
       const nextEntries = { ...previewCacheRef.current }
       if (Object.prototype.hasOwnProperty.call(nextEntries, id)) {
@@ -2547,7 +2552,9 @@ function ChatPage(props: ChatPageProps) {
   ) => {
     const id = String(sessionId || '').trim()
     if (!id) return
+    const previewRevision = messageWriteRevisionRef.current
     const isCurrentPreviewRequest = () => (
+      previewRevision === messageWriteRevisionRef.current &&
       chatPageMountedRef.current &&
       currentSessionRef.current === id &&
       sessionSwitchRequestSeqRef.current === switchRequestSeq &&
@@ -4538,16 +4545,25 @@ function ChatPage(props: ChatPageProps) {
 
     try {
       const useLatestPath = offset === 0 && startTime === 0 && endTime === 0 && !ascending && options.preferLatestPath
-      const result = (useLatestPath
-        ? await window.electronAPI.chat.getLatestMessages(sessionId, messageLimit)
-        : await window.electronAPI.chat.getMessages(sessionId, offset, messageLimit, startTime, endTime, ascending)
-      ) as {
+      const readWindow = () => (useLatestPath
+        ? window.electronAPI.chat.getLatestMessages(sessionId, messageLimit)
+        : window.electronAPI.chat.getMessages(sessionId, offset, messageLimit, startTime, endTime, ascending)
+      ) as Promise<{
         success: boolean;
         messages?: Message[];
         hasMore?: boolean;
         nextOffset?: number;
         error?: string
+      }>
+      // An edit may finish while a cached preview is visible and the real
+      // window is loading. Refresh the read, without resetting scroll state.
+      let readRevision = messageWriteRevisionRef.current
+      let result = await readWindow()
+      if (isCurrentMessageRequest() && readRevision !== messageWriteRevisionRef.current) {
+        readRevision = messageWriteRevisionRef.current
+        result = await readWindow()
       }
+      if (readRevision !== messageWriteRevisionRef.current) return
       if (!isCurrentMessageRequest()) return
       if (result.success && result.messages) {
         const resultMessages = result.messages
@@ -6238,6 +6254,7 @@ function ChatPage(props: ChatPageProps) {
       void (async () => {
         setLoadingMessages(true)
         try {
+          const jumpRevision = messageWriteRevisionRef.current
           const result = await window.electronAPI.chat.getMessageWindowForJump(targetSessionId, {
             localId: Number(msg.localId || 0),
             createTime: targetTime,
@@ -6245,6 +6262,10 @@ function ChatPage(props: ChatPageProps) {
             messageLocator: options.messageLocator
           }, QUOTED_MESSAGE_PROBE_LIMIT)
           if (!isCurrentJumpRequest()) return
+          if (jumpRevision !== messageWriteRevisionRef.current) {
+            pendingExactResultJumpRef.current = null
+            return
+          }
           if (!result.success || !Array.isArray(result.messages) || result.messages.length === 0) {
             pendingExactResultJumpRef.current = null
             showQuotedMessageTip(result.error || '未能在当前聊天数据库中定位这条分析证据')
@@ -6359,6 +6380,16 @@ function ChatPage(props: ChatPageProps) {
     chatPageMountedRef.current = true
     if (!isConnected && !isConnecting) {
       connect()
+    } else if (isConnected) {
+      // Leaving while the first batch is pending cancels the local contact queue,
+      // but the connection and raw session rows survive in the shared store.
+      const cached = useChatStore.getState().sessions
+      if (cached.length === 0) {
+        void loadSessions({ silent: true })
+      } else {
+        const incomplete = cached.filter(row => !resolveSessionDisplayName(row.displayName, row.username))
+        if (incomplete.length) void enrichSessionsContactInfo(incomplete)
+      }
     }
 
     // 组件卸载时清理
@@ -8338,7 +8369,7 @@ function ChatPage(props: ChatPageProps) {
 
   // 确认修改消息
   const handleSaveEdit = useCallback(async () => {
-    if (editingMessage && currentSessionId) {
+    if (editingMessage && currentSessionId && !savingEditRef.current) {
       const targetSessionId = currentSessionId
       const mutationContextSeq = messageMutationContextSeqRef.current
       const mutationAccountGeneration = accountChangeRequestSeqRef.current
@@ -8373,6 +8404,8 @@ function ChatPage(props: ChatPageProps) {
       const nextTime = Math.floor(new Date(editingTime).getTime() / 1000)
       if (!Number.isSafeInteger(nextTime) || nextTime <= 0) { alert('请输入有效的消息时间。'); return }
 
+      savingEditRef.current = true
+      setSavingEdit(true)
       try {
         const result = nextTime === editingMessage.message.createTime
           ? await window.electronAPI.chat.updateMessage(targetSessionId, editingMessage.message.localId, editingMessage.message.createTime, finalContent)
@@ -8380,19 +8413,10 @@ function ChatPage(props: ChatPageProps) {
         if (result.success) {
           invalidateSessionMessageCaches(targetSessionId, mutationAccountScope)
           if (canApplyToVisibleSourceSession()) {
-            const currentMessages = useChatStore.getState().messages || []
-            const newMessages = currentMessages.map(m => {
-              if (getMessageKey(m) === getMessageKey(editingMessage.message)) {
-                // Use the canonical parser output: replacing raw XML alone
-                // leaves old link titles, images and quoted-message metadata.
-                return result.message
-                  ? { ...result.message, messageKey: m.messageKey || result.message.messageKey }
-                  : { ...m, parsedContent: finalContent, content: finalContent, rawContent: finalContent, createTime: nextTime }
-              }
-              return m
-            })
-            useChatStore.getState().setMessages(sortMessagesByCreateTimeDesc(newMessages))
-            setEditingMessage(null)
+            const state = useChatStore.getState()
+            const updated = applySavedMessageEdit(state.messages, editingMessage.message, result.message, finalContent, nextTime)
+            if (updated !== state.messages) state.setMessages(updated)
+            setEditingMessage(active => active === editingMessage ? null : active)
           }
         } else {
           if (!isCurrentMutationContext()) return
@@ -8401,6 +8425,9 @@ function ChatPage(props: ChatPageProps) {
       } catch (e) {
         if (!isCurrentMutationContext()) return
         alert('修改异常: ' + String(e))
+      } finally {
+        savingEditRef.current = false
+        setSavingEdit(false)
       }
     }
   }, [editingMessage, editingTime, currentSessionId, editMode, tempFields, handleDelete, invalidateSessionMessageCaches])
@@ -10432,18 +10459,18 @@ function ChatPage(props: ChatPageProps) {
           <div className="modal-content edit-message-modal">
             <div className="modal-header">
               <h3 style={{ margin: 0 }}>{editingMessage.message.localType === 1 ? '修改消息' : '编辑消息'}</h3>
-              <button className="close-btn" onClick={() => setEditingMessage(null)}>
+              <button disabled={savingEdit} className="close-btn" onClick={() => setEditingMessage(null)}>
                 <X size={16} />
               </button>
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
               <label style={{ padding: '12px 20px', color: 'var(--text-secondary)', display: 'flex', gap: 12, alignItems: 'center' }}>
-                消息时间 <input type="datetime-local" step="1" value={editingTime} onChange={event => setEditingTime(event.target.value)} />
+                消息时间 <input readOnly={savingEdit} type="datetime-local" step="1" value={editingTime} onChange={event => setEditingTime(event.target.value)} />
               </label>
               {editMode === 'raw' ? (
                 <textarea
-                  className="edit-message-textarea"
+                  readOnly={savingEdit} className="edit-message-textarea"
                   style={{ fontFamily: 'inherit', width: '100%', boxSizing: 'border-box' }}
                   value={editingMessage.content}
                   onChange={(e) => setEditingMessage({ ...editingMessage, content: e.target.value })}
@@ -10462,7 +10489,7 @@ function ChatPage(props: ChatPageProps) {
                         </span>
                       </div>
                       <input
-                        type="text"
+                        readOnly={savingEdit} type="text"
                         value={field.value}
                         onChange={(e) => {
                           const newFields = [...tempFields]
@@ -10491,6 +10518,7 @@ function ChatPage(props: ChatPageProps) {
               <div>
                 {editingMessage.message.localType !== 1 && tempFields.length > 0 && (
                   <button
+                    disabled={savingEdit}
                     onClick={() => setEditMode(editMode === 'raw' ? 'fields' : 'raw')}
                     style={{
                       padding: '6px 12px',
@@ -10508,8 +10536,8 @@ function ChatPage(props: ChatPageProps) {
                 )}
               </div>
               <div style={{ display: 'flex', gap: '12px' }}>
-                <button className="btn-secondary" onClick={() => setEditingMessage(null)}>取消</button>
-                <button className="btn-primary" onClick={handleSaveEdit}>保存</button>
+                <button disabled={savingEdit} className="btn-secondary" onClick={() => setEditingMessage(null)}>取消</button>
+                <button disabled={savingEdit} className="btn-primary" onClick={handleSaveEdit}>{savingEdit ? '保存中…' : '保存'}</button>
               </div>
             </div>
           </div>

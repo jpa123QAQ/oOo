@@ -62,4 +62,15 @@ function ArchiveTaskSelectionPage() {
   </div>
 }
 
-export default function TaskSelectionPage(){const style=useThemeStore(s=>s.interfaceStyle);const [mode,setMode]=useState<"space"|"archive"|null>(null);const chosen=mode||(style==="rhine-lab"?"archive":"space");return <><div className="task-view-switch"><button aria-pressed={chosen==="space"} onClick={()=>setMode("space")}>空间视图</button><button aria-pressed={chosen==="archive"} onClick={()=>setMode("archive")}>档案视图</button></div>{chosen==="archive"?<ArchiveTaskSelectionPage/>:<SpatialTasks/>}</>}
+export default function TaskSelectionPage() {
+  const style = useThemeStore(s => s.interfaceStyle)
+  const [mode, setMode] = useState<'space' | 'archive' | null>(null)
+  const chosen = mode ?? (style === 'rhine-lab' ? 'archive' : 'space')
+  return <>
+    <div className="task-view-switch" role="group" aria-label="任务视图">
+      <button aria-pressed={chosen === 'space'} onClick={() => setMode('space')}>空间视图</button>
+      <button aria-pressed={chosen === 'archive'} onClick={() => setMode('archive')}>档案视图</button>
+    </div>
+    {chosen === 'archive' ? <ArchiveTaskSelectionPage/> : <SpatialTasks/>}
+  </>
+}

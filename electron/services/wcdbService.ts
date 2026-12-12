@@ -32,6 +32,7 @@ export class WcdbService {
   private maintenanceDepth = 0
   private maintenanceReason = '数据库维护中，请稍后重试'
   private shuttingDown = false
+  private exportSnapshot = false
 
   constructor() {}
 
@@ -67,7 +68,7 @@ export class WcdbService {
       || workerCandidates[0]
 
     try {
-      this.worker = new Worker(finalPath)
+      this.worker = new Worker(finalPath, { workerData: { exportSnapshot: this.exportSnapshot } })
 
       this.worker.on('message', (msg: any) => {
         const { id, result, error, type, payload } = msg
@@ -146,7 +147,8 @@ export class WcdbService {
   /**
    * 设置资源路径
    */
-  setPaths(resourcesPath: string, userDataPath: string): void {
+  setPaths(resourcesPath: string, userDataPath: string, exportSnapshot = this.exportSnapshot): void {
+    this.exportSnapshot = exportSnapshot
     this.resourcesPath = resourcesPath
     this.userDataPath = userDataPath
     this.callWorker('setPaths', { resourcesPath, userDataPath }).catch(() => { })
@@ -234,6 +236,9 @@ export class WcdbService {
     if (this.isMaintenanceActive()) return false
     return this.runConnectionOperation(async () => {
       if (this.isMaintenanceActive()) return false
+      // Every formatter shares this export worker. Reopening the same account
+      // would close other sessions' active cursors halfway through a batch.
+      if (this.exportSnapshot && this.worker && this.isOpenFor(accountDir, hexKey)) return true
       const opened = await this.callWorker<boolean>('open', { accountDir, hexKey })
       this.openIdentity = opened === true ? this.buildOpenIdentity(accountDir, hexKey) : null
       if (opened === true && this.monitorListener) {

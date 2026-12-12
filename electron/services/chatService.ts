@@ -11710,6 +11710,7 @@ class ChatService {
       batchSize?: number
       maxMessages?: number
       completeHistory?: boolean
+      includeUndated?: boolean
       signal?: AbortSignal
     },
     onBatch: (messages: ConversationAnalysisScanMessage[]) => void | Promise<void>
@@ -11794,7 +11795,7 @@ class ChatService {
         const messages: ConversationAnalysisScanMessage[] = []
         for (let index = 0; index < projected.length; index += 1) {
           const message = projected[index]
-          if (!message.isVisibleForJourney || message.createTime <= 0) continue
+          if (!message.isVisibleForJourney || (!options.includeUndated && message.createTime <= 0)) continue
           messages.push({
             localId: message.localId,
             localType: message.localType,

@@ -1,0 +1,73 @@
+/* Shared workspace controls. Colors stay bound to the selected interface and accent. */
+.app-container {
+  --quiet-edge: color-mix(in srgb, var(--border-color) 65%, transparent);
+  --nav-height: clamp(32px, 3.85vh, 41px);
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  .main-layout :is(.nav-menu, .content, .session-list, .settings-content, .message-list) {
+    &::-webkit-scrollbar { width: 5px; height: 5px; }
+    &::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-secondary) 20%, transparent); border-radius: 8px; }
+    &::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text-secondary) 52%, transparent); }
+  }
+  .main-layout .sidebar {
+    .nav-menu { padding: 9px 10px; gap: 1px; }
+    .nav-item { height: var(--nav-height); min-height: var(--nav-height); flex-shrink: 0; padding-block: 0; gap: 11px; }
+    .nav-label { font-size: 13px; font-weight: 400; }
+    .nav-item.active .nav-label { font-weight: 600; }
+    .nav-section-label {
+      color: var(--text-secondary); font-size: 11px; font-weight: 500; letter-spacing: .08em;
+      padding: 0 12px; display: flex; align-items: center; gap: 12px; flex: 0 0 27px;
+      &::after { content: ''; height: 1px; background: var(--quiet-edge); flex: 1; }
+    }
+    .nav-icon > svg { width: 18px; height: 18px; stroke-width: 1.75; }
+    .sidebar-footer { gap: 1px; padding: 6px 10px; margin: 0; border-color: var(--quiet-edge); }
+    &:not(.collapsed) .sidebar-footer > .nav-item { display: flex; justify-content: flex-start; }
+    &.collapsed {
+      .nav-section-label { font-size: 0; gap: 0; flex-basis: 13px; }
+      .nav-item { gap: 0; }
+    }
+  }
+  .chat-page {
+    .session-item { border-bottom-color: transparent; }
+    .session-time { font-size: 11px; font-variant-numeric: tabular-nums; }
+    .session-name { font-size: 14px; font-weight: 600; }
+    .session-summary { font-size: 12px; }
+    .avatar-component .avatar-placeholder {
+      background: color-mix(in srgb, var(--primary) 12%, var(--bg-primary));
+      color: color-mix(in srgb, var(--primary) 63%, var(--text-primary));
+      .avatar-letter { color: inherit; font-weight: 600; }
+    }
+    .wechat-composer {
+      .composer-top, .composer-bottom p, .composer-connect { font-size: 12px; }
+      .composer-top { gap: 12px; color: var(--text-secondary); }
+      .composer-target { border-left: 1px solid var(--quiet-edge); padding-left: 12px; }
+      .composer-connect { padding: 5px 10px; color: var(--text-secondary); }
+      .composer-connect:hover:enabled { color: var(--primary); background: var(--primary-light); }
+      textarea { font-size: 14px; line-height: 1.65; }
+      .composer-send { font-size: 13px; padding: 8px 17px; border-radius: 12px; }
+      .composer-surface { border-color: var(--quiet-edge); box-shadow: 0 4px 18px color-mix(in srgb, var(--text-primary) 4%, transparent); }
+      .composer-surface:focus-within { border-color: color-mix(in srgb,var(--primary) 60%,var(--border-color)); box-shadow: 0 0 0 3px color-mix(in srgb,var(--primary) 8%, transparent); }
+    }
+  }
+}
+html[data-interface-style='default'] .app-container {
+  .main-layout .content:not(.content-edge-to-edge) { background: var(--bg-primary); border-left: none; box-shadow: none; }
+  .main-layout .sidebar .nav-item { border-radius: 10px; }
+  .title-bar { border-bottom: 1px solid var(--quiet-edge); }
+  .title-brand>.titles { color: var(--text-primary); }
+  .chat-page:not(.standalone) {
+    border-radius: 19px; border: 1px solid var(--quiet-edge); background: var(--card-bg);
+    .session-sidebar { border-radius: 18px 0 0 18px; background: var(--bg-secondary); }
+    .message-area { border-radius: 0 18px 18px 0; }
+    .session-item { margin-inline: 7px; padding-inline: 10px; border-radius: 12px; }
+    .session-item.active { background: color-mix(in srgb, var(--primary) 13%, var(--bg-secondary)); }
+    .message-header { border-bottom: 1px solid var(--quiet-edge); box-shadow: none; }
+  }
+}
+@media (max-height: 810px) {
+  .app-container .main-layout .sidebar .nav-section-label { flex-basis: 22px; }
+}
+@media (max-width: 1100px) {
+  .app-container .chat-page .wechat-composer { .composer-top, .composer-bottom p, .composer-connect { font-size: 11px; } }
+}
+
+.chat-page:not(.standalone) .message-header { border-start-end-radius: 18px; }

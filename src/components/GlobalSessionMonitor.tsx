@@ -56,6 +56,13 @@ export function GlobalSessionMonitor({ enabled, viewingChat }: { enabled: boolea
         const latest = useChatStore.getState()
         if (!isCurrent(account) || !latest.isConnected || latest.currentSessionId !== session || latest.isLoadingMessages) return
 
+        // A local edit or history load committed while IPC was in flight. The
+        // old tail can undo that edit, even if both windows have equal lengths.
+        if (latest.messages !== state.messages) {
+          revision = undefined
+          tailQueued = true
+          return
+        }
         let merged = latest.messages
         if (additions?.success && Array.isArray(additions.messages)) {
           merged = reconcileLiveMessages(merged, additions.messages, !latest.hasMoreLater)

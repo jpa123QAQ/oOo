@@ -25,12 +25,13 @@ function electronAwareFetch(
 
 function electronAwareFetchWithProviderStatus(
   onProviderEvent?: (type: string, data: Record<string, unknown>) => void,
+  fetchImplementation = electronAwareFetch,
 ) {
   return async (
     input: Parameters<typeof globalThis.fetch>[0],
     init?: Parameters<typeof globalThis.fetch>[1],
   ): ReturnType<typeof globalThis.fetch> => {
-    const response = await electronAwareFetch(input, init)
+    const response = await fetchImplementation(input, init)
     if (response.ok) return response
 
   // 某些兼容 Responses 的网关会返回有用的非 2xx JSON 错误，
@@ -75,6 +76,7 @@ export function createAgentModel(
   config: AgentModelConfig,
   promptCacheKey?: string,
   onProviderEvent?: (type: string, data: Record<string, unknown>) => void,
+  stayOnConfiguredOrigin = false,
 ): LanguageModel {
   const configuredApiKey = String(config.apiKey || '').trim()
   const apiKey = configuredApiKey || (config.provider === 'ollama' ? 'ollama' : '')
@@ -83,22 +85,28 @@ export function createAgentModel(
   if (!apiKey) throw new Error('请先在设置中填写 AI API Key')
   if (!model) throw new Error('请先在设置中选择 AI 模型')
   if (!baseURL) throw new Error('请先在设置中填写 AI Base URL')
+  const origin = stayOnConfiguredOrigin ? new URL(baseURL).origin : undefined
+  const fetchImplementation: typeof electronAwareFetch = origin ? (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    if (url.origin !== origin) throw new Error('AI 模型请求地址与授权设置不符。')
+    return electronAwareFetch(input, { ...init, redirect: 'error' })
+  } : electronAwareFetch
 
   if (config.protocol === 'anthropic') {
     return withAgentModelStreamSafety(
-      createAnthropic({ apiKey, baseURL, fetch: electronAwareFetch })(model),
+      createAnthropic({ apiKey, baseURL, fetch: fetchImplementation })(model),
       onProviderEvent,
     )
   }
   if (config.protocol === 'google') {
     return withAgentModelStreamSafety(
-      createGoogleGenerativeAI({ apiKey, baseURL, fetch: withGoogleExplicitCache(electronAwareFetch) })(model),
+      createGoogleGenerativeAI({ apiKey, baseURL, fetch: origin ? fetchImplementation : withGoogleExplicitCache(fetchImplementation) })(model),
       onProviderEvent,
     )
   }
   if (config.protocol === 'openai-responses') {
     return withAgentModelStreamSafety(
-      createOpenAI({ apiKey, baseURL, fetch: electronAwareFetchWithProviderStatus(onProviderEvent) }).responses(model),
+      createOpenAI({ apiKey, baseURL, fetch: electronAwareFetchWithProviderStatus(onProviderEvent, fetchImplementation) }).responses(model),
       onProviderEvent,
     )
   }
@@ -108,7 +116,7 @@ export function createAgentModel(
       apiKey,
       baseURL,
       includeUsage: true,
-      fetch: createOpenAICompatibleFetch(electronAwareFetch, {
+      fetch: createOpenAICompatibleFetch(fetchImplementation, {
         // 深度 Agent 请求可能在供应商发送首字节前推理数分钟。让传输校验与
         // Agent 的无活动策略保持一致，避免把正常的高强度推理请求误判为网络故障，
         // 并携带同一份大输入重新发送。

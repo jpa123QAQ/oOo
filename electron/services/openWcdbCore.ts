@@ -3,7 +3,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { EventEmitter } from 'node:events'
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, realpathSync, statSync, renameSync, unlinkSync, rmSync, watch, type FSWatcher } from 'node:fs'
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, realpathSync, statSync, renameSync, unlinkSync, rmSync, watch, type FSWatcher } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { backup, DatabaseSync, constants } from 'node:sqlite'
 import { deserialize, serialize } from 'node:v8'
@@ -40,6 +40,9 @@ export class OpenWcdbCore {
   private resourcesPath = ''
   private snsCache?: { fingerprint: string; posts: ReturnType<typeof parseSnapshotSns>[]; skipped: number }
   private groupCache?: { fingerprint: string; groups: Map<string, SnapshotGroup> }
+  private exportDirectory?: string
+  constructor(private readonly exportSnapshot = false) {}
+
   private root = ''
   private directory = ''
   private validationCache = ''
@@ -190,7 +193,7 @@ export class OpenWcdbCore {
   }
   private database(entry: Entry): DatabaseSync {
     this.guard()
-    if (entry.detached && entry.db) return entry.db
+    if ((entry.detached || this.exportDirectory) && entry.db) return entry.db
     if (existsSync(entry.cached) && lstatSync(entry.cached).isSymbolicLink()) throw new Error('快照文件不能是符号链接')
     if (entry.db) {
       const previous = this.state!.prepare('SELECT fingerprint FROM snapshots WHERE source=?').get(entry.source) as Row | undefined
@@ -203,7 +206,18 @@ export class OpenWcdbCore {
     const fingerprint = this.fingerprint(entry)
     const previous = this.state!.prepare('SELECT fingerprint FROM snapshots WHERE source=?').get(entry.source) as Row | undefined
     const changed = this.state!.prepare('SELECT COUNT(*) AS count FROM originals WHERE source=?').get(entry.source) as Row
-    if (!existsSync(entry.cached) || previous?.fingerprint !== fingerprint) {
+    if (this.exportDirectory) {
+      // The live renderer may own a SQLite handle on the shared cache. Never
+      // replace that file or advance its revision from an export worker.
+      const target = join(this.exportDirectory, basename(entry.cached))
+      if (Number(changed.count)) {
+        if (!existsSync(entry.cached)) throw new Error('本地编辑副本不存在，请先重新打开聊天记录')
+        this.refreshEditedSnapshot(entry, hexKey, target)
+      } else {
+        createOpenDatabaseSnapshot(entry.source, target, hexKey)
+      }
+      entry.cached = target
+    } else if (!existsSync(entry.cached) || previous?.fingerprint !== fingerprint) {
       let last: unknown
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
@@ -231,7 +245,7 @@ export class OpenWcdbCore {
     finally { closeSync(fd) }
     return this.keyring[salt.toString('hex')] || this.key!.toString('hex')
   }
-  private refreshEditedSnapshot(entry: Entry, key: string): void {
+  private refreshEditedSnapshot(entry: Entry, key: string, destination = entry.cached): void {
     const saved = this.state!.prepare('SELECT table_name,local_id,original FROM originals WHERE source=?').all(entry.source) as Row[]
     const old = new DatabaseSync(entry.cached, { readOnly: true, allowExtension: false })
     let patches: Array<{ table: string; id: string; key: string; row?: Row; inserted: boolean }> = []
@@ -244,7 +258,7 @@ export class OpenWcdbCore {
     // Keep the sibling filename short enough for SQLite's rollback journal.
     // Appending a UUID to the existing hash can push a valid cache path over
     // Windows' native path limit when replaying local edits.
-    const temporary = join(dirname(entry.cached), '.r-' + randomUUID().replace(/-/g, ''))
+    const temporary = join(dirname(destination), '.r-' + randomUUID().replace(/-/g, ''))
     try {
       createOpenDatabaseSnapshot(entry.source, temporary, key)
       const fresh = new DatabaseSync(temporary, { allowExtension: false })
@@ -262,7 +276,7 @@ export class OpenWcdbCore {
         fresh.exec('COMMIT')
       } catch (error) { if (fresh.isTransaction) fresh.exec('ROLLBACK'); throw error }
       finally { fresh.close() }
-      renameSync(temporary, entry.cached)
+      renameSync(temporary, destination)
     } finally { if (existsSync(temporary)) unlinkSync(temporary) }
   }
   private query(entry: Entry, sql: string, parameters: any[] = []): Row[] {
@@ -360,6 +374,7 @@ export class OpenWcdbCore {
       if (existsSync(stateFile) && lstatSync(stateFile).isSymbolicLink()) throw new Error('恢复日志不能是符号链接')
       this.state = new DatabaseSync(stateFile, { allowExtension: false })
       this.state.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS snapshots(source TEXT PRIMARY KEY,fingerprint TEXT NOT NULL); CREATE TABLE IF NOT EXISTS originals(source TEXT,table_name TEXT,local_id TEXT,original BLOB,PRIMARY KEY(source,table_name,local_id));')
+      if (this.exportSnapshot) this.exportDirectory = mkdtempSync(join(this.userDataPath, 'export-view-'))
       this.myAccountId = basename(accountDir).replace(/_[a-z0-9]{4}$/i, '')
       this.connected = true
       const session = this.pick('session')
@@ -395,6 +410,13 @@ export class OpenWcdbCore {
     this.key?.fill(0); this.key = undefined
     this.keyring = Object.create(null)
     this.entries = []; this.connected = false
+    if (this.exportDirectory) {
+      const directory = this.exportDirectory
+      this.exportDirectory = undefined
+      if (dirname(resolve(directory)) === resolve(this.userDataPath) && /^export-view-[a-zA-Z0-9]{6}$/.test(basename(directory))) {
+        rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })
+      }
+    }
   }
   shutdown(): void { this.close() }
 
@@ -835,7 +857,8 @@ export class OpenWcdbCore {
         const version = this.state!.prepare('SELECT fingerprint FROM snapshots WHERE source=?').get(table.entry.source) as Row
         const revision = statSync(table.entry.cached, { bigint: true }).mtimeNs
         const viewKey = [table.entry.source, version?.fingerprint, revision, this.mutationRevision].join('\0')
-        let view = this.cursorViews.get(viewKey)
+        // The per-job view is already immutable, and its lifetime is the job.
+        let view = this.exportDirectory ? { entry: table.entry, references: 0 } : this.cursorViews.get(viewKey)
         if (!view) {
           const cached = join(dirname(table.entry.cached), '.cursor-' + randomUUID())
           try {

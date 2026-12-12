@@ -117,6 +117,24 @@ test('repeated editing restores the first original and persists across reopening
   assert.equal((await core.getMessageById('friend', 1)).message.message_content, '第一条')
 }))
 
+test('edited time and content survive live refresh, switching sessions and reopening the snapshot', () => connected(async core => {
+  const initial = await core.getLiveMessages('friend', 50)
+  await core.updateMessageFields('friend', 1, 100, {content:'新时间', createTime:200})
+  const retimed = await core.getLiveMessages('friend', 50, initial.revision)
+  assert.equal(retimed.messages[0].local_id, 1)
+  await core.updateMessage('friend', 1, 200, '最后一次编辑')
+  const other = (await core.getSessions()).sessions.find(row => row.username !== 'friend')
+  await core.getMessages(other.username, 10, 0)
+  const edited = await core.getLiveMessages('friend', 50, retimed.revision)
+  assert.equal(edited.messages[0].message_content, '最后一次编辑')
+  core.close()
+  assert.equal(await core.open(account, manifest.key), true)
+  const persisted = (await core.getLiveMessages('friend', 50)).messages
+  assert.equal(persisted.filter(row => row.local_id === 1).length, 1)
+  assert.equal(persisted[0].create_time, 200)
+  assert.equal(persisted[0].message_content, '最后一次编辑')
+}))
+
 test('editing compressed content survives reload and restoring preserves its original bytes', () => connected(async core => {
   const {DatabaseSync}=require('node:sqlite'),{zstdCompressSync}=require('node:zlib');
   const meta=(await core.getMessageTables('friend')).tables[0],entry=core.entries.find(e=>e.source===meta.db_path);
@@ -176,6 +194,29 @@ test('edits are visible to new readers while an existing export keeps its origin
     await core.closeMessageCursor(old)
   }
   assert.equal(core.cursorViews.size, 0)
+}))
+
+test('a concurrent export reads saved edits, stays stable during live edits and releases its files', () => connected(async (live, directory) => {
+  await live.updateMessage('friend', 1, 100, '修改后导出')
+  const exporter = new OpenWcdbCore(true)
+  exporter.setPaths('', directory)
+  try {
+    assert.equal(await exporter.open(account, manifest.key), true, exporter.getLastInitError())
+    const job = (await exporter.openMessageCursor('friend', 1, true)).cursor
+    const analysis = (await live.openMessageCursor('friend', 1, true, 0, 0, 'timeline')).cursor
+    try {
+      await live.updateMessage('friend', 1, 100, '下一次修改')
+      assert.equal((await exporter.fetchMessageBatch(job)).rows[0].message_content, '修改后导出')
+      assert.equal((await live.fetchMessageBatch(analysis)).rows[0].message_content, '修改后导出')
+      assert.equal((await live.getMessageById('friend', 1)).message.message_content, '下一次修改')
+    } finally {
+      await live.closeMessageCursor(analysis)
+      await exporter.closeMessageCursor(job)
+    }
+  } finally { exporter.close() }
+  assert.deepEqual(fs.readdirSync(directory).filter(name => name.startsWith('export-view-')), [])
+  await live.restoreMessage('friend', 1)
+  assert.equal((await live.getMessageById('friend', 1)).message.message_content, '第一条')
 }))
 
 test('analysis cursors filter and order millisecond timestamps across different shards', () => connected(async core => {

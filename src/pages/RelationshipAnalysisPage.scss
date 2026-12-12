@@ -12,8 +12,8 @@
   }
 
   button:focus-visible, summary:focus-visible, a:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 3px;
+    outline: 1px solid var(--primary);
+    outline-offset: 2px;
   }
 
   button:disabled { cursor: default; opacity: .48; }
@@ -163,6 +163,7 @@
 }
 
 .relationship-card { padding: clamp(14px, 2.2vw, 22px); line-height: 1.65; }
+.relationship-card > h2 > svg { vertical-align: -2px; color: var(--primary); }
 .relationship-observation { margin-top: 7px !important; font-size: 14px; }
 .relationship-metrics {
   display: grid;
@@ -212,7 +213,28 @@
   button { flex: 0 0 auto; font-size: 12px; }
 }
 
-.relationship-excerpts, .relationship-model {
+.relationship-target {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: var(--bg-primary);
+
+  > p { margin-top: 4px; font-size: 14px; overflow-wrap: anywhere; }
+}
+
+.relationship-target-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 11px;
+  color: var(--text-secondary);
+
+  strong { color: var(--text-primary); }
+}
+
+.relationship-target-picker {
   summary {
     cursor: pointer;
     display: flex;
@@ -227,11 +249,26 @@
   &[open] summary > svg:last-child { transform: rotate(90deg); }
 }
 
-.relationship-excerpts {
-  ol { padding-left: 0; margin: 14px 0 0; list-style: none; display: grid; gap: 9px; }
-  li { padding: 8px 11px; border-radius: 11px; background: var(--bg-primary); font-size: 13px; }
-  li > div { display: flex; gap: 10px; font-size: 11px; margin-bottom: 3px; }
-  time { color: var(--text-secondary); }
+.relationship-target-picker {
+  margin-top: 6px;
+
+  summary { width: fit-content; min-height: 28px; font-size: 12px; color: var(--primary); }
+  > div { display: grid; gap: 4px; max-height: 190px; overflow-y: auto; padding: 4px 2px; }
+  button {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+    padding: 7px 9px;
+    text-align: left;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: var(--text-primary);
+    background: var(--reading-surface);
+  }
+  button:hover:enabled, button[aria-pressed='true'] { border-color: var(--reading-edge); background: var(--reading-tint); }
+  button span { font-size: 11px; color: var(--text-secondary); }
+  button strong { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 .relationship-model-form {
@@ -255,11 +292,17 @@
     padding: 10px;
     font: inherit;
   }
-  textarea:focus-visible { border-color: var(--primary); outline: 1px solid var(--primary); }
-  .relationship-consent { display: flex; align-items: flex-start; color: var(--text-secondary); gap: 7px; font-size: 12px; }
-  input[type="checkbox"] { accent-color: var(--primary); }
+  textarea:focus-visible { border-color: var(--primary); outline: none; }
 }
 
+.relationship-model-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 11px;
+  p { flex: 1 1 220px; font-size: 11px; color: var(--text-secondary); }
+  .relationship-generate { border-color: transparent; background: var(--reading-tint); }
+}
 .relationship-generate { color: var(--primary); font-size: 13px !important; }
 .relationship-ai-result { width: 100%; padding-top: 10px; border-top: 1px solid var(--border-color); }
 .relationship-ai-result > h3 { margin-bottom: 7px; }

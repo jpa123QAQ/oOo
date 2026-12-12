@@ -1,15 +1,18 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
+const { constants } = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const Module = require('node:module')
 const { buildSync } = require('esbuild')
-function load(name) {
+function load(name, imports = {}) {
   const filename = path.resolve(__dirname, `../electron/services/${name}.ts`)
-  const output = buildSync({ entryPoints: [filename], platform: 'node', bundle: true, format: 'cjs', write: false }).outputFiles[0].text
-  const m = new Module(filename, module); m.filename = filename; m.paths = module.paths; m._compile(output, filename); return m.exports
+  const output = buildSync({ entryPoints: [filename], platform: 'node', bundle: true, format: 'cjs', external: ['koffi'], write: false }).outputFiles[0].text
+  const m = new Module(filename, module); m.filename = filename; m.paths = module.paths
+  m.require = id => Object.hasOwn(imports, id) ? imports[id] : Module.prototype.require.call(m, id)
+  m._compile(output, filename); return m.exports
 }
 const history = load('officialHistoryCore'), media = load('encryptedMediaCore'), { OfficialHistoryJobs } = load('officialHistoryJobs'), common = load('rebuildTransferCommon')
 const biz = 'MzA4ODUzNjAxOA=='
@@ -180,6 +183,41 @@ test('large attachments use downloadbig, larger blocks and source metadata check
   const fixture = transferFixture(1100001, 7); let blocks = 0
   await media.downloadEncryptedMedia(route, fixture.descriptor, path.join(dir, 'large'), { post: async (route, endpoint, fields) => { assert.equal(endpoint, '/downloadbig'); assert.ok(Number(fields.rangeend) - Number(fields.rangestart) < 512 * 1024); blocks++; return fixture.post(route, endpoint, fields) } })
   assert.equal(blocks, 3)
+}))
+test('volumes without hard links publish verified bytes and never replace an existing file', t => temp(async dir => {
+  t.mock.method(fs, 'link', async () => { throw Object.assign(new Error('Hard links unavailable'), { code: 'EPERM' }) })
+  const fixture = transferFixture(), destination = path.join(dir, '已核验原件')
+  const run = () => media.downloadEncryptedMedia(route, fixture.descriptor, destination, { post: fixture.post })
+  const result = await run()
+  assert.deepEqual(await fs.readFile(destination), fixture.raw)
+  assert.equal((await run()).sha256, result.sha256)
+  const different = Buffer.alloc(fixture.raw.length, 0x62)
+  await fs.writeFile(destination, different)
+  await assert.rejects(run(), /目标位置已有不同文件/)
+  assert.deepEqual(await fs.readFile(destination), different)
+  assert.deepEqual(await fs.readdir(dir), ['已核验原件'])
+}))
+test('exclusive copy works when native no-overwrite move is unavailable', t => temp(async dir => {
+  t.mock.method(fs, 'link', async () => { throw Object.assign(new Error('Hard links unavailable'), { code: 'ENOTSUP' }) })
+  const copies = t.mock.method(fs, 'copyFile')
+  const fallback = load('encryptedMediaCore', { koffi: { load() { throw new Error('Native move unavailable') } } })
+  const fixture = transferFixture(), destination = path.join(dir, 'output')
+  const run = () => fallback.downloadEncryptedMedia(route, fixture.descriptor, destination, { post: fixture.post })
+  await run()
+  assert.equal(copies.mock.calls[0].arguments[2], constants.COPYFILE_EXCL)
+  assert.deepEqual(await fs.readFile(destination), fixture.raw)
+  await fs.writeFile(destination, 'untouched')
+  await assert.rejects(run(), /目标位置已有不同文件/)
+  assert.equal(await fs.readFile(destination, 'utf8'), 'untouched')
+  assert.deepEqual(await fs.readdir(dir), ['output'])
+}))
+test('cancellation after receiving the final block leaves no completed or partial file', () => temp(async dir => {
+  const fixture = transferFixture(), controller = new AbortController()
+  await assert.rejects(media.downloadEncryptedMedia(route, fixture.descriptor, path.join(dir, 'output'), {
+    post: fixture.post, signal: controller.signal,
+    progress(received, expected) { if (received === expected) controller.abort() }
+  }), /任务已暂停/)
+  assert.deepEqual(await fs.readdir(dir), [])
 }))
 for (const corruption of ['seq', 'rangestart', 'totalsize', 'filedata', 'rawfilemd5', 'rawfilesize']) test(`tampered CDN ${corruption} leaves no completed or partial file`, () => temp(async dir => {
   const fixture = transferFixture(), destination = path.join(dir, 'output')

@@ -48,16 +48,24 @@ if (hasDiagnostic('--rebuild-local-media-test')) {
   process.env.WEFLOW_SYNTHETIC_TEST = '1'
   const source = path.join(process.resourcesPath, 'resources/selftest')
   const root = path.join(profile, 'fixtures')
-  fs.mkdirSync(root, { recursive: true })
-  fs.cpSync(path.join(source, 'accountId_self_1234'), path.join(root, 'accountId_self_1234'), { recursive: true })
-  const key = JSON.parse(fs.readFileSync(path.join(source, 'manifest.json'), 'utf8')).key
-  fs.writeFileSync(path.join(profile, 'WeFlow-config.json'), JSON.stringify({
+  if (!hasDiagnostic('--rebuild-conversation-restart')) {
+    fs.mkdirSync(root, { recursive: true })
+    fs.cpSync(path.join(source, 'accountId_self_1234'), path.join(root, 'accountId_self_1234'), { recursive: true })
+    const key = JSON.parse(fs.readFileSync(path.join(source, 'manifest.json'), 'utf8')).key
+    fs.writeFileSync(path.join(profile, 'WeFlow-config.json'), JSON.stringify({
     dbPath: root, myAccountId: 'accountId_self_1234', decryptKey: key,
     onboardingDone: true, agreementAccepted: true, theme: 'dark',
     analyticsConsent: hasDiagnostic('--rebuild-conversation-tools-test'), logEnabled: false, httpApiEnabled: false,
     ...(process.argv.includes('--rebuild-popup-test') ? {glassEffectEnabled: false} : {}),
     ...(process.argv.includes('--rebuild-theme-test') ? { theme: 'light', interfaceStyle: 'default', ...(process.argv.includes('--rebuild-input-test')||process.argv.includes('--rebuild-headless-audit')?{silentStartup:true}:{}) } : {})
-  }))
+    }))
+  } else {
+    const previous = JSON.parse(fs.readFileSync(path.join(profile, 'conversation-tools-result.json'), 'utf8'))
+    const settings = JSON.parse(fs.readFileSync(path.join(profile, 'WeFlow-config.json'), 'utf8'))
+    if (!previous.passed || !previous.syntheticAccountOnly || settings.dbPath !== root || settings.myAccountId !== 'accountId_self_1234') {
+      throw new Error('A completed synthetic conversation test is required for restart acceptance')
+    }
+  }
   require('./dist-electron/main.js')
   void require(process.argv.includes('--rebuild-theme-test') ? './rebuild-theme-test.cjs' : './rebuild-ui-test.cjs')({ app, profile })
 } else if (hasDiagnostic('--rebuild-self-test')) {

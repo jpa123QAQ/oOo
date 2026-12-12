@@ -363,7 +363,7 @@ async function runMessageExport() {
     appPath: config.resourcesPath ? path.dirname(config.resourcesPath) : __dirname,
     isPackaged: config.isPackaged
   })
-  wcdbService.setPaths(String(config.resourcesPath || ''), String(config.userDataPath || ''))
+  wcdbService.setPaths(String(config.resourcesPath || ''), String(config.userDataPath || ''), true)
   wcdbService.setLibPath(String(config.wcdbLibPath || ''))
   wcdbService.setLogEnabled(config.logEnabled === true)
 
@@ -684,7 +684,7 @@ async function runContactExport() {
     import('./services/chatService')
   ])
 
-  wcdbService.setPaths(config.resourcesPath || '', config.userDataPath || '')
+  wcdbService.setPaths(config.resourcesPath || '', config.userDataPath || '', true)
   wcdbService.setLibPath(config.wcdbLibPath || '')
   wcdbService.setLogEnabled(config.logEnabled === true)
   chatService.setRuntimeConfig({
@@ -700,22 +700,19 @@ async function runContactExport() {
     config.options || {}
   )
 
-  flushProgress()
-  flushCreatedPaths()
-
-  parentPort?.postMessage({
-    type: 'export:result',
-    data: result
-  })
+  return result
 }
 
 async function run() {
-  if (config.mode === 'contacts') {
-    await runContactExport()
-    return
+  // The parent terminates us on receipt of the result. Release the view first,
+  // including when cancellation or a formatter error ends the job.
+  const { wcdbService } = await import('./services/wcdbService')
+  let result
+  try {
+    result = config.mode === 'contacts' ? await runContactExport() : await runMessageExport()
+  } finally {
+    await wcdbService.shutdown()
   }
-
-  const result = await runMessageExport()
   flushProgress()
   flushCreatedPaths()
   parentPort?.postMessage({

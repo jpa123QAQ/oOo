@@ -7,7 +7,7 @@ import { isEligiblePrivateFriendSession } from '../features/relationship-achieve
 import { useAppStore } from '../stores/appStore'
 import { useChatStore } from '../stores/chatStore'
 import { displayNameOrFallback } from '../utils/displayName'
-import { RELATIONSHIP_MODEL_EXCERPTS, RELATIONSHIP_RANGES, type RelationshipAdvice, type RelationshipAnalysis, type RelationshipRange, type RelationshipReply } from '../../shared/relationshipAnalysis'
+import { defaultRelationshipTarget, RELATIONSHIP_MODEL_EXCERPTS, RELATIONSHIP_RANGES, type RelationshipAdvice, type RelationshipAnalysis, type RelationshipRange, type RelationshipReply } from '../../shared/relationshipAnalysis'
 import AiClonePanel from './AiClonePanel'
 import './RelationshipAnalysisPage.scss'
 
@@ -54,12 +54,15 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
   const [serial, setSerial] = useState(0)
   const [error, setError] = useState('')
   const [aiConfigured, setAiConfigured] = useState(false)
-  const [aiAllowed, setAiAllowed] = useState(false)
   const [aiWorking, setAiWorking] = useState(false)
   const [aiError, setAiError] = useState('')
   const [goal, setGoal] = useState('')
   const [advice, setAdvice] = useState<RelationshipAdvice>()
+  const [selectedTarget, setSelectedTarget] = useState<number>()
+  const targetPicker = useRef<HTMLDetailsElement>(null)
   const request = useRef(0)
+  const targetIndex = selectedTarget ?? (analysis ? defaultRelationshipTarget(analysis.latest) : -1)
+  const target = analysis?.latest[targetIndex]
 
   useEffect(() => {
     let cancelled = false
@@ -67,9 +70,9 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
     setAnalysis(undefined)
     setAiWorking(false)
     setAdvice(undefined)
-    setAiAllowed(false)
     setAiError('')
     setError('')
+    setSelectedTarget(undefined)
     void window.electronAPI.relationshipAnalysis.load(session, range).then(result => {
       if (cancelled) return
       if (result.success && result.analysis) {
@@ -86,12 +89,13 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
   useEffect(() => () => { void window.electronAPI.relationshipAnalysis.release().catch(() => {}) }, [session])
 
   async function generate() {
-    if (!aiAllowed || aiWorking || loading || !analysis?.latest.length) return
+    if (!aiConfigured || aiWorking || loading || !target) return
     const id = ++request.current
     setAiWorking(true)
     setAiError('')
+    setAdvice(undefined)
     try {
-      const result = await window.electronAPI.relationshipAnalysis.advise(session, goal, aiAllowed, range)
+      const result = await window.electronAPI.relationshipAnalysis.advise(session, goal, true, range, targetIndex)
       if (request.current !== id) return
       if (result.success && result.advice) setAdvice(result.advice)
       else setAiError(result.error || '暂时无法生成 AI 建议')
@@ -145,34 +149,40 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
         </div>}
       </section>
 
-      {analysis.latest.length > 0 && <details className="relationship-card relationship-excerpts">
-        <summary>查看近期文字摘录 <ChevronRight size={16} /></summary>
-        <ol>{analysis.latest.slice(-4).map((turn, index) => <li key={turn.time + '-' + index}>
-          <div><strong>{turn.side === 'self' ? '你' : '对方'}</strong><time>{quoteDate.format(turn.time * 1000)}</time></div>
-          <p>{turn.text}</p>
-        </li>)}</ol>
-      </details>}
-
       <section className="relationship-card" aria-label="回复建议">
-        <h2>回复建议</h2>
-        <p className="relationship-note">{analysis.context}</p>
-        <ReplyCards replies={analysis.replies} />
-      </section>
-
-      {analysis.latest.length > 0 && <details className="relationship-card relationship-model">
-        <summary><Sparkles size={17} />结合对话生成 AI 建议 <ChevronRight size={16} /></summary>
-        <div className="relationship-model-form">
+        <h2><Sparkles size={16} /> AI 回复建议</h2>
+        {target && <div className="relationship-target">
+          <div className="relationship-target-caption"><strong>正在回应</strong><span>{target.side === 'self' ? '你' : '对方'} · {quoteDate.format(target.time * 1000)}</span></div>
+          <p>{target.text}</p>
+          {analysis.latest.length > 1 && <details ref={targetPicker} className="relationship-target-picker">
+            <summary>更换消息 <ChevronRight size={15} /></summary>
+            <div role="group" aria-label="选择要回应的消息">
+              {analysis.latest.map((turn, index) => ({ turn, index })).reverse().map(({ turn, index }) =>
+                <button type="button" key={index} aria-pressed={index === targetIndex} disabled={aiWorking} onClick={() => {
+                  setSelectedTarget(index)
+                  setAdvice(undefined)
+                  setAiError('')
+                  if (targetPicker.current) targetPicker.current.open = false
+                }}><span>{turn.side === 'self' ? '你' : '对方'} · {quoteDate.format(turn.time * 1000)}</span><strong>{turn.text}</strong></button>
+              )}
+            </div>
+          </details>}
+        </div>}
+        {target ? <div className="relationship-model-form">
           {!aiConfigured ? <Link to="/settings">在设置中配置 AI 模型 <ArrowUpRight size={15} /></Link> : <>
             <label htmlFor="relationship-goal">你想回应的重点 <span>选填</span></label>
-            <textarea id="relationship-goal" maxLength={240} value={goal} onChange={event => setGoal(event.target.value)} placeholder="例如，我想表示关心，又不想让对方有压力。" />
-            <label className="relationship-consent">
-              <input type="checkbox" checked={aiAllowed} onChange={event => setAiAllowed(event.target.checked)} />
-              同意将所选范围内最近的 {RELATIONSHIP_MODEL_EXCERPTS} 条以内的脱敏文字摘录和填写的重点发送给已配置的模型。
-            </label>
-            <button type="button" className="relationship-generate" disabled={!aiAllowed || aiWorking || loading} onClick={() => void generate()}>
-              {aiWorking ? <Loader2 size={17} className="spin" /> : <Sparkles size={17} />}
-              {aiWorking ? '正在生成…' : '生成 AI 建议'}
-            </button>
+            <textarea id="relationship-goal" maxLength={240} value={goal} disabled={aiWorking} onChange={event => {
+              setGoal(event.target.value)
+              setAdvice(undefined)
+              setAiError('')
+            }} placeholder="例如，先回应对方的邀约，再确认具体时间。" />
+            <div className="relationship-model-actions">
+              <button type="button" className="relationship-generate" disabled={aiWorking || loading} aria-describedby="relationship-model-data" onClick={() => void generate()}>
+                {aiWorking ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
+                {aiWorking ? '正在生成…' : '生成 AI 建议'}
+              </button>
+              <p id="relationship-model-data">生成时会向已配置的模型发送最多 {RELATIONSHIP_MODEL_EXCERPTS} 条脱敏文字和你填写的重点。</p>
+            </div>
           </>}
           {aiError && <p className="relationship-error" role="alert">{aiError}</p>}
           {advice && <div className="relationship-ai-result" aria-live="polite">
@@ -180,8 +190,8 @@ function RelationshipReading({ session, name, avatar }: { session: string; name?
             <p>{advice.reading}</p>
             <ReplyCards replies={advice.replies} />
           </div>}
-        </div>
-      </details>}
+        </div> : <p className="relationship-note">所选时间内没有可用于生成建议的文字消息。</p>}
+      </section>
     </>}
   </div>
 }

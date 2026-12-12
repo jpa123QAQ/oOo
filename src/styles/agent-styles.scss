@@ -76,3 +76,32 @@ $agent-presets:map.merge($agent-presets,nature.$palettes);
   }
   .agent-composer-track { max-width: 690px; }
 }
+
+// Align prompts and their composer as a single, keyboard-friendly starting point.
+.agent-page {
+  .agent-studio-suggestions button {
+    display: inline-flex; gap: 8px; align-items: center; min-height: 38px;
+    font: 400 12px/1.45 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+    svg:first-child { color: var(--primary); }
+    svg:last-child { opacity: .65; }
+    &:hover { border-color: color-mix(in srgb,var(--primary) 42%,var(--border-color)); transform: translateY(-1px); }
+  }
+  .agent-prompt-input [data-slot='input-group']:focus-within {
+    box-shadow: var(--agent-composer-focus-shadow) !important;
+    border-color: var(--agent-composer-focus-border) !important;
+  }
+  &[data-ai-style='default'] {
+    .agent-empty-copy-shell { justify-content: flex-end; padding-bottom: 26px; }
+    .agent-empty-copy { font-size: clamp(25px, 2.7vw, 38px) !important; font-weight: 550 !important; }
+    .agent-main.is-empty { grid-template-rows: minmax(min-content, 1.25fr) auto minmax(24px,.75fr); overflow-y: auto; }
+    .agent-studio-suggestions { gap: 10px; margin-top: 26px; button { padding: 9px 14px; border-radius: 13px; } }
+    .agent-studio-art { margin-bottom: 18px; }
+  }
+}
+@media(max-height:690px) {
+  .agent-page[data-ai-style='default'] {
+    .agent-studio-suggestions { margin-top: 15px; }
+    .agent-studio-art { margin-bottom: 7px; }
+    .agent-empty-copy-shell { padding-bottom: 12px; }
+  }
+}

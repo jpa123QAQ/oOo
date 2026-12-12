@@ -10,6 +10,7 @@ import './styles/design-presets.scss'
 import './styles/studio-motion.scss'
 import './styles/surface-polish.scss'
 import './styles/nature-styles.scss'
+import './styles/workspace.scss'
 import { normalizeInterfaceStyle } from './utils/interfaceStyle'
 import { GlobalGlassController } from './components/GlassEffectSettings'
 
