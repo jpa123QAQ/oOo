@@ -125,7 +125,7 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
           if (!event.repeat && text.trim()) void connectOrSend(true)
         }} />
       <div className="composer-bottom">
-        <p role="status" className={error ? 'error' : ''}>{bytes > 10000 ? '文字超过 10000 字节，请缩短消息。' : notice || '发送时会在后台核对会话。'}</p>
+        <p role="status" className={error ? 'error' : ''}>{bytes > 10000 ? '文字超过 10000 字节，请缩短消息。' : notice || '发送前会在本机核对微信会话，必要时识别当前聊天窗口。'}</p>
         <div className="composer-actions">
           <button type="button" className="composer-send" disabled={uncertain || Boolean(busy) || !text.trim() || bytes > 10000} onClick={() => void connectOrSend(true)}>
             {busy === 'send' ? <Loader2 size={15} className="spin" /> : <Send size={15} />}发送

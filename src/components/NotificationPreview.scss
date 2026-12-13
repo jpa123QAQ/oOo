@@ -14,3 +14,13 @@
 .notification-preview-opened{font-size:11px;color:var(--primary)}
 @media(max-width:600px){.notification-design{padding:14px}.notification-preview-actions{align-items:flex-start;flex-direction:column}.notification-demo-floating{right:8px}}
 @media(prefers-reduced-transparency:reduce){.notification-demo-floating{--noti-tint:var(--card-bg)} .notification-preview-scene .notification-toast-container{--noti-tint:#f1f6ff}}
+
+.notification-restore {
+  position: relative;
+  cursor: pointer;
+  padding: 9px 16px;
+  border: 1px solid #fff9;
+  border-radius: 24px;
+  color: #23334b;
+  background: #ffffffba;
+}

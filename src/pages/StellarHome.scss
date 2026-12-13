@@ -1,0 +1,87 @@
+// The photograph and WebGL field form a single hero surface in both modes.
+html[data-interface-style='default'] .studio-home.studio-default {
+  gap:clamp(14px,2.5vh,26px);
+  .studio-home-top {padding:0 2px;min-height:32px;border:none;gap:16px}
+  .workspace-name {font-size:19px;letter-spacing:.02em}
+  .studio-connection {gap:9px}
+  .studio-connection.online i {background:#68acb9;box-shadow:0 0 0 4px #57a0c01f}
+  .studio-home-top>a:last-child,.studio-section-title a,.studio-home-footer a{
+    border-radius:30px;min-height:30px;padding-inline:9px;transition:color .18s,background .18s;
+    &:hover {background:var(--primary-light);color:var(--primary)}
+  }
+  .studio-home-hero {
+    display:flex;isolation:isolate;overflow:hidden;border-radius:28px;flex:1 0 auto;min-height:clamp(335px,45vh,540px);
+    padding:clamp(24px,4vh,60px) clamp(28px,4.3vw,82px);color:#f6f8ff;background:#050911;
+    box-shadow:0 12px 35px #03091815,0 1px 2px #0002;
+    &::after {content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #cadfff21;pointer-events:none;z-index:3}
+  }
+  .studio-hero-copy{
+    padding:0;max-width:49%;pointer-events:none;
+    h1{color:#fafcff;letter-spacing:-.045em;font-weight:560;margin:clamp(15px,2.4vh,26px) 0 14px;line-height:1.19;font-size:clamp(38px,4.12vw,70px)}
+    em {color:#d6e4fa; background:linear-gradient(115deg,#fcfdff 12%,#cbdcf4 62%,#a5c9ff);background-clip:text;-webkit-text-fill-color:transparent}
+    p {color:#c4cfe4;font-size:clamp(12px,1.04vw,15px);line-height:1.84;letter-spacing:.01em;margin:0 0 23px}
+    .studio-kicker{color:#b4caec;font:600 11px 'Segoe UI',sans-serif;letter-spacing:.2em}
+    .studio-primary {pointer-events:auto;border-radius:30px;padding:13px 19px 13px 22px;gap:26px;color:#0d1930;font-size:14px;font-weight:560;
+      background:linear-gradient(130deg,#fff,#cedef7);box-shadow:0 2px 16px #9dc1ff21;
+      &:hover{background:#fff;box-shadow:0 5px 26px #83aed84d}
+      &:focus-visible{outline:2px solid #fff;outline-offset:4px}
+    }
+  }
+  .stellar-scene,.stellar-picture,.stellar-picture::after,.stellar-picture img,.stellar-picture canvas,.stellar-grains{position:absolute;inset:0;width:100%;height:100%}
+  .stellar-scene{isolation:isolate;
+    &[data-view=blackhole] img{object-position:35% 50%;transform:translateX(8%);mask-image:linear-gradient(90deg,transparent,#000 29%)}
+    &[data-view=andromeda] img{width:88%;left:25%;mask-image:linear-gradient(90deg,transparent,#000 24%);object-position:center 52%}
+    &[data-view=blackhole] .stellar-grains{mask-image:linear-gradient(90deg,#000,transparent 54%)}
+    &[data-view=carina] img{object-position:50% 36%}
+    &[data-motion=false] :is(.stellar-picture img,.stellar-grains){animation-play-state:paused}
+  }
+  .stellar-picture{
+    pointer-events:none;animation:stellar-arrive .68s ease both;
+    img{display:block;object-fit:cover;animation:stellar-approach 36s ease-in-out infinite alternate}
+    canvas{opacity:0;transition:opacity .6s ease;&.ready{opacity:1}}
+    &::after{content:'';background:linear-gradient(90deg,#050c1afc,#080f20d6 24%,#050a1560 48%,transparent 69%),linear-gradient(0deg,#050a18a3,transparent 36%)}
+  }
+  .stellar-grains{
+    background-image:radial-gradient(1.2px 1.2px at 14% 22%,#d1e7ff,transparent),radial-gradient(1.8px 1.8px at 65% 46%,#fff,transparent),radial-gradient(.9px .9px at 26% 72%,#dfecff,transparent);
+    background-size:183px 137px,257px 201px,89px 81px;opacity:.45;animation:stellar-dust 48s linear infinite alternate
+  }
+  .stellar-choices{
+    position:absolute;right:clamp(16px,2.4vw,36px);bottom:clamp(16px,3vh,30px);display:flex;align-items:center;gap:4px;color:#e3ecff;
+    border-radius:40px;padding:4px 6px 4px 16px;border:1px solid #e2ecff26;background:#090f1db8;
+    span{font-size:12px;letter-spacing:.055em;margin-right:6px}
+    button{display:grid;place-items:center;cursor:pointer;background:transparent;border:0;color:inherit;padding:0;width:32px;height:32px;border-radius:50%;
+      svg{width:16px;height:16px;stroke-width:1.6} &:hover{background:#d3e6ff25}
+      &:focus-visible{outline:2px solid #d3e6ff}
+    }
+  }
+  .studio-section-title{margin:0 0 10px}
+  .studio-shortcut{
+    transition:transform .22s ease,box-shadow .22s ease,border-color .2s;background:var(--star-card);border-color:var(--star-edge);
+    overflow:hidden;isolation:isolate;box-shadow:0 3px 14px #091b3610;min-height:132px;
+    .studio-shortcut-top>svg {color:var(--primary);width:23px;height:23px}
+    h2{margin:15px 0 5px;font-weight:560}
+    p{color:var(--text-secondary)}
+    .studio-shortcut-arrow{opacity:.75}
+    &:hover{box-shadow:0 8px 24px #08265616;transform:translateY(-3px)}
+  }
+  .studio-home-footer{padding:0 0 2px}
+  @media(max-height:760px){
+    gap:13px;
+    .studio-home-hero{min-height:290px;padding-block:21px}
+    .studio-hero-copy h1{font-size:clamp(34px,3.9vw,47px);margin:12px 0}
+    .studio-hero-copy p{margin-bottom:16px}
+    .studio-shortcut{min-height:110px}
+  }
+  @media(max-width:1080px){.studio-hero-copy{max-width:54%}.stellar-choices{gap:0}}
+  @media(max-width:850px){
+    .studio-home-hero{min-height:340px;padding:24px 22px 72px}
+    .studio-hero-copy{max-width:75%}.studio-hero-copy h1{font-size:35px}
+    .stellar-choices{right:15px;bottom:15px}
+  }
+}
+@keyframes stellar-approach{from{scale:1.01}to{scale:1.14}}
+@keyframes stellar-arrive{from{opacity:.15}to{opacity:1}}
+@keyframes stellar-dust{from{transform:scale(1.01)}to{transform:scale(1.35)}}
+@media(prefers-reduced-motion:reduce){
+  .studio-home.studio-default :is(.stellar-picture,.stellar-picture img,.stellar-grains){animation:none!important;transition:none!important}
+}

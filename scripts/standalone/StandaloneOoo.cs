@@ -102,7 +102,7 @@ internal static class StandaloneOoo
         return files;
     }
 
-    internal static void Extract(Stream payload, Dictionary<string, string> files, string target)
+    internal static void Extract(Stream payload, Dictionary<string, string> files, string target, IProgress<int> progress = null)
     {
         ValidateExtractionRoot(target, files);
         if (Sha256(payload) != ZipHash)
@@ -111,6 +111,10 @@ internal static class StandaloneOoo
         var extracted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var zip = new ZipArchive(payload, ZipArchiveMode.Read, true))
         {
+            long total = 0, copied = 0;
+            foreach (var item in zip.Entries) total += item.Length;
+            int previous = -1;
+            var chunk = new byte[131072];
             foreach (var entry in zip.Entries)
             {
                 if (!entry.FullName.StartsWith(ZipPrefix, StringComparison.Ordinal))
@@ -125,7 +129,17 @@ internal static class StandaloneOoo
                 Directory.CreateDirectory(Path.GetDirectoryName(output));
                 using (var content = entry.Open())
                 using (var file = new FileStream(output, FileMode.CreateNew, FileAccess.Write))
-                    content.CopyTo(file);
+                {
+                    int length;
+                    while ((length = content.Read(chunk,0,chunk.Length)) > 0)
+                    {
+                        file.Write(chunk,0,length);
+                        copied += length;
+                        int current = (int)(100L * copied / Math.Max(1L,total));
+                        if (current != previous && progress != null) progress.Report(current);
+                        previous = current;
+                    }
+                }
             }
         }
         if (extracted.Count != files.Count || !VerifyFiles(target, files))

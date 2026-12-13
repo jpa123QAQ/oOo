@@ -45,6 +45,10 @@ export default function NotificationWindow() {
 
     useEffect(() => {
         const handleShow = (_event: any, data: any) => {
+            if (data.deliveryId && data.deliveryId === notificationRef.current?.deliveryId) {
+                window.electronAPI.notification?.received?.(data.deliveryId)
+                return
+            }
             const timestamp = Math.floor(Date.now() / 1000)
             const newNoti: NotificationData = {
                 id: `noti_${timestamp}_${Math.random().toString(36).substr(2, 9)}`,
@@ -286,6 +290,8 @@ export default function NotificationWindow() {
                 {prevNotification && (
                     <div
                         id="notification-prev"
+                        inert
+                        aria-hidden="true"
                         key={prevNotification.id}
                         className={position === 'top-center' ? 'anim-center' : ''}
                         style={{

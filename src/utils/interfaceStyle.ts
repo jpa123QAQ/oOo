@@ -7,7 +7,7 @@ export const interfaceStyles: Array<{ id: InterfaceStyle; name: string; descript
   { id: 'nocturne', name: '夜航', description: 'Linear 灵感 · 冷灰秩序', code: '10 / NOCTURNE' },
   { id: 'monograph', name: '白序', description: 'Vercel 灵感 · 黑白网格', code: '11 / MONOGRAPH' },
   { id: 'liquid-glass', name: '琉璃', description: '玫瑰粉白 · 液态折射', code: '12 / LIQUID' },
-  { id: 'default', name: '默认', description: '经典布局 · 柔和配色', code: '01 / DEFAULT' },
+  { id: 'default', name: '默认', description: '深空星幕 · 流动的光影', code: '01 / STARLIGHT' },
   { id: 'rhine-lab', name: '莱茵生命', description: '暖灰终端 · 透明档案', code: '02 / RHINE' },
   { id: 'silicon', name: '硅光', description: '珊瑚紫渐变 · 柔软胶囊', code: '03 / SILICON' },
   { id: 'gravity', name: '引力', description: '星轨与金光 · 深空观测', code: '04 / GRAVITY' },

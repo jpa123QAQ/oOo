@@ -1,7 +1,7 @@
 @use 'sass:map';
 @use 'nature-palettes' as nature;
 $agent-presets:(
- default:(light:(primary:#4a6670,bg:#f7f8f9,panel:#ffffff,text:#263940,muted:#71828b,line:#dce2e7),dark:(primary:#a5c2cc,bg:#15191e,panel:#20272d,text:#e6eff3,muted:#a4b4bc,line:#35434b)),
+ default:(light:(primary:#355c97,bg:#f6f9fe,panel:#ffffff,text:#1a2d47,muted:#516480,line:#ccdaec),dark:(primary:#a6c9ff,bg:#0c1425,panel:#131f35,text:#edf3ff,muted:#b1c1d9,line:#293a56)),
  rhine-lab:(light:(primary:#38382e,bg:#eae7df,panel:#f6f3ed,text:#24251f,muted:#777969,line:#cecec0),dark:(primary:#dfdcca,bg:#1f2119,panel:#292c23,text:#ecebdc,muted:#b1b29f,line:#444a39)),
 
   orbital:(light:(primary:#6671b8,bg:#eeeff7,panel:#fafaff,secondary:#e3e5f1,text:#262b43,muted:#747a96,line:#d0d4e4,hover:#dfe2f1,soft:#dde1f5),dark:(primary:#bab9f3,bg:#11121e,panel:#1e2030,secondary:#181a29,text:#efeff9,muted:#a5a7c3,line:#34384d,hover:#2b2e45,soft:#343754)),

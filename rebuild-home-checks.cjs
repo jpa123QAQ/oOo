@@ -11,6 +11,27 @@ module.exports=async({app,profile})=>{
    fs.writeFileSync(path.join(profile,'home-progress.json'),JSON.stringify({style,width,mode,complete:report.pages.length}));
    await js("location.hash='/settings'");await until(()=>js("Boolean(document.querySelector('.settings-tabs'))"));await js("[...document.querySelectorAll('.settings-tabs .tab-btn')].find(e=>e.textContent==='外观').click()");await until(()=>js("Boolean(document.querySelector('[data-style]'))"));await js(`document.querySelector('[data-style="${style}"]').click();[...document.querySelectorAll('.mode-btn')].find(e=>e.textContent.includes('${label}')).click()`);await until(()=>js(`document.documentElement.dataset.interfaceStyle==='${style}'&&document.documentElement.dataset.mode==='${mode}'`));await js("location.hash='/home'");await until(()=>js(`Boolean(document.querySelector('[data-start-layout="${style}"]'))`));await pause(650);
    const state=await js("(()=>{const h=document.querySelector('[data-start-layout]'),c=document.querySelector('.content'),links=[...h.querySelectorAll('a[href]')].filter(a=>a.href.includes('#/'));return{heading:h.querySelector('h1')?.textContent||h.textContent.slice(0,60),links:links.map(a=>a.getAttribute('href')),openRoute:h.querySelector('.task-open')?.dataset.route||null,horizontalOverflow:document.body.scrollWidth>innerWidth+1||(c?c.scrollWidth>c.clientWidth+2:false),brokenImages:[...h.querySelectorAll('img')].filter(i=>i.complete&&i.naturalWidth===0).length,composition:[...h.children].map(e=>({tag:e.tagName,x:Math.round(e.getBoundingClientRect().x),y:Math.round(e.getBoundingClientRect().y),w:Math.round(e.getBoundingClientRect().width),h:Math.round(e.getBoundingClientRect().height)}))}})()");assert.equal(state.horizontalOverflow,false,style+' overflow');assert.equal(state.brokenImages,0);assert.ok(state.links.length>=1||state.openRoute);
+   if(style==='default'){
+    await until(()=>js("!!document.querySelector('.stellar-scene img')?.naturalWidth"))
+    await pause(320)
+    if(mode==='dark'){
+      const view=()=>js("document.querySelector('.stellar-scene').dataset.view")
+      assert.equal(await view(),'blackhole')
+      report.stellarGPU=await js("!!document.querySelector('.stellar-scene canvas.ready')")
+      for (const id of ['andromeda','carina','blackhole']){
+        await js("document.querySelector('[aria-label=下一个星域]').click()")
+        await until(async()=>await view()===id)
+        await until(()=>js("!!document.querySelector('.stellar-scene img')?.naturalWidth"))
+        await pause(880)
+        fs.writeFileSync(path.join(profile,'star-'+id+'.png'),(await win.webContents.capturePage()).toPNG())
+      }
+      if(await js("!!document.querySelector('[aria-label=暂停星空]')")){
+        await js("document.querySelector('[aria-label=暂停星空]').click()")
+        await until(()=>js("!!document.querySelector('[aria-label=播放星空]')"))
+        await js("document.querySelector('[aria-label=播放星空]').click()")
+      }
+    }
+   }
    if(style==='liquid-glass'){
     const highlights=await js("[...document.querySelectorAll('.fluid-light')].map(light=>{const parent=light.closest('.glass-optical-surface'),glass=parent?.parentElement;return{parentIsGlass:Boolean(glass?.classList.contains('liquid-glass')),belowText:parseFloat(getComputedStyle(parent).zIndex)<parseFloat(getComputedStyle(glass.querySelector('.liquid-glass-content')).zIndex),width:light.offsetWidth,height:light.offsetHeight,parentWidth:parent.clientWidth,parentHeight:parent.clientHeight,radius:parseFloat(getComputedStyle(light).borderTopLeftRadius),overText:Boolean(light.closest('.liquid-glass-content'))}})");
     assert.ok(highlights.length>=4);for(const item of highlights){assert.ok(item.parentIsGlass&&item.belowText&&!item.overText,'highlight must remain inside the glass surface and below text');assert.ok(Math.abs(item.width-item.parentWidth)<=1&&Math.abs(item.height-item.parentHeight)<=1);assert.ok(item.radius>=20)}

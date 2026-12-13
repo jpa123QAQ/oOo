@@ -98,7 +98,12 @@ export function NotificationToast({
 
     const handleClose = (e: React.MouseEvent) => {
         e.stopPropagation()
-        dismiss(false)
+        if (dismissing.current || !data) return
+        dismissing.current = true
+        setIsVisible(false)
+        // A manual close belongs to this delivery. Notify the host before
+        // a new delivery can unmount this card and cancel its exit timer.
+        closeRef.current()
     }
 
     const handleClick = () => {
@@ -140,8 +145,18 @@ export function NotificationToast({
                         </div>
                     </div>
                     </button>
-                    <button type="button" className="notification-close" onClick={handleClose} aria-label="关闭消息通知">
-                        <X size={14} />
+                    <button
+                        type="button"
+                        className="notification-close"
+                        onPointerDown={event => {
+                            if (event.button === 0 && event.isPrimary) {
+                                event.currentTarget.setPointerCapture(event.pointerId)
+                            }
+                        }}
+                        onClick={handleClose}
+                        aria-label="关闭消息通知"
+                    >
+                        <X size={15} aria-hidden="true" />
                     </button>
                 </div>
             </LiquidGlass>

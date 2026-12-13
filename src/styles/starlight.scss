@@ -1,0 +1,112 @@
+// The default workspace retains user-selected accent palettes.
+html[data-interface-style='default'] {
+  --star-ink:#1a2d47;
+  --star-edge:#3655891c;
+  --star-rail:#eef3fa;
+  --star-shelf:#f6f9ff;
+  --star-card:linear-gradient(135deg,#fff,#f1f6ff);
+  --star-haze:#ddeaff70;
+  --star-surface:linear-gradient(154deg,#fbfcff,#edf3fc 83%,#e8eff8);
+  --star-veil:#f8faffee;
+  --star-speck:.08;
+  &[data-mode=dark] {
+    --star-ink:#edf3ff;
+    --star-edge:#b5d6ff21;
+    --star-rail:#0a1020;
+    --star-shelf:#10192d;
+    --star-card:linear-gradient(130deg,#1a2842e8,#101a2df5);
+    --star-haze:#273f6c57;
+    --star-surface:linear-gradient(152deg,#080e1b,#0c1526 65%,#0a1225);
+    --star-veil:#090f1dcf;
+    --star-speck:.36;
+  }
+  &[data-accent-theme=corundum-blue] {
+    --primary:#355c97!important;--primary-rgb:53,92,151;--primary-hover:#254d88;
+    --primary-light:#dbe7f8!important;--primary-gradient:linear-gradient(140deg,#38659e,#41588e);
+    &[data-mode=dark] {
+      --on-primary:#08162b;--primary:#a6c9ff!important;--primary-rgb:166,201,255;--primary-hover:#afcdff;--primary-light:#203554!important;
+      --primary-gradient:linear-gradient(140deg,#466da9,#42659a);
+    }
+  }
+  &[data-mode] {
+    --text-primary:var(--star-ink);--text-secondary:#516480;--text-tertiary:#637692;
+    --bg-primary:#f6f9fe;--bg-secondary:#eff4fb;--bg-tertiary:#e4ecf7;--bg-hover:#e5effc;
+    --bg-sidebar:var(--star-rail);--card-bg:#fff;--card-inner-bg:#f5f9ff;--bg-secondary-solid:#edf3fc;
+    --border-color:#ccdaec;--bg-gradient:var(--star-surface);
+    &[data-mode=dark] {
+      --text-secondary:#b1c1d9;--text-tertiary:#8fa1bf;
+      --bg-primary:#0c1425;--bg-secondary:#111d32;--bg-tertiary:#192740;--bg-hover:#1d3052;
+      --card-bg:#131f35;--card-inner-bg:#0f192b;--bg-secondary-solid:#111d32;--border-color:#293a56;
+    }
+  }
+  &[data-mode=dark] {
+    .agent-page[data-ai-style=default] .agent-main.is-empty{
+      background:linear-gradient(180deg,#08112566,#0b1225dc 53%,#091326ed),url('/starlight.webp') center 36%/cover;
+    }
+    .spatial-tasks .spatial-card { background:linear-gradient(130deg,#20314e,#0d172a);border-color:#c5d9ff23; }
+    .spatial-tasks .spatial-card.selected {background:linear-gradient(140deg,#304972,#14233c 74%);border-color:#cfe0ff61}
+  }
+  &[data-mode=light] .agent-page[data-ai-style=default] .agent-main.is-empty {
+    background:linear-gradient(180deg,#e5efffc2,#f5f9ffee 58%,#f6f9ff),url('/starlight.webp') center 36%/cover
+  }
+  .app-container {
+    .title-bar{background:var(--star-rail);border-color:var(--star-edge)}
+    .main-layout {
+      .sidebar {
+        background:linear-gradient(180deg,var(--star-rail) 25%,var(--star-veil)),url('/starlight.webp') 36% 75% / auto 100%;
+        border-right:1px solid var(--star-edge);
+        .nav-section-label{letter-spacing:.12em;font-size:11px}
+        .nav-item {border-radius:12px;transition:background .16s ease,color .16s ease;gap:12px}
+        .nav-item.active{background:color-mix(in srgb,var(--primary) 14%,var(--star-rail));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--primary) 10%,transparent)}
+        .nav-item:not(.active):hover{background:color-mix(in srgb,var(--primary) 8%,var(--star-rail))}
+        .sidebar-footer {background:transparent;border-color:var(--star-edge)}
+      }
+      .content:not(.content-edge-to-edge) {background:var(--star-surface)}
+      .content:has(.studio-default) {
+        background:radial-gradient(ellipse at 72% 0%,var(--star-haze),transparent 77%),linear-gradient(155deg,var(--star-shelf),var(--star-veil)),url('/starlight.webp') center/cover;
+      }
+    }
+    .spatial-tasks {
+      .spatial-stage {background:linear-gradient(120deg,#0711267d,#0e1a343d),url('/starlight.webp') center / cover;border:1px solid var(--star-edge)}
+      .spatial-stage .orbital-field{color:#d4e4ff}
+      .spatial-stepper {color:#e3ecff}
+      .spatial-stepper :is(span,i,button){color:#e3ecff}
+      .spatial-stepper button{background:#0e1931bc;border-color:#c0dcff33}
+      .spatial-stepper button:hover {background:#263b60}
+      .spatial-card {box-shadow:0 8px 25px #06102345}
+      .spatial-stage {background-position:50% 45%;background-size:cover}
+      .spatial-detail .task-open {border-radius:28px}
+    }
+    .chat-page:not(.standalone) {
+      background:var(--star-shelf);border-color:var(--star-edge);
+      .session-sidebar {background:var(--star-shelf)}
+      .message-area {isolation:isolate;position:relative;background:var(--star-surface)}
+      .message-content-wrapper {isolation:isolate;position:relative;background:transparent}
+      .message-content-wrapper::before {content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:var(--star-speck);
+        background:url('/starlight.webp') center / cover;mask-image:linear-gradient(120deg,transparent,#000 85%)}
+      .message-header {border-bottom:1px solid var(--star-edge);background:var(--star-shelf)}
+      .message-timeline-column,.message-list {background:transparent}
+      .session-item.active {background:color-mix(in srgb, var(--primary) 14%,var(--star-shelf))}
+      .message-bubble.received .bubble-content:has(.text-message) {background:var(--card-bg);color:var(--text-primary)}
+      .wechat-composer {background:transparent}
+      .composer-surface {background:var(--card-bg);border-color:var(--star-edge);border-radius:20px}
+    }
+    .agent-page[data-ai-style=default] {
+      --agent-page-background:linear-gradient(165deg,var(--star-veil),var(--star-shelf)),url('/starlight.webp') center/cover;
+      --agent-topbar-background:var(--star-rail);
+      --agent-composer-background:var(--card-bg);
+      --agent-composer-border:var(--border-color);
+      .agent-empty-copy {font-family:'Segoe UI Variable Text','Microsoft YaHei UI',sans-serif;letter-spacing:-.025em}
+      .agent-studio-art span {color:var(--text-primary);text-shadow:0 3px 30px #83b3ff52}
+      .agent-studio-suggestions button {background:var(--card-bg);border-color:var(--star-edge);color:var(--text-primary)}
+    }
+    .settings-page .settings-tabs{border-color:var(--star-edge)}
+  }
+}
+.interface-style-card.default .style-miniature {
+  background:linear-gradient(90deg,#050e22,#111e370d),url('/eclipse.webp') 68% center/cover!important;
+  --mini-fg:#eff5ff;--mini-accent:#a8cbff;
+  .mini-top,.mini-rail{background:#7da7e12b}
+  .mini-heading,.mini-line{background:#c2dbfbba}
+  .mini-cell {background:#b1cefd38}
+}

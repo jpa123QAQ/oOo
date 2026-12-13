@@ -70,7 +70,7 @@ export function bindGlassPointer(element: HTMLElement, deformation: GlassDeforma
     }
     const down = (event: PointerEvent) => {
         if (!eligible(event) || event.button !== 0 || pressed !== null) return
-        if (event.target instanceof view.Element && event.target.closest('input,textarea,select,[contenteditable="true"]')) return
+        if (event.target instanceof view.Element && event.target.closest('input,textarea,select,[contenteditable="true"],.notification-close')) return
         invalidate()
         measure() // Measure before deformation, then reuse until layout changes.
         pressed = event.pointerId

@@ -28,7 +28,7 @@
         display: flex;
         align-items: flex-start;
         gap: 12px;
-        padding-right: 14px; // 给右上角关闭按钮留出空间
+        padding-right: 20px; // 给右上角关闭按钮留出空间
     }
 
     .notification-avatar {
@@ -95,10 +95,15 @@
 
     .notification-close {
         position: absolute;
-        top: 10px;
-        right: 10px;
-        width: 20px;
-        height: 20px;
+        top: 5px;
+        right: 5px;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        -webkit-app-region: no-drag;
+        touch-action: manipulation;
+        svg { pointer-events: none; }
+        &:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
         border-radius: 50%;
         display: flex;
         align-items: center;
@@ -107,7 +112,7 @@
         background: transparent;
         color: var(--noti-title-tertiary, #7a7a7a);
         cursor: pointer;
-        transition: all 0.2s;
+        transition: color .15s, background-color .15s;
         z-index: 2;
 
         &:hover {

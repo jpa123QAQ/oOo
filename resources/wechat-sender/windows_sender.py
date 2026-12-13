@@ -139,6 +139,7 @@ class WeChatConnection:
         self.client_pid = None
         self.client_hwnd = None
         self.mode = None
+        self.canvas = False
 
     def window(self, auto):
         if self.client_hwnd:
@@ -245,6 +246,7 @@ class WeChatConnection:
         if not isinstance(chat, str) or not chat.strip() or len(chat) > 256:
             raise ValueError('会话名称无效。')
         self.chat, self.client_pid, self.client_hwnd, self.mode = chat, None, None, None
+        self.canvas = False
         window = self.window(auto)
         foreground = current_foreground()
         self.client_pid, self.client_hwnd, self.mode = window.ProcessId, window.NativeWindowHandle, 'window'
@@ -252,17 +254,64 @@ class WeChatConnection:
             if restored:
                 window = self.window(auto)
             require_client_window(window)
-            _, button = self.locate(window, chat, foreground, allow_select)
+            try:
+                _, button = self.locate(window, chat, foreground, allow_select)
+                direct = button_action(button) is not None
+            except ClientUnavailable as error:
+                # The Qt canvas exposes neither a composer nor a button. Only
+                # an explicit connect/send can request local visual verification.
+                if (not allow_select or error.reason != 'composer-not-exposed'
+                        or not re.fullmatch(r'Qt[0-9]+QWindowIcon', str(window.ClassName))):
+                    raise
+                self.visual_action(window, foreground)
+                self.canvas = True
+                direct = True
             assert_foreground(foreground)
-            direct = button_action(button) is not None
         self.mode = 'direct' if direct else 'draft'
         if self.mode == 'draft':
             raise ClientUnavailable('controls-unavailable', '当前微信未提供可后台调用的发送按钮，草稿已保留。')
-        return '已连接微信，可后台发送。'
+        return '已核对微信当前聊天，可后台发送。' if self.canvas else '已连接微信，可后台发送。'
+
+    def visual_action(self, window, foreground, text=None):
+        from visual_composer import CanvasComposer, VisualUnavailable, WrongConversation, PendingSubmission
+        hwnd, pid = self.client_hwnd, self.client_pid
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+
+        def guard():
+            assert_foreground(foreground)
+            if (not user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+                    or owner.value != pid or not user32.IsWindowVisible(hwnd)
+                    or user32.IsIconic(hwnd) or not user32.IsWindowEnabled(hwnd)):
+                raise WeChatClientChanged('微信窗口已变化，已停止本次操作。')
+
+        if (window.ProcessId != pid or window.NativeWindowHandle != hwnd or not genuine_wechat(window)
+                or not re.fullmatch(r'Qt[0-9]+QWindowIcon', str(window.ClassName))):
+            raise WeChatClientChanged('微信窗口已变化，草稿已保留。')
+        composer = CanvasComposer(hwnd, self.chat, guard)
+        try:
+            if text is None:
+                composer.inspect()
+                return '微信会话已连接'
+            composer.prepare(text)
+            return composer.submit_verified(text)
+        except PendingSubmission as error:
+            self.chat = ''
+            self.mode = None
+            raise SubmissionUnknown(str(error)) from error
+        except WrongConversation as error:
+            raise ClientUnavailable('conversation-mismatch', str(error)) from error
+        except VisualUnavailable as error:
+            raise ClientUnavailable('controls-unavailable', str(error)) from error
+        except (OSError, ImportError, RuntimeError) as error:
+            raise ClientUnavailable('controls-unavailable', '微信画面识别暂不可用，请检查中文文字识别组件和微信草稿。') from error
 
     def status(self):
         if not self.chat:
             raise WeChatClientChanged('微信连接已断开。')
+        if self.canvas:
+            import uiautomation as auto
+            return self.visual_action(self.window(auto), current_foreground())
         _, button = self.controls(self.chat)
         self.mode = 'direct' if button_action(button) else 'draft'
         if self.mode != 'direct':
@@ -295,7 +344,14 @@ class WeChatConnection:
         foreground = current_foreground()
         window = self.window(auto)
         with prepared_window(window, foreground, True) as restored:
-            return self.submit_to_window(self.window(auto) if restored else window, text, foreground)
+            if restored:
+                window = self.window(auto)
+            if self.canvas:
+                if restored:
+                    # Wait for Qt to repaint the restored client area.
+                    time.sleep(.18)
+                return self.visual_action(window, foreground, text)
+            return self.submit_to_window(window, text, foreground)
 
     def submit_to_window(self, window, text, foreground):
         try:

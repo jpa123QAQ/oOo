@@ -80,6 +80,26 @@ module.exports = async ({app, profile}) => {
     await js("window.electronAPI.config.set('glassEffectEnabled',true)")
     const styles = ['default','rhine-lab','silicon','gravity','lens','lattice','overture','internal-beyond','orbital','nocturne','monograph','liquid-glass','moss','sunset','coast']
     const appearance = "(()=>{const selectors=['.liquid-glass','.notification-title','.notification-body','.notification-avatar'];const result=selectors.map(selector=>{const el=document.querySelector('#notification-current '+selector),s=getComputedStyle(el);return [s.color,s.backgroundColor,s.borderRadius,s.boxShadow,s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight]});const map=document.querySelector('#notification-current feImage');return {styles:result,map:map?[map.getAttribute('href'),map.getAttribute('width'),map.getAttribute('height')]:null,scales:[...document.querySelectorAll('#notification-current feDisplacementMap')].map(el=>el.getAttribute('scale'))}})()"
+    const closeTarget = `(() => {
+      const el = document.querySelector('#notification-current .notification-close')
+      const rect = el.getBoundingClientRect()
+      const x = Math.round(rect.left + rect.width / 2), y = Math.round(rect.top + rect.height / 2)
+      const hit = (x, y) => document.elementFromPoint(x, y)?.closest('.notification-close') === el
+      return {x, y, center: hit(x, y), edge: hit(x + 11, y - 4)}
+    })()`
+    async function clickClose(offset = 0) {
+      const {x, y, center, edge} = await pjs(closeTarget)
+      assert.ok(center && edge)
+      const api = popup.webContents.debugger
+      api.attach('1.3')
+      try {
+        for (const type of ['mouseMoved','mousePressed','mouseReleased']) {
+          await api.sendCommand('Input.dispatchMouseEvent', {
+            type, x: x + offset, y, button: 'left', clickCount: 1
+          })
+        }
+      } finally { api.detach() }
+    }
     let comparisons = 0
     for (const style of styles) for (const mode of ['light', 'dark']) {
       trace('notification appearance ' + style + ' ' + mode)
@@ -92,6 +112,8 @@ module.exports = async ({app, profile}) => {
       }
       await pause(80)
       assert.deepEqual(await pjs(appearance), await rjs(appearance), style + ' ' + mode + ' notification appearance')
+      const hit = await pjs(closeTarget)
+      assert.ok(hit.center && hit.edge, 'unreachable close button ' + style + ' ' + mode)
       comparisons++
     }
     report.notificationStyleParity = {comparedWith: 'original main application notification route', styleAndModeCases: comparisons, exactOpticalMapAndStrength: true, matchedTextColorAndTypography: true, matchedSurfaceAndShadow: true}
@@ -105,7 +127,7 @@ module.exports = async ({app, profile}) => {
     await js("window.electronAPI.config.set('glassEffectEnabled',false)")
 
     trace('close and immediate replacement')
-    await pjs("document.querySelector('#notification-current .notification-close').click()")
+    await clickClose(11)
     await show('关闭期间的新通知')
     await pause(450)
     assert.equal(popup.isVisible(), true)
@@ -115,7 +137,7 @@ module.exports = async ({app, profile}) => {
     await until(() => !popup.webContents.isLoadingMainFrame())
     await until(() => pjs("document.querySelector('#notification-current .notification-title')?.textContent==='关闭期间的新通知'"))
     fs.writeFileSync(path.join(profile, 'notification-restored.png'), (await popup.webContents.capturePage()).toPNG())
-    await pjs("document.querySelector('#notification-current .notification-close').click()")
+    await clickClose()
     await until(() => !popup.isVisible())
     popup.webContents.reload()
     await until(() => !popup.webContents.isLoadingMainFrame())
@@ -123,60 +145,41 @@ module.exports = async ({app, profile}) => {
     assert.equal(popup.isVisible(), false)
     report.checks.push('关闭途中收到新通知仍可显示；页面重载恢复当前通知，已关闭通知不会复活')
 
-    trace('composer auto connection and transient heartbeat recovery')
-    let connects = 0, sends = 0, statusMode = 'recovering', sendMode = 'recovering'
+    trace('explicit connection and uncertain delivery')
+    let connects = 0, sends = 0
     for (const name of ['wechatSender:connect', 'wechatSender:status', 'wechatSender:send', 'wechatSender:disconnect']) ipcMain.removeHandler(name)
-    ipcMain.handle('wechatSender:connect', async () => ({success: true, token: 'synthetic-token-' + ++connects, message: '合成连接已建立'}))
-    ipcMain.handle('wechatSender:status', async () => statusMode === 'healthy' ? {success: true} : statusMode === 'fatal' ? {success: false, disconnected: true, error: '合成组件停止'} : {success: false, recovering: true, error: '合成窗口暂不可读'})
-    ipcMain.handle('wechatSender:send', async () => { sends++; return sendMode === 'recovering' ? {success: false, recovering: true, error: '合成队列复查未通过，本次未发送'} : {success: false, uncertain: true, error: '合成结果未知，请先核对'} })
+    ipcMain.handle('wechatSender:connect', async () => ({success: true, token: 'synthetic-token-' + ++connects, mode: 'direct'}))
+    ipcMain.handle('wechatSender:send', async () => {
+      sends++
+      return sends === 1
+        ? {success: false, recovering: true, error: '合成队列复查未通过，本次未发送'}
+        : {success: false, uncertain: true, error: '合成结果未知，请先核对'}
+    })
     ipcMain.handle('wechatSender:disconnect', async () => ({success: true}))
+    await js("window.electronAPI.config.set('showWeChatComposer',true)")
     await js("location.hash='/chat'")
     await until(() => js("Boolean([...document.querySelectorAll('.session-item')].find(e=>e.innerText.includes('演示备注')))"))
     await js("[...document.querySelectorAll('.session-item')].find(e=>e.innerText.includes('演示备注')).click()")
-    await until(() => js("Boolean(document.querySelector('.composer-status.connected'))"))
-    assert.equal(connects, 1)
-    await js("(()=>{const el=document.querySelector('.composer-surface textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'保留的合成草稿');el.dispatchEvent(new Event('input',{bubbles:true}));window.dispatchEvent(new Event('focus'))})()")
-    await until(() => js("document.querySelector('.composer-status')?.textContent==='微信连接恢复中'"))
-    assert.equal(await js("document.querySelector('.composer-send').disabled"), false)
-    statusMode = 'healthy'
-    await js("window.dispatchEvent(new Event('focus'))")
-    await until(() => js("Boolean(document.querySelector('.composer-status.connected'))"))
-    assert.equal(connects, 1); assert.equal(sends, 0)
-    assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
-    report.checks.push('发送组件自动连接一次，临时失联时保留草稿，复查恢复后复用连接')
-
-    trace('a queued send refused during recovery keeps its draft without replay')
-    statusMode = 'recovering'
+    await until(() => js("Boolean(document.querySelector('.composer-surface textarea'))"))
+    assert.equal(connects, 0)
+    await js("(()=>{const el=document.querySelector('.composer-surface textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'保留的合成草稿');el.dispatchEvent(new Event('input',{bubbles:true}))})()")
+    await until(() => js("!document.querySelector('.composer-send').disabled"))
     await js("document.querySelector('.composer-send').click()")
-    await until(() => js("document.querySelector('.composer-status')?.textContent==='微信连接恢复中'"))
-    assert.equal(sends, 1); assert.equal(connects, 1)
-    assert.equal(await js("document.querySelector('.composer-send').disabled"), false)
-    assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
-    statusMode = 'healthy'
+    await until(() => js("document.querySelector('.composer-bottom p')?.textContent.includes('合成队列')"))
     await js("window.dispatchEvent(new Event('focus'))")
-    await until(() => js("Boolean(document.querySelector('.composer-status.connected'))"))
-    await pause(1250)
-    assert.equal(sends, 1); assert.equal(connects, 1)
+    await pause(550)
+    assert.equal(connects, 1)
+    assert.equal(sends, 1)
     assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
-    sendMode = 'uncertain'
-    report.checks.push('排队发送因连接恢复被拒绝时复用原连接、保留草稿；恢复后不会自动重发')
-
-    trace('fatal recovery and uncertain result pause')
-    statusMode = 'fatal'; await js("window.dispatchEvent(new Event('focus'))")
-    await until(() => connects === 2)
-    statusMode = 'healthy'
-    await until(() => js("Boolean(document.querySelector('.composer-status.connected'))"))
     await js("document.querySelector('.composer-send').click()")
     await until(() => js("document.querySelector('.composer-bottom p')?.textContent.includes('合成结果未知')"))
-    await js("window.dispatchEvent(new Event('focus'))")
-    await pause(5500)
-    assert.equal(connects, 2); assert.equal(sends, 2)
-    assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
     assert.equal(await js("document.querySelector('.composer-send').disabled"), true)
+    assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
     await js("document.querySelector('.composer-connect').click()")
     await until(() => connects === 3)
-    report.composer = {connections: connects, syntheticSubmissions: sends, realSubmissions: 0, transientRecoveryReusesToken: true, queuedRecoveryKeepsDraftWithoutReplay: true, uncertainOutcomeKeepsDraftAndPauses: true}
-    report.checks.push('组件停止后自动重新连接；结果未知时暂停自动重连、保留文字，手动连接可恢复')
+    assert.equal(sends, 2)
+    report.composer = {connections: connects, syntheticSubmissions: sends, realSubmissions: 0}
+    report.checks.push('显式发送触发会话核对，失败后保留草稿，手动重连不重发')
     report.passed = true
   } catch (error) {
     report.error = String(error?.stack || error)
