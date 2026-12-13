@@ -1,124 +1,97 @@
 <div align="center">
 
-<img src="./docs/images/ooo-cover.png" alt="oOo — Personal Memory Studio" width="100%" />
+<img src="./docs/images/ooo-cover.png" alt="oOo · Personal Memory Studio" width="100%" />
 
-### 收藏日常，重读那些值得记住的片刻。
+# 对话不止于当下。
 
-对话、影像、关系与回忆，放进一个属于自己的空间。
+在 Windows 上浏览、检索和导出微信聊天记录。  
+从一句话、一张照片，回到当时的那段对话。
 
-**Windows x64** · **15 种界面风格** · **明暗模式** · **[0.9.0-rc.15](./RELEASE-0.9.0-rc.15-NOTES.md)**
+**[下载 Windows 版](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.27/oOo-0.9.0-rc.27-Setup.exe)**　 · 　[访问官网](https://jpa123qaq.github.io/ooo-site/)　 · 　[使用指南](https://jpa123qaq.github.io/ooo-site/guide/)　 · 　[更新日志](https://jpa123qaq.github.io/ooo-site/changelog/)
 
-[下载与版本记录](../../releases) · [界面一览](#界面一览) · [功能与使用](#功能与使用) · [署名与许可](#署名与许可)
+<sub>WINDOWS x64　 /　 0.9.0-rc.27　 /　 星空版 · 候选版本</sub>
 
 </div>
 
----
+<br />
 
-## 界面一览
+[![星空版深色首页，黑洞吸积盘与四个常用入口](./docs/images/ooo-starlight-rc27.png)](https://github.com/jpa123QAQ/oOo/releases/tag/v0.9.0-rc.27)
 
-让工具融入自己的日常。oOo 提供多套独立首页构图，风格也延伸到聊天、年度报告与 AI 助手。
+<p align="center"><sub>星空版　·　黑洞 / 仙女座星系 / 船底座星云　　<a href="https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.27/oOo-rc27-starlight.mp4">观看实机演示 ↗</a></sub></p>
 
-### 素庭 · 留白里的日常
+## 从一条消息开始
 
-暖白与银灰构成轻盈的底色，植物浮雕、细线与便笺卡片保留一点自然感。切换深色模式后，空间转为中性石墨灰。
-
-<p align="center"><img src="./docs/images/ooo-still-light.png" alt="素庭：暖白与银灰的独立首页" width="100%" /></p>
+| 找到那句话 | 看看那一年 | 带走你的记录 |
+| :--- | :--- | :--- |
+| 按关键词检索，回到原会话读前后文。按联系人和日期浏览本地图片与视频。 | 对照聊天频率和活跃时段，在年度报告中回顾过去的日常。 | 按会话选择导出范围和格式，跟踪任务进度，整理本地副本。 |
 
 <table>
-  <tr>
-    <td width="50%"><strong>落日 · 给一天留一点余温</strong><br />奶油白与杏桃暖光，宽幅日落构图与紧凑的时光入口。</td>
-    <td width="50%"><strong>海盐 · 让思绪舒展</strong><br />浅蓝潮汐、白色留白，以及可切换任务的分栏工作台。</td>
-  </tr>
-  <tr>
-    <td><img src="./docs/images/ooo-sunset-light.png" alt="落日风格首页" width="100%" /></td>
-    <td><img src="./docs/images/ooo-coast-light.png" alt="海盐风格首页" width="100%" /></td>
-  </tr>
+<tr><td width="50%"><img src="./docs/images/ooo-chat.png" alt="深色聊天档案" width="100%"></td><td width="50%"><img src="./docs/images/ooo-report.png" alt="素庭年度报告封面" width="100%"></td></tr>
+<tr><td><strong>01　对话档案</strong>　 · 　按会话翻阅</td><td><strong>02　年度报告</strong>　 · 　按时间回顾</td></tr>
+</table>
+
+## 选择你的工作空间
+
+在 **设置 → 外观 → 界面风格** 中切换 15 种界面，也可以单独设置 AI 助手的风格。深浅模式、玻璃开关和模糊强度可按阅读习惯调整。
+
+<table>
+<tr><td width="50%"><img src="./docs/images/ooo-still-light.png" alt="素庭浅色首页" width="100%"></td><td width="50%"><img src="./docs/images/ooo-still-dark.png" alt="素庭深色首页" width="100%"></td></tr>
+<tr><td>素庭　 /　暖白</td><td>素庭　 /　石墨灰</td></tr>
+<tr><td><img src="./docs/images/ooo-sunset-light.png" alt="落日浅色首页" width="100%"></td><td><img src="./docs/images/ooo-coast-light.png" alt="海盐浅色首页" width="100%"></td></tr>
+<tr><td>落日　 /　杏桃暖光</td><td>海盐　 /　浅蓝潮汐</td></tr>
 </table>
 
 <details>
-<summary><strong>查看素庭深色模式</strong></summary>
+<summary><strong>展开查看任务选择、AI 助手与对话练习</strong></summary>
 
-<p><img src="./docs/images/ooo-still-dark.png" alt="素庭：石墨灰深色模式" width="100%" /></p>
+| 任务选择 | AI 助手 |
+| :--- | :--- |
+| ![空间任务选择](./docs/images/ooo-task-selection.png) | ![AI 助手](./docs/images/ooo-assistant.png) |
+| **情感分析** | **AI 克隆** |
+| ![情感分析](./docs/images/ooo-relationship.png) | ![模拟对话](./docs/images/ooo-ai-clone.png) |
+| ![结合上下文的回复建议](./docs/images/ooo-relationship-advice.png) | ![小窗口的模拟对话](./docs/images/ooo-ai-clone-compact.png) |
 
 </details>
 
-风格在 **设置 → 外观 → 界面风格** 中切换。毛玻璃开关与强度可全局设置；AI 助手既可跟随软件，也可单独选择风格。
+<sub>截图使用合成账号和示例数据。部分截图来自早期版本，实际界面以安装版本为准。</sub>
 
-## 功能与使用
+## 获取 oOo
 
-| 空间 | 可以做什么 |
-| :--- | :--- |
-| 对话档案 | 浏览本机记录，查找文字与相关内容，回看交流片刻。 |
-| 光影收藏 | 整理图片与视频，按联系人和时间浏览本地媒体。 |
-| 关系与分析 | 查看朋友圈入口、交流统计和活动足迹。 |
-| 情感分析 | 在全部历史至最近一周的范围内观察交流节奏。 |
-| AI 克隆 | 从本机完整私聊提取好友的表达样本。 |
-| 年度报告 | 将时间、交流和关系编排为对应风格的记忆报告。 |
-| AI 助手 | 通过问题与建议整理想法；独立选择界面，切换保留草稿。 |
-| 导出与整理 | 选择会话、格式和导出任务，管理自己的本地档案。 |
+**[0.9.0-rc.27 · 星空版](https://github.com/jpa123QAQ/oOo/releases/tag/v0.9.0-rc.27)**　 /　 [安装与首次使用](https://jpa123qaq.github.io/ooo-site/guide/)
 
-<table>
-  <tr>
-    <td width="50%"><strong>助手也可以有自己的样子</strong><br />与主界面分别选择风格，让工作区保持熟悉的节奏。</td>
-    <td width="50%"><strong>从记录走向回顾</strong><br />报告封面、正文与选年页保持相应的视觉语言。</td>
-  </tr>
-  <tr>
-    <td><img src="./docs/images/ooo-assistant.png" alt="可独立换肤的 AI 助手" width="100%" /></td>
-    <td><img src="./docs/images/ooo-report.png" alt="素庭风格的历史报告封面" width="100%" /></td>
-  </tr>
-</table>
+| 文件 | 用途 | 大小 |
+| :--- | :--- | ---: |
+| [Windows 安装包](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.27/oOo-0.9.0-rc.27-Setup.exe) | 首次安装或升级，可选择安装路径 | 371.7 MiB |
+| [便携版](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.27/oOo-0.9.0-rc.27-Portable.zip) | 完整解压，在目录中运行 `oOo.exe` | 370.9 MiB |
+| [源码快照](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.27/oOo-0.9.0-rc.27-source.zip) | 对应本次发布标签 | 58.4 MiB |
 
-> 以上截图均使用合成测试账号与测试数据，不含真实聊天。各功能的可用性取决于微信版本、本机数据、连接状态与相关配置。
+[SHA-256 校验文件](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.27/SHA256SUMS.txt)　·　[验收记录](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.27/TEST-REPORT.md)　·　[所有版本](https://github.com/jpa123QAQ/oOo/releases)
 
-### 从交流记录开始
-
-<table>
-  <tr><td width="50%"><strong>情感分析</strong><br />查看互动节奏，再决定下一句怎么说。</td>
-      <td width="50%"><strong>AI 克隆</strong><br />参考表达习惯，在独立页面练习对话。</td></tr>
-  <tr><td><img src="./docs/images/ooo-relationship.png" alt="情感分析界面" width="100%" /></td>
-      <td><img src="./docs/images/ooo-ai-clone.png" alt="AI 克隆模拟对话界面" width="100%" /></td></tr>
-</table>
+> 适用于 Windows 10 / 11 x64。此候选版未做数字签名，安装前请核对下载来源与文件校验值。
 
 <details>
-<summary><strong>查看更多实机界面</strong></summary>
+<summary>如何用 PowerShell 核验安装包？</summary>
 
-| 默认首页 | AI 助手 |
-| :---: | :---: |
-| <img src="./docs/images/ooo-home-default.png" alt="排版微调后的默认首页" width="480" /> | <img src="./docs/images/ooo-assistant-default.png" alt="默认 AI 助手界面" width="480" /> |
+在下载目录运行以下命令，将输出与上方校验文件中的同名条目逐位比对。
 
-
-| 模块 | 界面 |
-| :--- | :--- |
-| 回复建议 | <img src="./docs/images/ooo-relationship-advice.png" alt="情感分析的上下文回复建议" width="660" /> |
-| 小窗口对话 | <img src="./docs/images/ooo-ai-clone-compact.png" alt="紧凑窗口的 AI 克隆对话" width="660" /> |
-| 空间任务 | <img src="./docs/images/ooo-task-selection.png" alt="空间任务选择界面" width="660" /> |
-| 聊天档案 | <img src="./docs/images/ooo-chat.png" alt="深色聊天档案界面" width="660" /> |
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\oOo-0.9.0-rc.27-Setup.exe'
+```
 
 </details>
 
-### 开始使用
+## 使用前请了解
 
-1. 从本仓库的 **Releases** 下载 Windows x64 安装包。
-2. 安装并打开 oOo，根据引导配置本机数据连接。
-3. 在外观设置中选择风格，再进入需要使用的模块。
+- **聊天档案**　只处理你拥有或获准使用的记录。聊天浏览和本地统计在电脑上进行。图片、视频和历史消息的完整程度取决于本机已有数据。
+- **微信发送**　兼容模式需要 Windows 中文文字识别组件。请先在微信主窗口打开目标会话，程序会在本机检查标题、输入框和发送按钮。仅支持能够核对的单行普通文字，最多 160 字。结果不确定时先查看微信，避免重复发送。
+- **AI 与隐私**　启用模型功能可能将消息发送给你配置的服务。选择全部历史会涉及整段私聊，请先确认授权与服务商的数据政策。模拟对话和情感分析只供参考，无法代表真实人物或判断其心理状态。
 
-聊天数据与本地分析默认在这台电脑处理。AI 功能需自行配置模型服务；使用前确认发送给服务的文本和数据范围。
+## 开发与许可
 
-### 开发源码与构建
+按版本查阅 [RC27 源码](https://github.com/jpa123QAQ/oOo/tree/v0.9.0-rc.27)、[构建说明](https://github.com/jpa123QAQ/oOo/blob/v0.9.0-rc.27/REBUILD-NOTES.md) 和 [Windows 构建脚本](https://github.com/jpa123QAQ/oOo/blob/v0.9.0-rc.27/BUILD-REBUILD.ps1)。主分支与发行标签可能不同，复现特定版本请使用对应标签。
 
-完整开发源码已归档于本仓库，可直接克隆查看。Releases 中独立提供的 **`oOo-0.9.0-rc.15-source.zip`** 保留了该版本构建时的源码、随附组件、测试夹具与许可证快照。
-
-开发与打包入口见 [REBUILD-NOTES.md](./REBUILD-NOTES.md) 和 [BUILD-REBUILD.ps1](./BUILD-REBUILD.ps1)。原生组件的准备方式与平台支持以源码说明和组件清单为准。
-
-此私有归档仓库未启用自动构建和发布。上游工作流已归档至 `docs/upstream-workflows/`，供后续复核；上传代码或保存版本草稿不会启动这些流程。
-
-
-## 署名与许可
-
-oOo 基于 [WeFlow](https://github.com/hicccc77/WeFlow) 二次开发。感谢上游作者与所有相关开源项目的贡献。
-
-保留上游署名与 **CC BY-NC-SA 4.0** 许可证，供非商业用途使用。第三方组件继续适用各自许可证，详见 [LICENSE](./LICENSE)、[NOTICE.md](./NOTICE.md)，以及完整源码中的 `resources/rebuild-licenses/`。
+oOo 基于 [WeFlow](https://github.com/hicccc77/WeFlow) 二次开发。感谢上游作者与开源贡献者。项目保留 **CC BY-NC-SA 4.0** 许可，限非商业用途。详见 [LICENSE](./LICENSE)、[NOTICE](./NOTICE.md)、[第三方许可](https://github.com/jpa123QAQ/oOo/tree/v0.9.0-rc.27/resources/rebuild-licenses) 与 [天文素材署名](https://github.com/jpa123QAQ/oOo/blob/v0.9.0-rc.27/public/ASTRONOMY.txt)。
 
 ---
 
-<p align="center"><sub>oOo · Personal Memory Studio<br />留一点空间，给自己的生活。</sub></p>
+<p align="center"><sub>oOo 是独立第三方软件，与腾讯及微信官方不存在隶属或授权关系。请仅在合法授权范围内使用。</sub></p>
