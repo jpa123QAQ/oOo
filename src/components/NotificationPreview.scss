@@ -24,3 +24,38 @@
   color: #23334b;
   background: #ffffffba;
 }
+
+.notification-design {
+  .notification-preview-scene {
+    min-height:218px;
+    background:
+      radial-gradient(ellipse at 19% 4%, #f4cedc, transparent 50%),
+      linear-gradient(137deg,#b6d3eb 5%,#e4dced 53%,#9fb3d9);
+    isolation:isolate;
+    &::before {
+      content:'';position:absolute;inset:-38% -20%;
+      transform:rotate(-17deg);pointer-events:none;
+      background:repeating-radial-gradient(ellipse at 50% 155%,transparent 0 17px,#ffffff70 18px 19px,transparent 20px 24px);
+      mask-image:linear-gradient(90deg,transparent,#000 30%,#000 76%,transparent);
+    }
+  }
+  .notification-avatar img {display:block}
+  .notification-preview-orb.one {background:radial-gradient(circle at 62% 71%,#effaff 0%,#abbbe9 48%,#fff 91%)}
+  .notification-preview-orb.two {background:radial-gradient(circle at 32% 24%,#fff9fa,#ef99b4 44%,#e3b1dc 72%)}
+  .notification-preview-caption {font-size:10px;letter-spacing:.16em;color:#344360}
+  .notification-demo-static {--noti-tint:rgba(252,252,255,.24)}
+}
+[data-mode=dark] .notification-design .notification-preview-scene {
+  background:radial-gradient(ellipse at 73% 4%,#886479,transparent 48%),linear-gradient(145deg,#414368,#1b2841);
+  .notification-preview-orb {opacity:.55}
+  .notification-preview-caption {color:#fff}
+  .notification-demo-static {
+    --noti-tint:rgba(22,28,48,.30);
+    --noti-title-color:#fff;
+    --noti-body-color:#f7f8ff;
+    --noti-title-tertiary:#e6edff;
+  }
+}
+@media (prefers-reduced-transparency:reduce) {
+  .notification-design .notification-preview-scene .notification-demo-static {--noti-tint:var(--card-bg)}
+}

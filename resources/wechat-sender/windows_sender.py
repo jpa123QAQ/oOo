@@ -291,7 +291,7 @@ class WeChatConnection:
         composer = CanvasComposer(hwnd, self.chat, guard)
         try:
             if text is None:
-                composer.inspect()
+                composer.verify_connection()
                 return '微信会话已连接'
             composer.prepare(text)
             return composer.submit_verified(text)

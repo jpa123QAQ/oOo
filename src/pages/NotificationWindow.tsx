@@ -215,7 +215,7 @@ export default function NotificationWindow() {
             cancelAnimationFrame(raf2)
             clearTimeout(timer)
         }
-    }, [nativeBackdrop, notification, position, glassEnabled, glassStrength])
+    }, [nativeBackdrop, notification, position, glassEnabled, glassStrength, backdrop?.screenY, backdrop?.screenX])
 
     // 兜底释放：窗口被主进程隐藏或组件卸载时，无论上层状态如何都立即停止采集，
     // 确保任何路径下都不会在后台持续占用采集管线
@@ -264,8 +264,13 @@ export default function NotificationWindow() {
                 const height = Math.min(Math.ceil(root.getBoundingClientRect().height), 300)
                 const last = lastSizeRef.current
                 if (last && last.width === width && last.height === height) return
-                lastSizeRef.current = { width, height }
-                window.electronAPI.notification.resize(width, height)
+                if (!notification) return
+                void window.electronAPI.notification.resize(height, notification.deliveryId).then(point => {
+                    if (!point || notificationRef.current?.id !== notification.id) return
+                    lastSizeRef.current = { width, height }
+                    setBackdrop(old => !old || (old.screenX === point.screenX && old.screenY === point.screenY)
+                        ? old : { ...old, ...point })
+                }).catch(() => { lastSizeRef.current = null })
             }
         }, 50)
 

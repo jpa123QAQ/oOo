@@ -102,10 +102,13 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
   if (!visible) return null
 
   const ready = connection?.mode === 'direct'
+  const mismatch = !ready && !uncertain && reason === 'conversation-mismatch'
   const status = uncertain ? '发送结果待核对'
+    : busy === 'connect' ? '正在核对收件人'
     : ready ? '已连接微信 · 后台发送'
+    : mismatch ? '需要核对收件人'
     : reason === 'composer-not-exposed' ? '微信未提供发送控件'
-    : connection || reason === 'controls-unavailable' || reason === 'conversation-mismatch'
+    : connection || reason === 'controls-unavailable'
       ? '微信后台发送暂不可用' : '微信未连接'
   return <section className="wechat-composer" aria-label="微信文字发送">
     <div className="composer-surface">
@@ -114,18 +117,18 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
         <span className="composer-target" title={name}>发给 {name}</span>
         <button type="button" className="composer-connect" disabled={Boolean(busy)} onClick={() => void connectOrSend(false)}>
           {busy === 'connect' ? <Loader2 size={13} className="spin" /> : <Link2 size={13} />}
-          {uncertain ? '核对后重新连接' : reason === 'composer-not-exposed' ? '重新检测' : connection ? '重新连接' : '连接微信'}
+          {uncertain ? '核对后重新连接' : mismatch ? '重新核对' : reason === 'composer-not-exposed' ? '重新检测' : connection ? '重新连接' : '连接微信'}
         </button>
       </div>
       <textarea aria-label="发送到微信的文字" value={text} readOnly={busy === 'send'}
-        placeholder="输入文字，Enter 发送" maxLength={10000} onChange={event => setText(event.target.value)}
+        placeholder={mismatch ? '文字将保留在这里，核对收件人后可发送' : '输入文字，Enter 发送'} maxLength={10000} onChange={event => setText(event.target.value)}
         onKeyDown={event => {
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
           event.preventDefault()
           if (!event.repeat && text.trim()) void connectOrSend(true)
         }} />
       <div className="composer-bottom">
-        <p role="status" className={error ? 'error' : ''}>{bytes > 10000 ? '文字超过 10000 字节，请缩短消息。' : notice || '发送前会在本机核对微信会话，必要时识别当前聊天窗口。'}</p>
+        <p role="status" className={error && !mismatch ? 'error' : ''}>{bytes > 10000 ? '文字超过 10000 字节，请缩短消息。' : notice || '发送前会在本机核对微信会话，必要时识别当前聊天窗口。'}</p>
         <div className="composer-actions">
           <button type="button" className="composer-send" disabled={uncertain || Boolean(busy) || !text.trim() || bytes > 10000} onClick={() => void connectOrSend(true)}>
             {busy === 'send' ? <Loader2 size={15} className="spin" /> : <Send size={15} />}发送

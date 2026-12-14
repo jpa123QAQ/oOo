@@ -33,6 +33,8 @@ export function bindGlassPointer(element: HTMLElement, deformation: GlassDeforma
         set('--light-x', '38%')
         set('--light-y', '0%')
         set('--reflection-angle', '135deg')
+        set('--counterlight-x', '66%')
+        set('--counterlight-y', '100%')
         invalidate()
     }
     function release(event: PointerEvent) {
@@ -54,7 +56,9 @@ export function bindGlassPointer(element: HTMLElement, deformation: GlassDeforma
             const y = Math.max(0, Math.min(1, (pending.y - bounds.top) / bounds.height))
             set('--light-x', `${(x * 100).toFixed(2)}%`)
             set('--light-y', `${(y * 100).toFixed(2)}%`)
-            set('--reflection-angle', `${(115 + x * 50 + y * 12).toFixed(2)}deg`)
+            set('--reflection-angle', `${(103 + x * 58 + y * 17).toFixed(1)}deg`)
+            set('--counterlight-x', `${(96 - x * 86).toFixed(1)}%`)
+            set('--counterlight-y', `${(102 - y * 100).toFixed(1)}%`)
             if (pressed !== null && deformation === 'fluid') {
                 set('--fluid-tx', `${((x - .5) * 8).toFixed(2)}px`)
                 set('--fluid-ty', `${((y - .5) * 6).toFixed(2)}px`)

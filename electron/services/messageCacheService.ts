@@ -31,6 +31,9 @@ export class MessageCacheService {
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   private persistQueued = false
   private persistGeneration = 0
+  // set() replaces an entire entry. Cache only the serialized previews that
+  // survive into the next write, bounded to 24 × 128 Ki characters.
+  private readonly encoded = new WeakMap<SessionMessageCacheEntry, string>()
   private persistSequence = 0
   private persistQueue: Promise<void> = Promise.resolve()
   private clearGeneration = 0
@@ -170,16 +173,30 @@ export class MessageCacheService {
     this.persistTimer.unref?.()
   }
 
+  private serialize(entries: [string, SessionMessageCacheEntry][]): string {
+    const fragments = entries.map(([key, entry]) => {
+      let value = this.encoded.get(entry)
+      if (value === undefined) {
+        value = JSON.stringify(entry)
+        if (value.length <= 128 * 1024) this.encoded.set(entry, value)
+      }
+      return JSON.stringify(key) + ':' + value
+    })
+    return '{' + fragments.join(',') + '}'
+  }
+
   private enqueuePersist(force: boolean): Promise<void> {
     if (!force && !this.persistQueued) return this.persistQueue
     this.persistQueued = false
     const generation = this.persistGeneration
-    const payload = JSON.stringify(this.cache)
+    const entries = Object.entries(this.cache)
     const sequence = ++this.persistSequence
     const temporaryPath = `${this.cacheFilePath}.${process.pid}.${generation}.${sequence}.tmp`
     const operation = async () => {
       if (generation !== this.persistGeneration) return
       try {
+        // A deletion can supersede a queued snapshot before it starts.
+        const payload = this.serialize(entries)
         await fsPromises.writeFile(temporaryPath, payload, 'utf8')
         if (generation !== this.persistGeneration) {
           await fsPromises.rm(temporaryPath, { force: true })

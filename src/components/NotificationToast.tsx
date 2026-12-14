@@ -24,6 +24,7 @@ interface NotificationToastProps {
     data: NotificationData | null
     onClose: () => void
     onClick: (data: NotificationData) => void
+    preview?: boolean
     duration?: number
     initialVisible?: boolean
     /** 回退管线的屏幕几何信息（含可选桌面快照），玻璃用它对齐折射采样 */
@@ -47,6 +48,7 @@ export function NotificationToast({
     onClick,
     duration = 5000,
     initialVisible = false,
+    preview = false,
     backdropImage,
     backdropStream,
     nativeBackdrop = false,
@@ -91,7 +93,7 @@ export function NotificationToast({
     }, [data, hovered, duration])
 
 
-    const fluid=useThemeStore(state=>state.interfaceStyle==='liquid-glass'&&state.glassEffectEnabled)
+    const fluid=useThemeStore(state=>state.glassEffectEnabled)
     // Scaling a native panel would detach it from its fixed screen backdrop.
     const glassRef = useGlassPointer(fluid, nativeBackdrop ? 'none' : 'press')
     if (!currentData) return null
@@ -115,7 +117,7 @@ export function NotificationToast({
             <LiquidGlass
                 cornerRadius={24}
                 padding="14px 16px"
-                blurAmount={0.12}
+                blurAmount={preview ? 0 : 0.12}
                 saturation={140}
                 displacementScale={70}
                 aberrationIntensity={1}
@@ -127,11 +129,11 @@ export function NotificationToast({
                 <div className="notification-content">
                     <button type="button" className="notification-open" onClick={handleClick} aria-label={`打开消息：${currentData.title}`}>
                     <div className="notification-avatar">
-                        <Avatar
+                        {preview ? <img src="./ooo-mark.svg" width={40} height={40} alt="" /> : <Avatar
                             src={currentData.avatarUrl}
                             name={currentData.title}
                             size={40}
-                        />
+                        />}
                     </div>
                     <div className="notification-text">
                         <div className="notification-header">

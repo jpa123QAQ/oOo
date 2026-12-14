@@ -15,7 +15,7 @@ export default function NotificationPreview() {
     <div className="notification-preview-scene"><div className="notification-preview-orb one"/><div className="notification-preview-orb two"/><span className="notification-preview-caption">A SMALL MOMENT / 一刻消息</span>
       {sampleVisible ? (
         <div className="notification-demo-static">
-          <NotificationToast data={demo} duration={0} initialVisible
+          <NotificationToast preview data={demo} duration={0} initialVisible
             onClose={() => setSampleVisible(false)} onClick={() => setOpened(true)} />
         </div>
       ) : (
@@ -24,6 +24,6 @@ export default function NotificationPreview() {
     </div>
     <div className="notification-preview-actions"><span>预览只显示示例内容</span><button type="button" className="btn" onClick={preview}><Bell size={14}/>预览消息弹窗</button></div>
     {opened&&<p className="notification-preview-opened" role="status">消息弹窗的点击交互已预览</p>}
-    {floating&&createPortal(<div className="notification-demo-floating" aria-label="示例消息弹窗"><NotificationToast data={floating} duration={6000} onClose={()=>setFloating(null)} onClick={()=>setOpened(true)}/></div>,document.body)}
+    {floating&&createPortal(<div className="notification-demo-floating" aria-label="示例消息弹窗"><NotificationToast preview data={floating} duration={6000} onClose={()=>setFloating(null)} onClick={()=>setOpened(true)}/></div>,document.body)}
   </section>
 }

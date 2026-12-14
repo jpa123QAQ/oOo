@@ -112,6 +112,7 @@ module.exports = async ({app, profile}) => {
       }
       await pause(80)
       assert.deepEqual(await pjs(appearance), await rjs(appearance), style + ' ' + mode + ' notification appearance')
+      assert.equal(await pjs("!!document.querySelector('#notification-current .glass-caustic')"),true)
       const hit = await pjs(closeTarget)
       assert.ok(hit.center && hit.edge, 'unreachable close button ' + style + ' ' + mode)
       comparisons++
@@ -126,6 +127,20 @@ module.exports = async ({app, profile}) => {
     reference.destroy(); reference = null
     await js("window.electronAPI.config.set('glassEffectEnabled',false)")
 
+    trace('notification anchors and optical layers')
+    const area = require('electron').screen.getPrimaryDisplay().workArea
+    for (const anchor of ['bottom-left','bottom-right','top-left','top-center','top-right']) {
+      await js(`window.electronAPI.config.set('notificationPosition','${anchor}')`)
+      await show('定位检查 ' + anchor)
+      await pause(480)
+      const b = popup.getBounds()
+      assert.equal(b.y, anchor.startsWith('bottom') ? area.y + area.height - b.height - 20 : area.y + 20)
+      assert.equal(b.x, anchor === 'top-center' ? area.x + Math.floor((area.width - b.width) / 2)
+        : anchor.endsWith('left') ? area.x + 20 : area.x + area.width - b.width - 20)
+      assert.equal(b.width, anchor === 'top-center' ? 280 : 344)
+      assert.equal(await pjs("Boolean(document.querySelector('#notification-current .glass-caustic'))"),false)
+    }
+    report.checks.push('通知五种停靠位置对齐，关闭玻璃后无光学图层')
     trace('close and immediate replacement')
     await clickClose(11)
     await show('关闭期间的新通知')
@@ -146,9 +161,15 @@ module.exports = async ({app, profile}) => {
     report.checks.push('关闭途中收到新通知仍可显示；页面重载恢复当前通知，已关闭通知不会复活')
 
     trace('explicit connection and uncertain delivery')
-    let connects = 0, sends = 0
+    let connects = 0, sends = 0, firstMismatch = true
     for (const name of ['wechatSender:connect', 'wechatSender:status', 'wechatSender:send', 'wechatSender:disconnect']) ipcMain.removeHandler(name)
-    ipcMain.handle('wechatSender:connect', async () => ({success: true, token: 'synthetic-token-' + ++connects, mode: 'direct'}))
+    ipcMain.handle('wechatSender:connect', async () => {
+      if (firstMismatch) {
+        firstMismatch = false
+        return {success: false, reason: 'conversation-mismatch', error: '合成标题不匹配'}
+      }
+      return {success: true, token: 'synthetic-token-' + ++connects, mode: 'direct'}
+    })
     ipcMain.handle('wechatSender:send', async () => {
       sends++
       return sends === 1
@@ -165,10 +186,19 @@ module.exports = async ({app, profile}) => {
     await js("(()=>{const el=document.querySelector('.composer-surface textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'保留的合成草稿');el.dispatchEvent(new Event('input',{bubbles:true}))})()")
     await until(() => js("!document.querySelector('.composer-send').disabled"))
     await js("document.querySelector('.composer-send').click()")
+    await until(() => js("document.querySelector('.composer-status')?.textContent.includes('需要核对收件人')"))
+    assert.equal(sends, 0)
+    assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
+    assert.equal(await js("document.querySelector('.composer-connect').textContent.trim()"), '重新核对')
+    await js("document.querySelector('.composer-connect').click()")
+    await until(() => js("document.querySelector('.composer-status')?.textContent.includes('已连接微信')"))
+    assert.equal(sends, 0)
+    report.checks.push('标题不匹配时未发送，重新核对后保留草稿且不自动补发')
+    await js("document.querySelector('.composer-send').click()")
     await until(() => js("document.querySelector('.composer-bottom p')?.textContent.includes('合成队列')"))
     await js("window.dispatchEvent(new Event('focus'))")
     await pause(550)
-    assert.equal(connects, 1)
+    assert.equal(connects, 2)
     assert.equal(sends, 1)
     assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
     await js("document.querySelector('.composer-send').click()")
@@ -176,7 +206,7 @@ module.exports = async ({app, profile}) => {
     assert.equal(await js("document.querySelector('.composer-send').disabled"), true)
     assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
     await js("document.querySelector('.composer-connect').click()")
-    await until(() => connects === 3)
+    await until(() => connects === 4)
     assert.equal(sends, 2)
     report.composer = {connections: connects, syntheticSubmissions: sends, realSubmissions: 0}
     report.checks.push('显式发送触发会话核对，失败后保留草稿，手动重连不重发')

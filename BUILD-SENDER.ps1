@@ -28,7 +28,7 @@ $dependencies = @(
     }
 )
 $senderManifest.components | Add-Member -NotePropertyName 'sender' -NotePropertyValue @{path='wechat-sender/alpha-wechat-sender.exe';dependencies=$dependencies} -Force
-$senderManifest | Add-Member -NotePropertyName sender_source -NotePropertyValue @{path='wechat-sender/windows_sender.py';sha256=(Get-FileHash resources/wechat-sender/windows_sender.py -Algorithm SHA256).Hash.ToLowerInvariant();revision='verified-qt-36';scope='Use UIA or a verified local Weixin canvas, confirm the draft and a new outgoing bubble.'} -Force
+$senderManifest | Add-Member -NotePropertyName sender_source -NotePropertyValue @{path='wechat-sender/windows_sender.py';sha256=(Get-FileHash resources/wechat-sender/windows_sender.py -Algorithm SHA256).Hash.ToLowerInvariant();revision='verified-qt-37';scope='Use UIA or a verified local Weixin canvas, confirm the draft and a new outgoing bubble.'} -Force
 $senderManifest | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath resources/rebuild-components.json -Encoding utf8
 
 

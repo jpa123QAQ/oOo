@@ -466,8 +466,10 @@ function deliverNotification(win: BrowserWindow, payload: NotificationDeliveryPa
   waitForNotificationAck(win, payload.deliveryId);
   win.webContents.send("notification:show", payload);
   win.setIgnoreMouseEvents(false);
-  win.showInactive();
-  win.setAlwaysOnTop(true, "screen-saver");
+  if (!win.isVisible()) {
+    win.showInactive();
+    win.setAlwaysOnTop(true, "screen-saver");
+  }
 }
 
 function isCurrentNotificationEvent(sender: Electron.WebContents, deliveryId: unknown) {
@@ -477,47 +479,37 @@ function isCurrentNotificationEvent(sender: Electron.WebContents, deliveryId: un
     && activeNotificationData?.deliveryId === deliveryId);
 }
 
+// Keep the selected edge fixed when text wraps. A burst at the same
+// position should not force DWM to reposition or resize each new card.
+function placeNotification(
+  win: BrowserWindow, position: string, area: Electron.Rectangle,
+  width: number, height: number, current = win.getBounds()
+) {
+  const gap = 20;
+  const x = position === "top-center"
+    ? area.x + Math.floor((area.width - width) / 2)
+    : position.endsWith("left") ? area.x + gap : area.x + area.width - width - gap;
+  const y = position.startsWith("bottom") ? area.y + area.height - height - gap : area.y + gap;
+  if (current.width !== width || current.height !== height) {
+    win.setMinimumSize(Math.min(width, current.width), Math.min(height, current.height));
+    win.setMaximumSize(Math.max(width, current.width), Math.max(height, current.height));
+    win.setBounds({x, y, width, height});
+    win.setMinimumSize(width, height);
+    win.setMaximumSize(width, height);
+  } else if (x !== current.x || y !== current.y) {
+    win.setPosition(x, y);
+  }
+  return {x, y};
+}
+
 function showAndSend(win: BrowserWindow, data: any, retried: boolean) {
   const config = ConfigService.getInstance();
   const position = config.get("notificationPosition") || "top-right";
 
-  // 更新位置：基于工作区完整矩形（含原点偏移）定位。
-  // macOS 菜单栏、Windows 任务栏靠上/靠左时工作区原点不为 (0,0)，
-  // 只用 workAreaSize 会把通知压进系统栏下面
   const display = screen.getPrimaryDisplay();
-  const workArea = display.workArea;
-  const winWidth = position === "top-center" ? 280 : 344;
-  const winHeight = 114;
-  const padding = 20;
-
-  let x = 0;
-  let y = 0;
-
-  switch (position) {
-    case "top-center":
-      x = workArea.x + (workArea.width - winWidth) / 2;
-      y = workArea.y + padding;
-      break;
-    case "top-right":
-      x = workArea.x + workArea.width - winWidth - padding;
-      y = workArea.y + padding;
-      break;
-    case "bottom-right":
-      x = workArea.x + workArea.width - winWidth - padding;
-      y = workArea.y + workArea.height - winHeight - padding;
-      break;
-    case "top-left":
-      x = workArea.x + padding;
-      y = workArea.y + padding;
-      break;
-    case "bottom-left":
-      x = workArea.x + padding;
-      y = workArea.y + workArea.height - winHeight - padding;
-      break;
-  }
-
-  const winX = Math.floor(x);
-  const winY = Math.floor(y);
+  const width = position === "top-center" ? 280 : 344;
+  const bounds = win.getBounds();
+  const {x: winX, y: winY} = placeNotification(win, position, display.workArea, width, bounds.height, bounds);
 
   // Desktop capture is warmed separately. A cold capture may block the main
   // thread, so an uncached first popup uses its CSS surface immediately.
@@ -538,12 +530,6 @@ function showAndSend(win: BrowserWindow, data: any, retried: boolean) {
   activeNotificationData = payload;
   pendingNotificationData = payload;
   deliveryRetried = retried;
-
-  win.setPosition(winX, winY);
-  // 窗口高度始终沿用渲染层的实测校准值（notification:resize），
-  // 这里只同步宽度；反复重置高度会造成 114→实测高度的弹跳闪烁
-  const [, currentHeight] = win.getSize();
-  applyWindowSize(win, winWidth, currentHeight);
 
   if (notificationRendererReady) deliverNotification(win, payload);
   else waitForNotificationAck(win, payload.deliveryId);
@@ -742,30 +728,17 @@ export async function registerNotificationHandlers() {
   }
 
   // Handle resize request from renderer
-  ipcMain.on("notification:resize", (event, { width, height }) => {
-    if (usesSystemNotifications) {
-      // 系统通知由通知中心排版，无需窗口尺寸同步
-      return;
-    }
-    if (event.sender !== notificationWindow?.webContents || !Number.isFinite(width) || !Number.isFinite(height)) return;
-    width = Math.max(240, Math.min(420, Math.round(width)));
-    height = Math.max(32, Math.min(300, Math.round(height)));
-    if (notificationWindow && !notificationWindow.isDestroyed()) {
-      // Enforce max-height if needed, or trust renderer
-      // Ensure it doesn't go off screen bottom?
-      // Logic in showAndSend handles position, but we need to keep anchor point (top-right usually).
-      // If we resize, we should re-calculate position to keep it anchored?
-      // Actually, setSize changes size. If it's top-right, x/y stays same -> window grows down. That's fine for top-right.
-      // If bottom-right, growing down pushes it off screen.
-
-      // Simple version: just setSize. For V1 we assume Top-Right.
-      // But wait, the config supports bottom-right.
-      // We can re-call setPosition or just let it be.
-      // If bottom-right, y needs to prevent overflow.
-
-      // For now, let's just set the size as requested.
-      applyWindowSize(notificationWindow, Math.round(width), Math.round(height));
-    }
+  ipcMain.handle("notification:resize", (event, { height, deliveryId }) => {
+    const data = activeNotificationData;
+    const win = notificationWindow;
+    if (usesSystemNotifications || !win || !data || !Number.isFinite(height)
+        || !isCurrentNotificationEvent(event.sender, deliveryId)) return;
+    const width = data.position === "top-center" ? 280 : 344;
+    const {x, y} = placeNotification(win, data.position, screen.getPrimaryDisplay().workArea,
+      width, Math.max(32, Math.min(300, Math.round(height))));
+    data.backdrop.winX = x;
+    data.backdrop.winY = y;
+    return {screenX: x, screenY: y};
   });
 
   // 'notification-clicked' 在 main.ts 中处理 (导航)

@@ -65,7 +65,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     click: (payload: any) => ipcRenderer.send('notification-clicked', payload),
     ready: (rendererSessionId: string) => ipcRenderer.send('notification:ready', rendererSessionId),
     received: (deliveryId: string) => ipcRenderer.send('notification:received', deliveryId),
-    resize: (width: number, height: number) => ipcRenderer.send('notification:resize', { width, height }),
+    resize: (height: number, deliveryId?: string) => ipcRenderer.invoke('notification:resize', { height, deliveryId }),
     // 原生玻璃面板：卡片实测几何上报 / 退场淡出 / 亮度带回调（Windows 原生模式专用）
     glassRect: (payload: any) => ipcRenderer.send('notification:glassRect', payload),
     glassHide: (deliveryId?: string) => ipcRenderer.send('notification:glassHide', deliveryId),

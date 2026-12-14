@@ -1,7 +1,7 @@
 """Regression tests with synthetic pixels only, no real accounts or input."""
 import unittest
 from unittest.mock import Mock, patch
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 import visual_composer as vc
 
 
@@ -18,6 +18,45 @@ class VisualComposerTests(unittest.TestCase):
         draw.text((332, 380), 'demo', fill='white')
         draw.rectangle((874, 469, 922, 496), fill='green')
         self.app.click = Mock()
+
+    def test_restore_rechecks_only_the_title_before_typing(self):
+        self.app.inspect = Mock(side_effect=[vc.WrongConversation('pending'), self.clear])
+        self.app.verify_connection()
+        self.assertEqual(self.app.inspect.call_count, 2)
+        self.app.click.assert_not_called()
+
+    def test_stable_mismatch_never_clicks(self):
+        self.app.inspect = Mock(side_effect=vc.WrongConversation('different'))
+        with self.assertRaises(vc.WrongConversation):
+            self.app.verify_connection()
+        self.assertEqual(self.app.inspect.call_count, 2)
+        self.app.click.assert_not_called()
+
+    def test_name_must_be_complete(self):
+        image = self.clear.copy()
+        ImageDraw.Draw(image).rectangle((300, 44, 350, 59), fill='white')
+        for found in ('示例会话二', '示例', '示例会话(12)', '示例会话…', '示例会活'):
+            with patch.object(vc, 'lines', return_value=[(found, 8)]):
+                with self.assertRaises(vc.WrongConversation):
+                    vc.verify_title(image, self.frame, '示例会话')
+
+    def test_font_scaling_and_header_alignment(self):
+        try:
+            vc.recognition_engine()
+            ImageFont.truetype('msyh.ttc', 14)
+        except (OSError, ImportError, vc.VisualUnavailable):
+            self.skipTest('requires Windows Chinese OCR and Microsoft YaHei')
+        for scale in (1, 1.25, 1.5):
+            frame = vc.Frame(round(300 * scale), 200, round(892 * scale), 320, scale)
+            font = ImageFont.truetype('msyh.ttc', round(14 * scale))
+            for offset in (-3, 1, 4, 10):
+                bg, fg = ('#1f1f20', '#ededee') if offset in (1, 4) else ('#f6f6f6', '#151516')
+                for name in ('星小雨', '小林', '文件传输助手', '月光海', '林晓云'):
+                    image = Image.new('RGB', (round(910*scale), round(350*scale)), bg)
+                    ImageDraw.Draw(image).text((round((300 + offset)*scale), round(54*scale)),
+                                               name, fill=fg, font=font, anchor='lm')
+                    with self.subTest(scale=scale, offset=offset, name=name):
+                        vc.verify_title(image, frame, name)
 
     def test_two_pixel_caret_must_blink_before_writing(self):
         self.app.inspect = Mock(return_value=self.clear)

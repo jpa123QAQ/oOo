@@ -595,7 +595,7 @@ export interface ElectronAPI {
     click: (payload: string | { sessionId?: string; channel?: string; insightRecordId?: string; targetRoute?: string }) => void
     ready: (rendererSessionId: string) => void
     received: (deliveryId: string) => void
-    resize: (width: number, height: number) => void
+    resize: (height: number, deliveryId?: string) => Promise<{ screenX: number; screenY: number } | undefined>
     glassRect: (payload: {
       deliveryId?: string
       card: { x: number; y: number; width: number; height: number }

@@ -448,6 +448,7 @@ export default function LiquidGlass({
             {surfaceHighlight && <span className="glass-optical-surface" aria-hidden="true" style={overlayBase}>
                 <i className="fluid-light" />
                 <i className="glass-edge-depth" />
+                <i className="glass-caustic" />
                 <i className="glass-edge-reflection" />
             </span>}
             <div className="liquid-glass-content" style={{ position: 'relative', zIndex: 1, borderRadius: 'inherit', padding }}>{children}</div>

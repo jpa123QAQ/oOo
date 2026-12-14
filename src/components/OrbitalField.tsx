@@ -22,13 +22,13 @@ export default function OrbitalField({ compact = false }: { compact?: boolean })
         const sin = Math.sin(angle), cos = Math.cos(angle)
         context.clearRect(0,0,width,height)
         context.strokeStyle = color; context.fillStyle = color
-        context.globalAlpha = .13
+        context.globalAlpha = .29
         for(let i=0;i<3;i++) {context.beginPath();context.ellipse(width/2,height/2,scale*(1.18+i*.12),scale*(.22+i*.17),angle+i*.65,0,Math.PI*2);context.stroke()}
         for(const p of dots) {
           const x=p.x*cos-p.z*sin,z=p.x*sin+p.z*cos,y=p.y+pointer.y*.12*x
           const perspective=2.8/(2.8-z*.4)
-          context.globalAlpha=.14+(z+1)*.31
-          context.beginPath();context.arc(width/2+x*scale*perspective,height/2+y*scale*perspective,z>0?1.45:.8,0,Math.PI*2);context.fill()
+          context.globalAlpha=.21+(z+1)*.365
+          context.beginPath();context.arc(width/2+x*scale*perspective,height/2+y*scale*perspective,z>.66?2:z>0?1.55:.87,0,Math.PI*2);context.fill()
         }
         context.globalAlpha=1
         canvas.dataset.frames=String(Number(canvas.dataset.frames||0)+1)

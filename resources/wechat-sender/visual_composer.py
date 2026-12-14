@@ -163,7 +163,7 @@ class Frame:
         return self.left + self.px(34), self.top + self.px(21)
 
     def title(self, image):
-        return image.crop((self.left + self.px(2), self.px(32),
+        return image.crop((self.left - self.px(10), self.px(32),
                            self.right - self.px(78), self.px(77)))
 
     def draft(self, image):
@@ -238,15 +238,56 @@ def enabled(button):
     return green > red + 35 and green > blue + 18
 
 
+def label_matches(title, name, scale):
+    # Always include the complete run of ink. Never trim a detected suffix to
+    # the expected name length or accept a substring of the OCR result.
+    bounds = ink(title)
+    if not bounds:
+        return False
+    x, y, right, bottom = bounds
+    if (x <= 0 or y <= 0 or right >= title.width or bottom >= title.height
+            or not 4 * scale <= bottom - y <= 26 * scale):
+        return False
+    cropped = title.crop(bounds)
+    padded = ImageOps.expand(cropped, border=round(10 * scale), fill=title.getpixel((0, 0)))
+    # A sparse title bar can make WinRT lose the first glyph. Keep the
+    # entire label, giving short nicknames enough context on either side.
+    for zoom in (3, 2, 4):
+        found = lines(padded, zoom / scale)
+        if len(found) == 1 and found[0][0] == name:
+            return True
+    if len(name) < 4:
+        strip = repeat_label(padded)
+        for zoom in (2, 3):
+            found = lines(strip, zoom / scale)
+            if ''.join(t for t, _ in found) == name * 4:
+                return True
+    return False
+
+
 def verify_title(image, frame, name):
     if not name or re.search(r'\s|…|\.\.\.', name):
         raise WrongConversation('无法完整核对会话名称，请在微信确认收件人。')
     title = frame.title(image)
-    for zoom in (2, 3, 4):
+    bounds = ink(title)
+    if (not bounds or not 0 < bounds[0] < frame.px(34)
+            or bounds[1] <= 0 or bounds[2] >= title.width or bounds[3] >= title.height
+            or not frame.px(4) <= bounds[3] - bounds[1] <= frame.px(26)):
+        raise WrongConversation('暂时读不到微信聊天标题，请展开目标聊天后重新核对。')
+    # Keep the existing full-width read for long titles. Full-name equality
+    # remains mandatory at every size, including after the draft is written.
+    full = lines(title, 2 / frame.scale)
+    if len(full) == 1 and full[0][0] == name and full[0][1] < frame.px(34):
+        return
+    if label_matches(title, name, frame.scale):
+        return
+    for zoom in (3, 4):
         found = lines(title, zoom / frame.scale)
-        if len(found) == 1 and found[0][0] == name and found[0][1] < frame.px(22):
+        if len(found) == 1 and found[0][0] == name and found[0][1] < frame.px(34):
             return
-    raise WrongConversation('微信当前会话与收件人不一致或标题不清晰，请先在微信打开目标聊天。')
+    if len(full) == 1 and full[0][0]:
+        raise WrongConversation('当前微信标题与收件人不一致。请打开目标聊天后重新核对。')
+    raise WrongConversation('微信聊天标题未能完整识别。请展开目标聊天后重新核对。')
 
 
 class CanvasComposer:
@@ -266,6 +307,15 @@ class CanvasComposer:
         if image.size != (rect.right, rect.bottom):
             raise VisualUnavailable('微信窗口大小已变，请重新连接。')
         return image
+
+    def verify_connection(self):
+        # A restored or newly selected window can paint its previous title
+        # for one frame. Re-read only on connection, never after typing.
+        try:
+            self.inspect()
+        except WrongConversation:
+            time.sleep(.14)
+            self.inspect()
 
     def inspect(self, check_button=True):
         image = self.capture()

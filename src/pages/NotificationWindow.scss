@@ -59,9 +59,11 @@ body {
     animation: noti-exit 0.35s cubic-bezier(0.33, 1, 0.68, 1) forwards;
     transform-origin: center top;
 
+    pointer-events: none;
     // Ensure it stays behind
     z-index: 0 !important;
 }
 @media (prefers-reduced-motion: reduce) {
     #notification-current, #notification-current.anim-center, #notification-prev { animation: none; }
+    #notification-prev { visibility:hidden; }
 }
