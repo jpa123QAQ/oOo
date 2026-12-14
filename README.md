@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="./docs/images/ooo-cover.png" alt="oOo · Personal Memory Studio，初版品牌封面" width="100%">
+<img src="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-cover.png" alt="oOo · Personal Memory Studio，初版品牌封面" width="100%">
 
 <h1>对话不止于当下。</h1>
 
 <p>翻阅、搜索与导出微信聊天记录。<br>从一句话，找回那一天的对话。</p>
 
-<a href="https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.28/oOo-0.9.0-rc.28-Setup.exe"><img src="./docs/images/ooo-download.svg" width="236" height="54" alt="下载 Windows x64 安装包"></a>
+<a href="https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.28/oOo-0.9.0-rc.28-Setup.exe"><img src="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-download.svg" width="236" height="54" alt="下载 Windows x64 安装包"></a>
 
 <sub><strong>0.9.0-rc.28</strong>　 ·　 Windows x64　 ·　 未签名候选版</sub>
 
@@ -17,11 +17,11 @@
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/ooo-beyond-rc28.png">
-  <img src="./docs/images/ooo-glass-rc28.png" alt="oOo 新版首页。浅色展示玫瑰粉的琉璃，深色展示月光山景的边界之外。" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-beyond-rc28.png">
+  <img src="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-glass-rc28.png" alt="oOo 新版首页。浅色展示玫瑰粉的琉璃，深色展示月光山景的边界之外。" width="100%">
 </picture>
 
-<p align="center"><sub>01　 /　 界面档案　　 <a href="./docs/images/ooo-glass-rc28.png">琉璃 · 晨光</a>　　<a href="./docs/images/ooo-beyond-rc28.png">边界之外 · 月色</a>　　<a href="./docs/images/ooo-starlight-rc28.png">默认 · 深空</a></sub></p>
+<p align="center"><sub>01　 /　 界面档案　　 <a href="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-glass-rc28.png">琉璃 · 晨光</a>　　<a href="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-beyond-rc28.png">边界之外 · 月色</a>　　<a href="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-starlight-rc28.png">默认 · 深空</a></sub></p>
 
 ## 从一句话，回到那一天
 
@@ -29,8 +29,8 @@
 
 <table>
 <tr>
-<td width="50%"><img src="./docs/images/ooo-chat.png" width="100%" alt="聊天档案中的联系人和消息"></td>
-<td width="50%"><img src="./docs/images/ooo-report.png" width="100%" alt="年度报告中的活动概览"></td>
+<td width="50%"><img src="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-chat.png" width="100%" alt="聊天档案中的联系人和消息"></td>
+<td width="50%"><img src="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-report.png" width="100%" alt="年度报告中的活动概览"></td>
 </tr>
 <tr>
 <td><strong>02　/　对话档案</strong><br>按会话选择时间范围，导出想留存的记录。</td>
@@ -43,20 +43,20 @@
 在 **设置 → 外观 → 界面风格** 中切换。可以单独选择 AI 助手的外观，也可以调整玻璃模糊强度。新消息到来时，通知边缘的高光会跟随指针移动。启用系统的减少动态效果后，高光保持静止。
 
 <p align="center">
-  <img src="./docs/images/ooo-notify-light-rc28.png" width="48%" alt="浅色液态玻璃通知，使用合成消息">
-  <img src="./docs/images/ooo-notify-dark-rc28.png" width="48%" alt="深色液态玻璃通知，使用合成消息">
+  <img src="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-notify-light-rc28.png" width="48%" alt="浅色液态玻璃通知，使用合成消息">
+  <img src="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-notify-dark-rc28.png" width="48%" alt="深色液态玻璃通知，使用合成消息">
 </p>
 
-<p align="center"><sub>04　 /　 液态玻璃通知　　 <a href="./docs/images/ooo-editions-light.jpg">浅色图集 ↗</a>　　<a href="./docs/images/ooo-editions-dark.jpg">深色图集 ↗</a></sub></p>
+<p align="center"><sub>04　 /　 液态玻璃通知　　 <a href="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-editions-light.jpg">浅色图集 ↗</a>　　<a href="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-editions-dark.jpg">深色图集 ↗</a></sub></p>
 
 <details>
 <summary><strong>逛逛其他风格</strong>　 ·　 落日、海盐、星空</summary>
 
 <br>
 
-<img width="49%" src="./docs/images/ooo-sunset-rc28.png" alt="落日主题下的湖面与帆船"> <img width="49%" src="./docs/images/ooo-coast-rc28.png" alt="海盐主题的潮汐与帆船">
+<img width="49%" src="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-sunset-rc28.png" alt="落日主题下的湖面与帆船"> <img width="49%" src="https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-coast-rc28.png" alt="海盐主题的潮汐与帆船">
 
-[![默认主题中的黑洞、吸积盘与常用入口](./docs/images/ooo-starlight-rc28.png)](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.27/oOo-rc27-starlight.mp4)
+[![默认主题中的黑洞、吸积盘与常用入口](https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-starlight-rc28.png)](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.27/oOo-rc27-starlight.mp4)
 
 [观看 RC27 星空版演示 ↗](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.27/oOo-rc27-starlight.mp4)
 
@@ -67,8 +67,8 @@
 
 | 整理想法 | 练习对话 |
 | --- | --- |
-| ![AI 助手](./docs/images/ooo-assistant.png) | ![模拟对话](./docs/images/ooo-ai-clone.png) |
-| ![情感分析](./docs/images/ooo-relationship.png) | ![结合上下文的回复建议](./docs/images/ooo-relationship-advice.png) |
+| ![AI 助手](https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-assistant.png) | ![模拟对话](https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-ai-clone.png) |
+| ![情感分析](https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-relationship.png) | ![结合上下文的回复建议](https://jpa123qaq.github.io/ooo-site/assets/rc28/ooo-relationship-advice.png) |
 
 AI 输出可能有误。模拟对话不代表本人，情感分析无法确知他人的心理状态。
 
