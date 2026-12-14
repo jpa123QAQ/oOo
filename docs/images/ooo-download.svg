@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="472" height="108" viewBox="0 0 472 108" role="img" aria-label="下载 Windows 版">
+<defs><linearGradient id="t" x1="0" x2=".98" y1=".2" y2=".88"><stop stop-color="#253338"/><stop offset="1" stop-color="#142029"/></linearGradient></defs>
+<rect x="2" y="2" width="468" height="104" rx="52" fill="url(#t)" stroke="#71868f" stroke-width="2"/>
+<path fill="#daebf5" d="M49 37l16-2v17H49zm19-2.4 20-2.7V52H68zM49 55h16v17l-16-2zm19 0h20v20l-20-2.6z"/>
+<text x="112" y="65" font-family="Inter,Segoe UI,Arial,Microsoft YaHei,PingFang SC,sans-serif" font-size="30" font-weight="600" fill="#fff">下载 Windows 版</text>
+<path d="M399 36v29m-12-11 12 12 12-12m-30 20h36" fill="none" stroke="#daadac" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
