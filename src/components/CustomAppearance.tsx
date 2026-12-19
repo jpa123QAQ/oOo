@@ -1,9 +1,11 @@
+import { StudioColor, MotionLayer, saveMotion, tidyWallpapers } from './StudioTools'
 import { sections, info, groups, routeModule, ModuleScene, type ModuleId } from './studioModules'
 import {createPortal} from 'react-dom'
 import { useRef, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { ArrowLeftRight, PanelRightClose, Check, ChartNoAxesColumn, Image as ImageIcon, MessageCircle, Send, Sparkles, Sun, Moon, LayoutGrid, Maximize2, Minimize2, Palette, RotateCcw, ChevronDown, Plus, Copy, Trash2, Download, Upload } from 'lucide-react'
 import './CustomAppearance.scss'
+import './StudioTools.scss'
 
 const storageKey = 'ooo.appearance.1'
 const palettes = {
@@ -16,6 +18,7 @@ const fonts = {system:'系统默认',sans:'微软雅黑',serif:'宋体',mono:'�
 const faces = {system:'system-ui, sans-serif', sans:'"Microsoft YaHei UI", sans-serif',serif:'"Noto Serif SC", SimSun, serif',mono:'Consolas, monospace'}
 const textures = {plain:'纯色',halo:'柔光',dots:'微点',sky:'星空',galaxy:'星系',gradient:'三色渐变',photo:'我的壁纸'}
 const ranges = {
+  chatAlpha:['聊天底色不透明度',0,100,0], artAlpha:['背景不透明度',0,100,100],
   control:['按钮圆角',0,24,12], uiSize:['界面字号',12,18,14], gap:['卡片间距',6,24,12],
   fade:['面板模糊',0,26,0], row:['列表留白',4,16,9],
   radius:['面板圆角',0,32,16], bubble:['气泡圆角',0,32,18], size:['聊天字号',12,24,15],
@@ -26,12 +29,12 @@ const ranges = {
   avatar:['头像圆角',0,50,28], weight:['字重',300,800,400], railWidth:['导航栏宽度',174,258,200]
 } as const
 type Range = keyof typeof ranges
-type BaseStyle = Record<Range,number> & typeof palettes & {font:keyof typeof fonts; texture:keyof typeof textures; name:string; photo:string; tail:boolean; flat:boolean}
-type Override = Partial<Omit<BaseStyle,Mode|'name'>> & Partial<Record<Mode,Partial<typeof palettes.light>>>
+type BaseStyle = Record<Range,number> & typeof palettes & {font:keyof typeof fonts; texture:keyof typeof textures; name:string; photo:string; cover:string; tail:boolean; flat:boolean}
+type Override = Partial<Omit<BaseStyle,Mode|'name'|'cover'>> & Partial<Record<Mode,Partial<typeof palettes.light>>>
 type Profile = BaseStyle & {modules?:Partial<Record<ModuleId,Override>>}
 const keys = <T extends object>(obj:T) => Object.keys(obj) as Array<keyof T>
 function defaults():Profile {
-  return {...structuredClone(palettes),font:'system',texture:'halo',name:'未命名',photo:'',tail:false,flat:false,
+  return {...structuredClone(palettes),font:'system',texture:'halo',name:'未命名',photo:'',cover:'',tail:false,flat:false,
     ...Object.fromEntries(keys(ranges).map(k=>[k,ranges[k][3]]))} as Profile
 }
 function cleanBase(value:unknown) {
@@ -50,6 +53,8 @@ function cleanBase(value:unknown) {
   if(typeof v.texture==='string'&&Object.prototype.hasOwnProperty.call(textures,v.texture)) p.texture=v.texture
   if(typeof v.name==='string') p.name=v.name.slice(0,24)
   if(typeof v.photo==='string' && v.photo.length<=900000 && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(v.photo))p.photo=v.photo
+  if(typeof v.photo==='string' && /^motion:[0-9a-f-]{36}$/.test(v.photo))p.photo=v.photo
+  if(typeof v.cover==='string' && v.cover.length<=180000 && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(v.cover))p.cover=v.cover
   p.flat=v.flat===true
   p.tail=v.tail===true
   return p
@@ -89,7 +94,9 @@ function photos(profile:Profile) {
 }
 function exportable(p:Profile,include:boolean){
   const copy=clean(p)
-  if(!include)for(const layer of [copy,...Object.values(copy.modules??{})]){
+  if(!include)copy.cover=''
+  for(const layer of [copy,...Object.values(copy.modules??{})]){
+    if(include&&!layer.photo?.startsWith('motion:'))continue
     delete (layer as Override).photo
     if(layer.texture==='photo')layer.texture='plain'
   }
@@ -143,7 +150,9 @@ function designTokens(p:Profile,mode:Mode){
     vars['custom-mid']=c.mid
     vars['custom-end']=c.end
     vars['custom-corner']=p.tail?'3px':p.bubble+'px'
-    vars['custom-photo']=p.photo?'url("'+p.photo+'")':'none'
+    vars['custom-chat']=mix(c.page,'transparent',p.chatAlpha)
+    vars['custom-alpha']=String(p.artAlpha/100)
+    vars['custom-photo']=p.photo.startsWith('data:')?'url("'+p.photo+'")':'none'
     vars['custom-veil']=mix(c.page,'transparent',p.veil)
     if(p.flat)vars['custom-shadow']='none'
     return vars
@@ -165,7 +174,7 @@ export function CustomStyleCards(){
       className={'interface-style-card personal-card'+(selected?' selected':'')}
       onClick={()=>update({enabled:true,slot:i})}>
       <span className="personal-mini" data-preview-art={p.texture} style={previewVars(p,mode)} aria-hidden="true">
-        <i/><i/><i/><i/>
+        <i/><i/><i/><i/>{p.cover&&<img className="personal-cover" src={p.cover} alt=""/>}
       </span>
       <span className="style-card-meta"><small>自定义 · {String(i+1).padStart(2,'0')}</small>
         <strong>{p.name.trim()||'未命名'}</strong><span>{textures[p.texture]} · {fonts[p.font]} · {p.size}px</span></span>
@@ -185,6 +194,7 @@ function DesignPreview({profile:p,mode,changeMode,id,select}:{profile:Profile;mo
       <div>{(['light','dark'] as const).map(m=><button key={m} type="button" aria-label={m==='light'?'预览浅色':'预览深色'} aria-pressed={mode===m} onClick={()=>changeMode(m)}>{m==='light'?<Sun size={15}/>:<Moon size={15}/>}</button>)}</div>
     </div>
     <div key={id} className="studio-window" data-preview-art={p.texture} style={previewVars(p,mode)}>
+      {p.texture==='photo'&&p.photo.startsWith('motion:')&&<MotionLayer id={p.photo.slice(7)}/>}
       <div className="studio-side"><b>oOo</b>{icons.map((Icon,i)=><button key={i} type="button" aria-label={'切换至'+scenes[i]} onClick={()=>show(i)} aria-pressed={scene===i}><Icon size={16}/><span>{scenes[i]}</span></button>)}</div>
       <div className="studio-page">
         <header>{scene===0?'小晴':module[1]}<span>•••</span></header>
@@ -204,21 +214,28 @@ function DesignPreview({profile:p,mode,changeMode,id,select}:{profile:Profile;mo
   </div>
 }
 const useDock=create(()=>({visible:false}))
-async function localPhoto(file:File){
+async function localPhoto(file:File,cover=false){
+  if(!cover&&['image/gif','video/mp4'].includes(file.type))return 'motion:'+await saveMotion(file)
   if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>16000000)throw Error()
   const bitmap=await createImageBitmap(file)
   try{
-    const canvas=document.createElement('canvas'),scale=Math.min(1,1440/Math.max(bitmap.width,bitmap.height))
+    const canvas=document.createElement('canvas'),scale=Math.min(1,(cover?440:1440)/Math.max(bitmap.width,bitmap.height))
     canvas.width=Math.max(1,Math.round(bitmap.width*scale))
     canvas.height=Math.max(1,Math.round(bitmap.height*scale))
     canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height)
     const photo=canvas.toDataURL('image/jpeg',.78)
-    if(photo.length>900000||!photo.startsWith('data:image/jpeg;'))throw Error()
+    if(photo.length>(cover?180000:900000)||!photo.startsWith('data:image/jpeg;'))throw Error()
     return photo
   }finally{bitmap.close()}
 }
 export function CustomAppearanceController({path='/'}:{path?:string}){
   const id=routeModule(path)
+  useEffect(()=>{
+    if(!location.href.includes('notification')&&localStorage.getItem(storageKey)){
+      const stored=useDesign.getState().profiles.flatMap(profile=>photos(profile).map(v=>v.photo||''))
+      void tidyWallpapers(new Set(stored)).catch(()=>{})
+    }
+  },[])
   const dock=useDock(state=>state.visible)
   const {enabled,profiles,slot}=useDesign()
   const mode=useSyncExternalStore(watchMode,currentMode)
@@ -238,14 +255,26 @@ export function CustomAppearanceController({path='/'}:{path?:string}){
     root.dataset.customStyle=p.texture
     return ()=>{delete root.dataset.customStyle;delete root.dataset.customModule;for(const [k,v,priority] of prev)root.style.setProperty('--'+k,v,priority)}
   },[enabled,slot,profiles,mode,id])
-  return enabled&&dock?<LiveDock id={id} mode={mode}/>:null
+  const active=resolve(profiles[slot],id)
+  const [host,setHost]=useState<Element|null>(null)
+  useLayoutEffect(()=>{
+    if(!enabled||active.texture!=='photo'||!active.photo.startsWith('motion:')){setHost(null);return}
+    const find=()=>document.querySelector('#app .main-layout main.content')
+    const el=find()
+    if(el){setHost(el);return}
+    const observer=new MutationObserver(()=>{const next=find();if(next){setHost(next);observer.disconnect()}})
+    observer.observe(document.body,{childList:true,subtree:true})
+    return ()=>observer.disconnect()
+  },[enabled,path,active.texture,active.photo])
+  return <>{enabled&&host&&active.texture==='photo'&&active.photo.startsWith('motion:')&&createPortal(<MotionLayer id={active.photo.slice(7)}/>,host)}
+    {enabled&&dock&&<LiveDock id={id} mode={mode}/>}</>
 }
 
 
 const layoutKeys:Range[]=['radius','control','gap','row','opacity','border','shadow','fade','density','railWidth']
 const textKeys:Range[]=['uiSize','size','leading','weight','tracking','bubble','space','width','avatar']
-const artKeys:Range[]=['veil','offset','angle','midpoint']
-const suffix=(k:Range)=>['width','opacity','border','shadow','avatar','leading','midpoint','veil','offset'].includes(k)?'%':k==='angle'?'°':k==='weight'?'':'px'
+const artKeys:Range[]=['chatAlpha','artAlpha','veil','offset','angle','midpoint']
+const suffix=(k:Range)=>['chatAlpha','artAlpha','width','opacity','border','shadow','avatar','leading','midpoint','veil','offset'].includes(k)?'%':k==='angle'?'°':k==='weight'?'':'px'
 
 function LiveDock({id,mode}:{id:ModuleId;mode:Mode}){
   const {profiles,slot,failed}=useDesign()
@@ -278,7 +307,7 @@ function LiveDock({id,mode}:{id:ModuleId;mode:Mode}){
       const photo=await localPhoto(file)
       if(current.current.slot!==slot||current.current.local!==local||current.current.id!==id||useDesign.getState().profiles[slot]!==base||!useDock.getState().visible)return
       edit({texture:'photo',photo})
-    }catch{setError('请使用较小的 JPG、PNG 或 WebP 图片。')}
+    }catch{setError('无法读取壁纸，请使用 JPG、PNG、WebP，或 100 MB 内、可播放的 MP4 / GIF。')}
   }
   const sliders=(list:Range[])=>list.map(k=><label className="live-range" key={k}>
     <span>{ranges[k][0]}</span><input type="range" aria-label={ranges[k][0]} min={ranges[k][1]} max={ranges[k][2]} style={{'--fill':((selected[k]-ranges[k][1])/(ranges[k][2]-ranges[k][1])*100)+'%'} as React.CSSProperties} value={selected[k]} onChange={e=>edit({[k]:Number(e.target.value)})}/><output>{selected[k]}{suffix(k)}</output>
@@ -304,11 +333,12 @@ function LiveDock({id,mode}:{id:ModuleId;mode:Mode}){
         <nav aria-label="设计分组">{['配色','背景','布局','文字'].map((title,i)=><button key={title} type="button" aria-pressed={tab===i} onClick={()=>setTab(i)}>{title}</button>)}</nav>
       </div>
       <section key={tab}>
+        {tab===0&&<label className="live-rename">风格名称<input type="text" value={base.name} maxLength={24} onChange={e=>write({...base,name:e.target.value})}/></label>}
         {base.modules?.[id]&&!local&&<p>此页有独立设置。只跟随未单独调整的参数。</p>}
         {tab===0&&<><p>{mode==='dark'?'深色':'浅色'}配色 · 跟随当前界面</p>
-        {keys(colors).map(k=><label className="live-color" key={k}><input type="color" aria-label={colors[k]} value={selected[mode][k]} onChange={e=>edit({[mode]:{[k]:e.target.value}})}/>{colors[k]}<code>{selected[mode][k].toUpperCase()}</code></label>)}</>}
+        {keys(colors).map(k=><label className="live-color" key={k}><StudioColor title={colors[k]} value={selected[mode][k]} change={color=>edit({[mode]:{[k]:color}})}/>{colors[k]}<code>{selected[mode][k].toUpperCase()}</code></label>)}</>}
         {tab===1&&<><div className="live-pills">{keys(textures).map(k=><button key={k} type="button" aria-pressed={selected.texture===k} onClick={()=>edit({texture:k})}>{textures[k]}</button>)}</div>
-        <label className="live-upload"><Upload size={14}/>选择本地壁纸<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)void changePhoto(f);e.target.value=''}}/></label>
+        <label className="live-upload"><Upload size={14}/>图片 / GIF / MP4<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,.mp4,.gif" onChange={e=>{const f=e.target.files?.[0];if(f)void changePhoto(f);e.target.value=''}}/></label>
         {selected.photo&&<button type="button" onClick={()=>edit({photo:'',texture:'plain'})}>移除壁纸</button>}
         {sliders(artKeys)}</>}
         {tab===2&&<>{sliders(layoutKeys)}<button className="live-toggle" type="button" aria-pressed={selected.flat} onClick={()=>edit({flat:!selected.flat})}>无阴影</button></>}
@@ -386,7 +416,12 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
         const item=raw as Profile
         if(!item?.light||!item.dark||typeof item.light!=='object'||typeof item.dark!=='object')throw Error()
         const profile=clean(item)
+        if(profile.cover){
+          const img=new Image();img.src=profile.cover;await img.decode()
+          if(Math.max(img.naturalWidth,img.naturalHeight)>440)throw Error()
+        }
         for(const layer of photos(profile)){
+          if(layer.photo?.startsWith('motion:'))throw Error()
           const photo=new Image()
           photo.src=layer.photo!
           await photo.decode()
@@ -412,7 +447,13 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
       const photo=await localPhoto(file)
       if(useDesign.getState().profiles[index]!==base)return
       edit({texture:'photo',photo});setError('')
-    }catch{setError('请使用较小的 JPG、PNG 或 WebP 图片。')}
+    }catch{setError('无法读取壁纸，请使用 JPG、PNG、WebP，或 100 MB 内、可播放的 MP4 / GIF。')}
+  }
+  const chooseCover=async(file:File)=>{
+    try{
+      const cover=await localPhoto(file,true)
+      if(useDesign.getState().profiles[index]===base){replace({...base,cover});setError('')}
+    }catch{setError('请使用 JPG、PNG 或 WebP 图片作为封面。')}
   }
   const startLive=()=>{update({enabled:true});useDock.setState({visible:true});setWide(false);onLive?.()}
   const panel=<section className={'custom-editor'+(wide?' studio-wide':'')} aria-label="自定义风格">
@@ -433,10 +474,16 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
         <select aria-label="我的方案" value={slot} onChange={e=>{setDeleting(false);update({slot:Number(e.target.value)})}}>
           {profiles.map((item,i)=><option key={i} value={i}>{i+1} · {item.name||'未命名'}</option>)}
         </select>
-        <input aria-label="方案名称" maxLength={24} type="text" value={p.name} onChange={e=>replace({...base,name:e.target.value})}/>
+        <input aria-label="方案名称" title="修改风格名称" placeholder="风格名称" maxLength={24} type="text" value={p.name} onChange={e=>replace({...base,name:e.target.value})}/>
         <button type="button" onClick={()=>add({...defaults(),name:'新风格 '+(profiles.length+1)})}><Plus size={14}/>新建</button>
         <button type="button" onClick={()=>add({...base,name:(p.name.slice(0,20)+' 副本')})}><Copy size={14}/>复制</button>
         <button type="button" disabled={profiles.length===1} onClick={()=>setDeleting(!deleting)}><Trash2 size={14}/>删除</button>
+      </div>
+      <div className="ce-row style-identity">
+        {base.cover&&<img src={base.cover} alt="风格封面"/>}
+        <label className="ce-file"><ImageIcon size={14}/> 风格封面<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)void chooseCover(f);e.target.value=''}}/></label>
+        {base.cover&&<button type="button" onClick={()=>replace({...base,cover:''})}>恢复图案</button>}
+        <small>名称和封面同步显示在风格列表。动态壁纸仅保存在本机，不随方案导出。</small>
       </div>
       {deleting&&<div className="ce-row">删除当前方案？
         <button type="button" onClick={()=>{update({profiles:profiles.filter((_,i)=>i!==index),slot:0});setDeleting(false)}}>确认删除</button>
@@ -445,7 +492,7 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
         <label className="ce-file"><Upload size={13}/> 导入<input type="file" accept=".json" onChange={e=>{const f=e.target.files?.[0];if(f)void importStyle(f);e.target.value=''}}/></label>
         <button type="button" onClick={()=>void exportStyle(false)}><Download size={13}/> 导出当前</button>
         <button type="button" onClick={()=>void exportStyle(true)}><Download size={13}/> 导出全部</button>
-        {profiles.some(v=>photos(v).length)&&<label><input type="checkbox" checked={withPhoto} onChange={e=>setWithPhoto(e.target.checked)}/> 包含所选方案的壁纸</label>}
+        {profiles.some(v=>v.cover||photos(v).length)&&<label><input type="checkbox" checked={withPhoto} onChange={e=>setWithPhoto(e.target.checked)}/> 包含静态壁纸和封面</label>}
         <button type="button" onClick={()=>local?resetModule():replace({...defaults(),modules:base.modules,name:base.name})}><RotateCcw size={13}/> {local?'恢复全局':'恢复参数'}</button>
       </div>
       {notice&&!error&&<p role="status">{notice}</p>}
@@ -462,10 +509,10 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
       <DesignPreview profile={p} mode={mode} changeMode={setMode} id={id} select={select}/>
       <div className="studio-controls">
       <div className="studio-legend">{mode==='dark'?'深色':'浅色'}配色 · 两套配色独立保存</div>
-      <div className="ce-swatches">{keys(colors).map(k=><label key={k}><input type="color" aria-label={colors[k]} value={c[k]} onChange={e=>edit({[mode]:{[k]:e.target.value}})}/>{colors[k]}</label>)}</div>
+      <div className="ce-swatches">{keys(colors).map(k=><label key={k}><StudioColor title={colors[k]} value={c[k]} change={color=>edit({[mode]:{[k]:color}})}/>{colors[k]}</label>)}</div>
       <div className="ce-row">背景{keys(textures).map(k=><button type="button" key={k} aria-pressed={p.texture===k} onClick={()=>edit({texture:k})}>{textures[k]}</button>)}</div>
       <div className="ce-row">
-        <label className="ce-file"><Upload size={14}/> 选择本地壁纸<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)void wallpaper(f);e.target.value=''}}/></label>
+        <label className="ce-file"><Upload size={14}/> 图片 / GIF / MP4<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,.mp4,.gif" onChange={e=>{const f=e.target.files?.[0];if(f)void wallpaper(f);e.target.value=''}}/></label>
         {p.photo&&<button type="button" onClick={()=>edit({photo:'',texture:'plain'})}>移除壁纸</button>}
         <button type="button" aria-pressed={p.tail} onClick={()=>edit({tail:!p.tail})}>非对称气泡</button>
         <button type="button" aria-pressed={p.flat} onClick={()=>edit({flat:!p.flat})}>无阴影</button>
@@ -473,7 +520,7 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
       <div className="ce-row">字体{keys(fonts).map(k=><button type="button" key={k} aria-pressed={p.font===k} onClick={()=>edit({font:k})}>{fonts[k]}</button>)}</div>
       <div className="ce-sliders">{keys(ranges).map(k=>{
         const [label,min,max]=ranges[k]
-        return <label key={k}>{label}<input type="range" aria-label={label} min={min} max={max} value={p[k]} onChange={e=>edit({[k]:Number(e.target.value)})}/><output>{p[k]}{['width','opacity','border','shadow','avatar','leading','midpoint','veil','offset'].includes(k)?'%':k==='angle'?'°':k==='weight'?'':'px'}</output></label>
+        return <label key={k}>{label}<input type="range" aria-label={label} min={min} max={max} value={p[k]} onChange={e=>edit({[k]:Number(e.target.value)})}/><output>{p[k]}{['chatAlpha','artAlpha','width','opacity','border','shadow','avatar','leading','midpoint','veil','offset'].includes(k)?'%':k==='angle'?'°':k==='weight'?'':'px'}</output></label>
       })}</div>
       </div></div></>}
     </>}

@@ -19,6 +19,38 @@ class VisualComposerTests(unittest.TestCase):
         draw.rectangle((874, 469, 922, 496), fill='green')
         self.app.click = Mock()
 
+    def test_search_hint_with_leading_weixin_caret(self):
+        idle = self.clear.copy()
+        d = ImageDraw.Draw(idle)
+        d.rectangle((100,51,123,61),fill='#888888')
+        active = idle.copy()
+        ImageDraw.Draw(active).rectangle((98,48,99,63),fill=(0,163,97))
+        self.assertEqual(vc.idle_search_field(active,self.frame)[0].tobytes(), vc.search_area(idle,self.frame).tobytes())
+        self.assertTrue(vc.idle_search_field(active,self.frame)[1])
+        ImageDraw.Draw(active).rectangle((141,51,142,62),fill='white')
+        self.assertIsNone(vc.idle_search_field(active,self.frame)[0])
+
+    def test_unfocused_search_cannot_type(self):
+        self.app.capture=Mock(return_value=self.clear)
+        self.app.post=Mock()
+        with patch.object(vc,'detect_frame',return_value=self.frame):
+            with self.assertRaises(vc.WrongConversation):
+                vc.search_target(self.app,self.frame,self.clear)
+        self.app.post.assert_not_called()
+
+    def test_full_directwrite_name_only(self):
+        for name in ['远山微霜','夏日冰雪','Orbit星空']:
+            mask=vc._name_mask(name,14)
+            title=Image.new('RGB',mask.size,'#232325')
+            title.paste((222,222,222),(0,0,*mask.size),mask)
+            self.assertTrue(vc.glyph_match(title,name,1))
+            self.assertFalse(vc.glyph_match(title,name[:-1],1))
+            self.assertFalse(vc.glyph_match(title,name[:-1]+'云',1))
+            self.assertFalse(vc.glyph_match(title,name+'云',1))
+            if not name.startswith('Orbit'):
+                with patch.object(vc,'lines',return_value=[(name[:-1],4)]):
+                    self.assertFalse(vc.label_matches(title,name[:-1],1))
+
     def test_restore_rechecks_only_the_title_before_typing(self):
         self.app.inspect = Mock(side_effect=[vc.WrongConversation('pending'), self.clear])
         self.app.verify_connection()

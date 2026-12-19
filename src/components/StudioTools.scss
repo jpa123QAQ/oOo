@@ -1,0 +1,32 @@
+html[data-custom-style][data-mode] #app .app-container .main-layout main.content,.studio-window{
+  isolation:isolate;position:relative;background:var(--bg-primary)!important;
+  &::before,.studio-motion{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:var(--custom-alpha);background:var(--custom-art);border-radius:inherit;overflow:hidden}
+  .studio-motion{background:var(--bg-primary);img,video{width:100%;height:100%;object-fit:cover;object-position:center var(--custom-offset)}
+    &::after{content:"";position:absolute;inset:0;background:var(--custom-veil)}}
+  .motion-error{position:absolute;right:16px;bottom:10px;z-index:4}
+  .studio-convo{background:var(--custom-chat)}
+}
+html[data-custom-style][data-mode] #app .app-container .main-layout main.content {
+  .chat-page, .message-area .message-content-wrapper,.message-area .message-list,.message-area .message-scroll-container,.message-area .message-list-container,.message-area .message-content,.message-area .wechat-composer{background:transparent!important}
+  .chat-page .message-area{background:var(--custom-chat)!important}
+}
+.personal-mini .personal-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+.style-identity img{width:72px;height:42px;object-fit:cover;border-radius:9px}
+.style-identity small{flex:1 1 180px;line-height:1.55;color:var(--text-secondary)}
+.style-live .live-rename{display:flex;align-items:center;gap:12px;padding-bottom:8px;input{flex:1;min-width:0;padding:7px 10px;background:var(--bg-primary);color:inherit;border-radius:10px;border:1px solid var(--border-color)}}
+.custom-editor .ce-swatches label button.studio-chip,.style-live .live-color button.studio-chip{width:28px!important;height:28px;padding:0;flex:none;cursor:pointer;border-radius:10px!important;border:1px solid color-mix(in srgb,var(--text-primary) 16%,transparent);background:var(--chip)!important;box-shadow:inset 0 1px #ffffff22}
+.studio-ink{position:fixed;z-index:2147483646;width:min(272px,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;box-sizing:border-box;color:var(--text-primary);background:color-mix(in srgb,var(--bg-secondary-solid,var(--bg-secondary)) 96%,transparent);backdrop-filter:blur(22px);border:1px solid var(--border-color);border-radius:20px;padding:14px 17px 17px;box-shadow:0 16px 46px #0307173d,inset 0 1px #fff1;font-size:13px;-webkit-app-region:no-drag;
+ header,section,div,label{display:flex;align-items:center;gap:8px}
+ header,div{justify-content:space-between}
+ button{cursor:pointer;display:grid;place-items:center;padding:0;width:24px;height:24px;color:inherit;background:transparent;border-radius:9px;border:0}
+ section{margin:12px 0;gap:10px}
+ i{width:52px;height:40px;border:1px solid var(--border-color);border-radius:12px}
+ input:not([type=range]){width:0;flex:1;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:11px;font:14px Consolas,monospace;color:inherit;padding:10px 12px;text-transform:uppercase}
+ div{gap:4px;margin:12px 0 18px}
+ div button{border:1px solid #9499a94a;height:20px;width:20px;border-radius:50%}
+ button:hover{transform:scale(1.09)}
+ label{margin-top:10px;font:12px Consolas,monospace}
+ output{width:28px;text-align:right}
+ input[type=range]{appearance:none;flex:1;min-width:0;height:8px;border-radius:9px;cursor:pointer}
+ input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;box-shadow:0 1px 4px #09152366;border:2px solid white;background:#dde3ee}
+}

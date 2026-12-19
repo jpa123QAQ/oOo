@@ -254,7 +254,11 @@ class WeChatConnection:
             except ClientUnavailable as error:
                 if not allow_select or error.reason == 'window-unavailable':
                     raise
-                if error.reason == 'conversation-mismatch' or attempt + 1 == len(delays):
+                # A painted Qt chat with no accessible controls on consecutive
+                # probes can go to the verified canvas without waiting 390 ms.
+                canvas_ready = (attempt >= 1 and error.reason == 'composer-not-exposed'
+                                and re.fullmatch(r'Qt[0-9]+QWindowIcon', str(window.ClassName)))
+                if canvas_ready or error.reason == 'conversation-mismatch' or attempt + 1 == len(delays):
                     if window.ClassName == CHAT_POPOUT_CLASS:
                         raise
                     return self.select_chat(auto, window, chat, foreground, error)

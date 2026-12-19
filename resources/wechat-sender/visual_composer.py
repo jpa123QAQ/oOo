@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import struct
+from uuid import UUID
 from ctypes import wintypes
 from dataclasses import dataclass
 from functools import lru_cache
@@ -285,6 +287,83 @@ def enabled(button):
     return green > red + 35 and green > blue + 18
 
 
+
+@lru_cache(maxsize=8)
+def _name_mask(name,px):
+    # Draw a complete Weixin label offscreen via DirectWrite. No window DC,
+    # message text, disk cache or contact-specific templates.
+    w,h=(len(name)+2)*px,3*px
+    face,mode,meas='Microsoft YaHei UI',2,0
+    H,I,F=ctypes.c_void_p,ctypes.c_int,ctypes.c_float
+    def method(obj,idx,r,*ts):
+        addr=ctypes.cast(obj,ctypes.POINTER(ctypes.POINTER(H)))[0][idx]
+        fn=ctypes.WINFUNCTYPE(r,H,*ts)(addr)
+        return lambda *args:fn(obj,*args)
+    def hr(x):
+        if x<0:raise OSError(hex(x&0xffffffff))
+    g=ctypes.WinDLL("gdi32")
+    def fn(n,r,*args):
+        f=getattr(g,n)
+        f.argtypes=args
+        f.restype=r
+        return f
+    dc=fn("CreateCompatibleDC",H,H)(None)
+    bits=H()
+    bmp=fn("CreateDIBSection",H,H,H,I,H,H,I)(dc,struct.pack('<IiiHHIIiiII',40,w,-h,1,32,0,0,0,0,0,0),0,ctypes.byref(bits),None,0)
+    factory,write,target,brush,fmt=[H() for _ in range(5)]
+    d2d,dw=ctypes.WinDLL('d2d1'),ctypes.WinDLL('dwrite')
+    try:
+        if not (dc and bmp and bits):raise OSError()
+        fn("SelectObject",H,H,H)(dc,bmp)
+        hr(d2d.D2D1CreateFactory(0,UUID("06152247-6f50-465a-9245-118bfd3b6007").bytes_le,None,ctypes.byref(factory)))
+        hr(dw.DWriteCreateFactory(0,UUID("b859ee5a-d838-4b5b-a2e8-1adc7d93db48").bytes_le,ctypes.byref(write)))
+        hr(method(factory,16,I,H,H)(struct.pack('<IIIffII',1,87,3,96.,96.,0,0),ctypes.byref(target)))
+        hr(method(target,57,I,H,H)(dc,struct.pack('<4i',0,0,w,h)))
+        hr(method(target,8,I,H,H,H)(struct.pack('<4f',1,1,1,1),None,ctypes.byref(brush)))
+        hr(method(write,15,I,ctypes.c_wchar_p,H,I,I,I,F,ctypes.c_wchar_p,H)(face,None,400,0,5,px,'zh-cn',ctypes.byref(fmt)))
+        method(target,34,None,I)(mode)
+        method(target,48,None)()
+        method(target,47,None,H)(struct.pack('<4f',0,0,0,1))
+        method(target,27,None,ctypes.c_wchar_p,I,H,H,H,I,I)(name,len(name),fmt,struct.pack('<4f',1,1,w,h),brush,0,meas)
+        hr(method(target,49,I,H,H)(None,None))
+        return Image.frombytes('RGB',(w,h),ctypes.string_at(bits,w*h*4),'raw','BGRX').convert('L')
+    finally:
+        for obj in (fmt,brush,target,write,factory):
+            if obj:method(obj,2,I)()
+        fn("DeleteDC",I,H)(dc)
+        if bmp:fn("DeleteObject",I,H)(bmp)
+def glyph_match(label, name, scale):
+    """Match complete CJK runs on Qt. Never match a partial OCR prefix."""
+    if (not re.fullmatch(r'[A-Za-z0-9\u4e00-\u9fff]{2,36}',name)
+            or not re.search(r'[\u4e00-\u9fff]',name)
+            or not .9 <= scale <= 2.5):
+        return False
+    try:
+        mask = _name_mask(name, round(14 * scale))
+    except (OSError, AttributeError, ValueError):
+        return False
+    background = Image.new('RGB',label.size,label.getpixel((0,0)))
+    raster = ImageChops.difference(label,background).convert('L')
+    # Match all columns, including every suffix, across dark / selected rows.
+    gate = [0 if x < 10 else 255 for x in range(256)]
+    a,b = (im.point(gate).getbbox() for im in (raster, mask))
+    if not a or not b or a[0]<=0 or a[1]<=0 or a[2]>=label.width or a[3]>=label.height:
+        return False
+    actual,expected = raster.crop(a),mask.crop(b)
+    if actual.size != expected.size:
+        return False
+    delta = ImageChops.difference(ImageOps.autocontrast(actual),ImageOps.autocontrast(expected))
+    han = all('\u4e00' <= c <= '\u9fff' for c in name)
+    return (delta.getextrema()[1] <= (30 if han else 85)
+            and sum(delta.tobytes()) <= (4 if han else 9)*delta.width*delta.height)
+
+
+def extra_han_columns(bounds, name, scale):
+    # WinRT can silently drop a complex final character, even on repeated reads.
+    return (re.fullmatch(r'[\u4e00-\u9fff]+', name)
+            and bounds[2] - bounds[0] > round((len(name)*14 + 7)*scale))
+
+
 def label_matches(title, name, scale):
     # Always include the complete run of ink. Never trim a detected suffix to
     # the expected name length or accept a substring of the OCR result.
@@ -295,6 +374,10 @@ def label_matches(title, name, scale):
     if (x <= 0 or y <= 0 or right >= title.width or bottom >= title.height
             or not 4 * scale <= bottom - y <= 26 * scale):
         return False
+    if extra_han_columns(bounds, name, scale):
+        return False
+    if glyph_match(title, name, scale):
+        return True
     cropped = title.crop(bounds)
     padded = ImageOps.expand(cropped, border=round(10 * scale), fill=title.getpixel((0, 0)))
     # A sparse title bar can make WinRT lose the first glyph. Keep the
@@ -384,6 +467,10 @@ def verify_title(image, frame, name):
             or bounds[1] <= 0 or bounds[2] >= title.width or bounds[3] >= title.height
             or not frame.px(4) <= bounds[3] - bounds[1] <= frame.px(26)):
         raise WrongConversation('暂时读不到微信聊天标题，请展开目标聊天后重新核对。')
+    if extra_han_columns(bounds, name, frame.scale):
+        raise WrongConversation("微信会话标题比目标名称更长，未发送。")
+    if glyph_match(title, name, frame.scale):
+        return
     # Keep the existing full-width read for long titles. Full-name equality
     # remains mandatory at every size, including after the draft is written.
     full = lines(title, 2 / frame.scale)
@@ -437,8 +524,15 @@ def session_rows(image, frame):
 def visible_session(image, frame, name):
     if not name or re.search(r'\s|…|\.\.\.', name):
         raise WrongConversation('无法完整核对会话名称，请在微信确认收件人。')
-    found = [point for point, label in session_rows(image, frame)
-             if label_matches(label, name, frame.scale)]
+    def plausible(label):
+        # A full-size Chinese name cannot fit inside a much shorter run.
+        # Do not discard narrower Latin text or change the verification crop.
+        if re.fullmatch(r'[\u4e00-\u9fff]+', name):
+            bounds = ink(label)
+            if not bounds or bounds[2]-bounds[0] < frame.px(12*(len(name)-1)):
+                return False
+        return label_matches(label, name, frame.scale)
+    found = [point for point, label in session_rows(image, frame) if plausible(label)]
     if not found:
         return None
     if len(found) != 1:
@@ -754,22 +848,61 @@ def search_area(image, frame):
     return image.crop((px(96),px(44),frame.left-px(62),px(68)))
 
 
-def open_local_search(composer, frame):
-    before = composer.capture()
-    field = search_area(before, frame)
-    bounds = ink(field)
+def idle_search_field(image, frame):
+    """Normalize only the 4.2 leading caret adjacent to the empty search hint."""
+    field = search_area(image, frame)
     px = frame.px
-    if (not bounds or bounds[2] > px(32) or field.width < px(84)
-            or not matches_text(field.crop((0,0,px(38),field.height)), '搜索', frame.scale)
-            or enabled(frame.button(before))
-            or ink(without_caret(frame.draft(before), frame.scale))):
-        raise WrongConversation('微信搜索框不可用或已有输入，请核对微信当前页面。')
+    if field.width < px(84):
+        return None, False
+    focused = False
+    # A hint glyph can touch the caret at 100% scaling. Test the two
+    # legitimate edges, without discarding a single character pixel.
+    for end in (px(5),px(4)):
+        prefix = field.crop((0, 0, end, field.height))
+        clean = without_caret(prefix, frame.scale)
+        if clean is not prefix:
+            field.paste(clean, (0, 0))
+            focused = True
+            break
+    bounds = ink(field)
+    if not bounds or bounds[0] < px(2) or bounds[2] > px(32):
+        return None, False
+    return field, focused
+
+
+def check_search_frame(image, frame, original):
+    if (detect_frame(image, frame.scale) != frame
+            or frame.title(image).tobytes() != frame.title(original).tobytes()
+            or enabled(frame.button(image))
+            or ink(without_caret(frame.draft(image), frame.scale))):
+        raise WrongConversation('微信页面或草稿已变化，未开始搜索。')
+
+
+def open_local_search(composer, frame, original):
+    before = composer.capture()
+    check_search_frame(before, frame, original)
+    field, _ = idle_search_field(before, frame)
+    px = frame.px
+    if field is None or not matches_text(field.crop((0, 0, px(38), field.height)), '搜索', frame.scale):
+        raise WrongConversation('微信搜索栏已有内容或未显示「搜索」，请清空搜索栏后重试。')
     now = composer.capture()
-    if (detect_frame(now,frame.scale)!=frame or search_area(now,frame).tobytes()!=field.tobytes()
-            or frame.title(before).tobytes()!=frame.title(now).tobytes()):
-        raise WrongConversation('微信页面已变化，未开始搜索。')
-    composer.click((px(119),px(55)))
-    time.sleep(.38)
+    check_search_frame(now, frame, original)
+    current, focused = idle_search_field(now, frame)
+    if current is None or current.tobytes() != field.tobytes():
+        raise WrongConversation('微信搜索栏发生变化，未开始搜索。')
+    if focused:
+        return
+    composer.click((px(119), px(55)))
+    deadline = time.monotonic() + 1.15
+    while time.monotonic() < deadline:
+        time.sleep(.065)
+        now = composer.capture()
+        check_search_frame(now, frame, original)
+        current, focused = idle_search_field(now, frame)
+        if focused and current is not None and matches_text(
+                current.crop((0, 0, px(38), current.height)), '搜索', frame.scale):
+            return
+    raise WrongConversation('未确认微信搜索栏获得焦点，未输入内容。')
 
 
 def query_matches(image, frame, name):
@@ -783,7 +916,7 @@ def search_target(composer, frame, original):
     if len(name)>36 or any(not c.isprintable() or ord(c)>65535 for c in name):
         raise WrongConversation('名称过长或含特殊字符，请打开目标会话。')
     px = frame.px
-    open_local_search(composer, frame)
+    open_local_search(composer, frame, original)
     first = composer.capture()
     if (frame.title(original).tobytes()!=frame.title(first).tobytes()
             or enabled(frame.button(first)) or ink(without_caret(frame.draft(first),frame.scale))):
