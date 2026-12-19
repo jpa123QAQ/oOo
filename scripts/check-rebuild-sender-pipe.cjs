@@ -119,3 +119,17 @@ test('partial ready lines are buffered and a replaced worker identity fails clos
   t.child.stdout.emit('data','ue,"protocol":2,"processId":77}\n');assert.equal(t.writes.length,1)
   t.reply({success:true,processId:88});assert.equal((await connect).success,false);assert.equal(t.stats().stops,1)
 })
+
+test('a matching draft stays pending until an explicit confirmation request',async()=>{
+  const t=fixture();t.ready()
+  const first=t.api.request('send','6767676767')
+  assert.equal(t.writes[0].confirmDraft,undefined)
+  t.reply({success:false,matchingDraft:true,mode:'direct'})
+  assert.equal((await first).matchingDraft,true)
+  assert.equal(t.writes.length,1)
+  const next=t.api.request('send','6767676767',{confirmDraft:true})
+  assert.equal(t.writes[1].confirmDraft,true)
+  t.reply({success:true})
+  assert.equal((await next).success,true)
+  t.api.close()
+})

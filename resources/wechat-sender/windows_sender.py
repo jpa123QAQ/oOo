@@ -134,6 +134,10 @@ def genuine_wechat(control):
         kernel.CloseHandle(handle)
 
 
+class MatchingDraft(SubmissionNotAttempted):
+    pass
+
+
 class WeChatConnection:
     def __init__(self):
         self.chat = ''
@@ -142,6 +146,18 @@ class WeChatConnection:
         self.mode = None
         self.canvas = False
         self.staged = None
+        self.confirmation = None
+        self.confirming = None
+
+    def review_draft(self, text, signature):
+        identity = (self.client_pid, self.client_hwnd, self.chat,
+                    hashlib.sha256(text.encode('utf8')).digest(), signature)
+        if self.confirming is not None:
+            if self.confirming[0] != identity or time.monotonic() >= self.confirming[1]:
+                raise SubmissionNotAttempted('微信草稿、窗口或会话已变化，请重新核对。')
+            return
+        self.confirmation = (identity, time.monotonic()+30)
+        raise MatchingDraft('微信已有相符草稿。请核对收件人和内容，确认后直接发送已有草稿。')
 
     def window(self, auto):
         if self.client_hwnd:
@@ -310,11 +326,18 @@ class WeChatConnection:
             # Never retype, consume an unrelated draft or retry after a click.
             key = (pid, hwnd, self.chat, hashlib.sha256(text.encode('utf-8')).digest())
             pending, self.staged = self.staged, None
-            if pending and pending[0] == key and time.monotonic() < pending[1]:
-                from visual_composer import enabled
-                snapshot = composer.inspect()
-                if enabled(composer.frame.button(snapshot)):
+            snapshot = composer.inspect()
+            from visual_composer import enabled
+            if enabled(composer.frame.button(snapshot)):
+                if not self.confirming and pending and pending[0] == key and time.monotonic() < pending[1]:
                     return composer.submit_verified(text)
+                signature = composer.existing_text(snapshot, text)
+                if signature is None:
+                    raise SubmissionNotAttempted('微信有其他草稿，或内容无法完整核对。已保留原内容，未发送。')
+                self.review_draft(text, signature)
+                return composer.submit_verified(text, verified_image=snapshot)
+            if self.confirming:
+                raise SubmissionNotAttempted('微信草稿已消失或发送按钮未启用，未重复写入。')
             composer.prepare(text)
             return composer.submit_verified(text)
         except PendingSubmission as error:
@@ -366,7 +389,17 @@ class WeChatConnection:
                 raise ValueError('微信输入框未能确认当前草稿状态。')
             time.sleep(DRAFT_CHECK_INTERVAL)
 
-    def send(self, text, attachment=None):
+    def send(self, text, attachment=None, *, confirm=False):
+        previous, self.confirmation = self.confirmation, None
+        if confirm and (not previous or attachment is not None or time.monotonic() >= previous[1]):
+            raise SubmissionNotAttempted('草稿确认已失效，请重新核对。')
+        self.confirming = previous if confirm else None
+        try:
+            return self._send(text, attachment)
+        finally:
+            self.confirming = None
+
+    def _send(self, text, attachment=None):
         import uiautomation as auto
         if not self.chat or not self.client_hwnd:
             raise WeChatClientChanged('微信连接已断开。')
@@ -404,11 +437,17 @@ class WeChatConnection:
         writer = value_pattern(editor)
         if writer is None or button_action(button) is None:
             raise ClientUnavailable('controls-unavailable', '微信控件已变化，草稿已保留。')
-        if nonempty_draft_values(editor):
-            raise SubmissionNotAttempted('微信输入框已有草稿，当前文字已保留。')
-        assert_foreground(foreground)
-        writer.SetValue(text, waitTime=0)
-        self.wait_for_value(text, foreground, 2.0)
+        drafts = nonempty_draft_values(editor)
+        if drafts:
+            if drafts != {text}:
+                raise SubmissionNotAttempted('微信输入框已有不同草稿，已保留原内容。')
+            self.review_draft(text, 'uia')
+        elif self.confirming:
+            raise SubmissionNotAttempted('微信草稿已消失，未重复写入。')
+        else:
+            assert_foreground(foreground)
+            writer.SetValue(text, waitTime=0)
+            self.wait_for_value(text, foreground, 2.0)
 
         editor, button = self.controls(self.chat)
         action = button_action(button)
@@ -788,7 +827,7 @@ def run():
             elif method == 'status':
                 message = connection.status()
             elif method == 'send':
-                message = connection.send(request.get('text'), request.get('attachment'))
+                message = connection.send(request.get('text'), request.get('attachment'), confirm=request.get('confirmDraft') is True)
             else:
                 raise ValueError('未知操作。')
             response = {'id': request_id, 'success': True, 'message': message, 'processId': os.getpid(),
@@ -799,6 +838,8 @@ def run():
             # recovery checks; a dead helper is detected by its pipe instead.
             disconnected = isinstance(error, WeChatClientChanged) or (method == 'status' and not connection.chat) or (method != 'status' and not isinstance(error, ValueError))
             response = {'id': request_id, 'success': False, 'error': str(error) if isinstance(error, ValueError) else '微信控件暂时不可读（' + type(error).__name__ + '），正在复查连接。', 'uncertain': isinstance(error, SubmissionUnknown), 'disconnected': disconnected}
+            if isinstance(error, MatchingDraft):
+                response['matchingDraft'] = True
             if isinstance(error, ClientUnavailable):
                 response.update(reason=error.reason, recovering=method in ('status', 'send'))
         if method in ('connect', 'status', 'send') and connection.mode in ('direct', 'draft', 'window'):

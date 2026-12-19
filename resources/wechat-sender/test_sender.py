@@ -40,6 +40,30 @@ class SenderTests(unittest.TestCase):
         self.connection.locate = Mock(return_value=(self.editor, self.button))
         self.connection.controls = Mock(return_value=(self.editor, self.button))
 
+    def test_matching_draft_confirmation_is_explicit_bound_and_single_use(self):
+        from windows_sender import MatchingDraft
+        self.value.Value = '6767676767'
+        with self.assertRaises(MatchingDraft):
+            self.connection.send(self.value.Value)
+        self.invoke.assert_not_called()
+        self.assertIn('客户端',self.connection.send('6767676767',confirm=True))
+        with self.assertRaises(SubmissionNotAttempted):
+            self.connection.send('6767676767',confirm=True)
+        self.value.SetValue.assert_not_called()
+        self.invoke.assert_called_once()
+
+    def test_change_or_removal_during_review_never_writes_or_submits(self):
+        from windows_sender import MatchingDraft
+        for changed in ('','changed','text '):
+            self.value.Value='text'
+            with self.assertRaises(MatchingDraft):
+                self.connection.send('text')
+            self.value.Value=changed
+            with self.assertRaises(SubmissionNotAttempted):
+                self.connection.send('text',confirm=True)
+        self.value.SetValue.assert_not_called()
+        self.invoke.assert_not_called()
+
     def test_background_send_confirms_draft_and_invokes_once_without_focusing(self):
         self.assertIn('客户端', self.connection.send(' 中文\n🙂 '))
         self.value.SetValue.assert_called_once_with(' 中文\n🙂 ', waitTime=0)

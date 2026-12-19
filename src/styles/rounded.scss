@@ -1,0 +1,121 @@
+// Four sizes for nested surfaces. User style values, including zero, take precedence.
+:root {
+  --curve-panel: var(--custom-radius, clamp(16px, var(--edition-radius, 20px), 24px));
+  --curve-control: var(--custom-control, clamp(10px, calc(var(--curve-panel) - 6px), 15px));
+  --curve-small: min(10px, var(--curve-control));
+  --curve-window: max(21px, calc(var(--curve-panel) + 5px));
+}
+html[data-mode] {
+  // Keep the drag strip and Windows frame rectangular. Round the two work surfaces inside it.
+  #app .app-container {
+    .title-window-control-btn, .title-sidebar-toggle {border-radius:10px}
+    .main-layout {
+      min-height:0;
+      > .sidebar, > main.content {border-radius:var(--curve-panel)}
+      > .sidebar {
+        border-right-color:transparent;
+        .nav-menu {scroll-padding-block:12px;scrollbar-color:color-mix(in srgb,var(--text-secondary) 17%,transparent) transparent;scrollbar-width:thin}
+        .nav-menu:hover {scrollbar-color:color-mix(in srgb,var(--text-secondary) 38%,transparent) transparent}
+        .nav-item {border-radius:var(--curve-control)}
+      }
+    }
+  }
+  &:not([data-interface-style='lens'],[data-interface-style='rhine-lab']) #app .app-container .main-layout {
+    padding:7px;gap:7px;
+    @media(max-width:980px),(max-height:720px){padding:4px;gap:4px}
+  }
+
+  // Round interactive surfaces without changing hit areas or the shape of switches and dots.
+  #app, .settings-modal-overlay, .studio-dialog {
+    :is(.btn,.icon-btn,.mode-btn,.tab-btn,.preset-chip,.timeline-mode-chip,.biz-health-filter,
+        .chat-analysis-back,.chat-analysis-current-trigger,.feed-my-timeline-entry,.author-trigger-btn,
+        .search-comments-toggle-btn,.contact-main-btn,.folder-btn,.composer-connect,.contact-type,
+        .ce-title,.studio-brief button,.advanced-nav button,.advanced-content button,.stream-toolbar button,
+        .agent-topbar button:not([role=switch]),.spatial-tasks kbd,.relationship-ranges button) {
+      border-radius:var(--curve-small);
+    }
+    :is(.session-item,.contact-item,.quote-layout-card,.form-group input:not([type=range],[type=checkbox],[type=radio]),
+        .transfer-form input,.transfer-form select,.advanced-search,.form-group textarea,.form-group select,
+        .search-box,.search-input,.group-analytics-page input[type=text],.contact-select,.date-input,.sns-filter-panel input[type=text],.search-bar input,
+        .agent-studio-suggestions button,.session-header-panel,.report-card button) {
+      border-radius:var(--curve-control);
+    }
+    :is(.form-group,.custom-editor,.interface-style-card,.settings-section,.theme-mode-toggle,
+        .stat-card,.dashboard-card,.advanced-card,.kpi-card,.report-section,.account-card,.backup-card,
+        .stream-toolbar,.task-archive-card,.spatial-card,.session-table-container,.export-top-bar,
+        .clone-composer,.composer-surface,.timeline-card,.relationship-card,.relationship-picker,
+        .clone-panel,.sns-post-item,.studio-shortcut,.attachment-card,.file-message,.calendar-panel) {
+      border-radius:var(--curve-panel);
+    }
+    .avatar-component.rounded {border-radius:var(--custom-avatar,28%)}
+    .skeleton-line {border-radius:10px}
+    .chat-page:not(.standalone) {
+      border-radius:var(--curve-panel);
+      .session-sidebar,.message-area {border-radius:var(--curve-panel);border-right:0}
+      .message-header {border-radius:var(--curve-panel);border-bottom-color:transparent}
+      .composer-surface textarea {border-radius:var(--curve-control)}
+    }
+    .settings-page {
+      border-radius:var(--curve-window);
+      .settings-tabs {border-radius:var(--curve-window) 0 0 var(--curve-window)}
+      .tab-btn::before {display:none}
+      .form-group {border-color:var(--quiet-edge,var(--border-color))}
+      .form-group:has(#wechat-composer-hint) {
+        background:var(--card-bg);
+        padding:18px 20px;
+        display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 14px;align-items:center;
+        > label, > span {grid-column:1;margin:0}
+        .log-toggle-line {
+          grid-column:2;grid-row:1/3;display:flex;align-items:center;gap:10px;
+          margin:0;border:none;min-height:0;padding:0;background:transparent;
+          .switch {margin:0}
+        }
+      }
+      .style-miniature, .personal-mini {border-radius:var(--curve-control)}
+      .style-miniature .mini-cell {border-radius:var(--curve-small)}
+      .settings-content {scrollbar-color:color-mix(in srgb,var(--text-secondary) 19%,transparent) transparent}
+    }
+    .rebuild-advanced .advanced-nav {
+      border-radius:var(--curve-panel);border:1px solid var(--quiet-edge);margin:12px 0 12px 12px;
+      padding-block:20px;overflow:auto;
+      button {border-radius:var(--curve-control);margin-bottom:3px}
+    }
+    .transfer-inline {align-items:end}
+    .transfer-inline button{min-height:38px}
+    .advanced-content .advanced-card {border-color:var(--quiet-edge)}
+    .session-table-container .checkbox-btn {border-radius:6px}
+    .export-top-bar, .export-top-bar .top-bar-left {flex-wrap:wrap;row-gap:8px}
+    .export-top-bar .layout-pills {
+      border-radius:calc(var(--curve-small) + 4px);
+      .pill-btn {border-radius:var(--curve-small)}
+      .pill-btn.active {color:var(--on-primary,var(--bg-primary));box-shadow:none}
+    }
+    .export-top-bar :is(.path-btn,.open-folder-btn,.global-settings-btn) {border-radius:var(--curve-small)}
+    :is(.contacts-panel,.sns-filter-panel,.insight-filter-panel,.biz-account-list,.biz-health-panel,.biz-empty-state,
+        .agent-topbar,.agent-main,.agent-page .surface,.surface:has(>.agent-topbar),.clone-header,.clone-transcript,.clone-composer textarea,
+        .feed-header,.st-top-filter,.st-header-row) {border-radius:var(--curve-panel)}
+    :is(.contacts-page,.sns-page-layout,.analytics-hub,.annual-report-page,.resources-page,.relationship-analysis,
+        .insight-inbox-page,.export-v2-page,.my-footprint-page,.backup-page,.account-management-page) {
+      border-radius:var(--curve-panel);
+    }
+  }
+  // Portals are outside #app. No clipping on overlays or menus with submenus.
+  :is(.picker-dropdown,.context-menu,.select-dropdown,.chat-analysis-menu,.session-tools-menu,.function-menu,
+      .ai-themed-picker-popover,.agent-style-popover,.agent-mention-popover,.agent-model-selector-popover,
+      .agent-memory-menu-popover,.export-date-range-time-dropdown,.group-summary-calendar-popover,
+      .batch-progress-toast,.insight-copy-toast,.toast,.popover-content,[role=menu]) {
+    border-radius:var(--curve-panel);
+    :is([role=menuitem],.menu-item,.context-menu-item,.chat-analysis-menu-item,.option) {border-radius:var(--curve-small)}
+  }
+  :is(.modal-content,.batch-modal-content,.settings-inline-modal,.contact-sns-dialog,.agent-memory-dialog,
+      .member-modal,.message-info-modal,.resource-dialog,.insight-log-dialog,.jump-date-modal,.debug-dialog,
+      .export-dialog,.export-date-range-dialog,.agreement-modal,.sns-confirm-dialog,.sns-protect-dialog,
+      .update-dialog,.voice-transcribe-dialog,.window-close-dialog,.studio-dialog) {border-radius:var(--curve-window)}
+}
+
+@media (max-width:1120px) {
+  html[data-mode] #app .export-top-bar .top-bar-left {
+    gap:8px;min-width:0;
+    .layout-selector,.layout-pills {flex-wrap:wrap;gap:3px}
+  }
+}

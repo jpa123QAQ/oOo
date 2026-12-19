@@ -110,3 +110,11 @@ html[data-interface-style='default'] {
   .mini-heading,.mini-line{background:#c2dbfbba}
   .mini-cell {background:#b1cefd38}
 }
+
+html[data-mode=light][data-interface-style=default]:not([data-custom-style]) #app .app-container .spatial-tasks {
+  .spatial-stage {background:radial-gradient(ellipse at 50% 40%,#fff9,transparent 67%),linear-gradient(125deg,#e0e9f9e8,#cdddf4be),url('/starlight.webp') center/cover;border-color:var(--star-edge)}
+  .spatial-stepper,.spatial-stepper :is(span,i,button),.spatial-stage .orbital-field {color:var(--text-secondary)}
+  .spatial-stepper button {background:#ffffffba;border-color:var(--star-edge)}
+  .spatial-stepper button:hover {background:var(--bg-hover)}
+  .spatial-card {box-shadow:0 12px 36px #344d7721}
+}

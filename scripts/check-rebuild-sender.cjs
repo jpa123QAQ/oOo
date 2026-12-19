@@ -272,3 +272,52 @@ test('native file grants cannot cross chat or owner, inject a path, mix text, or
   t.coordinator.close()
 })
 
+
+test('rapid messages share one discovery but validate names and reject duplicate requests',async()=>{
+  let count=0,duplicate=false
+  const t=setup({sessions:async()=>{count++;return [{username:'friend',displayName:'演示'},...(duplicate?[{username:'other',displayName:'演示'}]:[])]}})
+  let binding=await t.coordinator.connect(1,'friend',{allowSelection:true})
+  for(let i=0;i<20;i++){
+    const result=await t.coordinator.send(1,{session:'friend',token:binding.token,text:'test',requestId:'request-'+i})
+    assert.equal(result.success,true)
+    binding=await t.coordinator.connect(1,'friend',{allowSelection:true,warmToken:binding.token})
+  }
+  assert.equal(t.calls.filter(c=>c.method==='connect').length,1)
+  assert.equal(t.calls.filter(c=>c.method==='send').length,20)
+  assert.equal(count,21)
+  assert.equal((await t.coordinator.send(1,{session:'friend',token:binding.token,text:'test',requestId:'request-0'})).success,false)
+  duplicate=true
+  assert.equal((await t.coordinator.connect(1,'friend',{allowSelection:true,warmToken:binding.token})).success,false)
+  t.coordinator.close()
+})
+test('warm path requires a live transport, stable identity and a fresh proof',async()=>{
+  let opens=0, searches=0, alive=true, name='A'
+  const t=setup({sessions:async()=>[{username:'friend',displayName:name}],open(){opens++;return {
+    alive:()=>alive,close(){},async request(method){if(method==='connect')searches++;return {success:true}}
+  }}})
+  let r=await t.coordinator.connect(1,'friend')
+  const next=()=>t.coordinator.connect(1,'friend',{allowSelection:true,warmToken:r.token})
+  name='B';r=await next()
+  assert.equal(searches,2)
+  t.coordinator.connections.get(1).verifiedAt-=13000
+  r=await next()
+  assert.equal(searches,3)
+  alive=false;r=await next()
+  assert.equal(opens,2);assert.equal(searches,4)
+  t.coordinator.close()
+})
+test('sending during focus check retains the helper and revalidates before send',async()=>{
+  let finish,opens=0,closed=0
+  const t=setup({open(){opens++;return {close(){closed++},async request(method){
+    if(method==='status')return new Promise(resolve=>{finish=resolve})
+    return {success:true}
+  }}}})
+  const r=await t.coordinator.connect(1,'friend')
+  const pending=t.coordinator.status(1,{session:'friend',token:r.token})
+  const connect=t.coordinator.connect(1,'friend',{allowSelection:true,warmToken:r.token})
+  finish({success:true})
+  await pending
+  assert.equal((await connect).success,true)
+  assert.equal(opens,1);assert.equal(closed,0)
+  t.coordinator.close()
+})

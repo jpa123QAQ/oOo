@@ -604,7 +604,33 @@ class CanvasComposer:
                 break
             time.sleep(.07)
             image = self.inspect()
-        raise VisualUnavailable('微信已有草稿或输入框状态不明，未写入文字。')
+        if enabled(self.frame.button(image)):
+            raise VisualUnavailable('微信输入框已有内容，请先核对草稿。原内容已保留。')
+        raise VisualUnavailable('暂时看不清微信输入框，未写入内容。请展开微信并关闭输入区浮层。')
+
+    def existing_text(self, image, text):
+        # A visual match can only offer confirmation. Never infer consent
+        # from a nonempty editor, remove whitespace or allow partial lines.
+        if not text or len(text)>160 or any(ch.isspace() or not ch.isprintable() for ch in text):
+            return None
+        frame = self.frame
+        draft = without_caret(frame.draft(image), self.scale)
+        bounds = ink(draft)
+        if not bounds or not enabled(frame.button(image)):
+            return None
+        x,y,r,b = bounds
+        if (x > frame.px(20) or y > frame.px(24) or b-y > frame.px(26)
+                or r >= draft.width-frame.px(6) or b >= draft.height-frame.px(3)):
+            return None
+        if not reads_message(draft, text, self.scale):
+            return None
+        # Include the layout, recipient and full draft pixels, excluding
+        # only the known green insertion caret. Do not store an image.
+        import hashlib
+        signature = hashlib.sha256(repr(frame).encode())
+        for area in (frame.title(image),draft,frame.button(image)):
+            signature.update(area.tobytes())
+        return signature.digest()
 
     def prepare(self, text):
         if not text or len(text) > 160 or any(not ch.isprintable() or ord(ch) > 0xffff for ch in text):
@@ -626,8 +652,8 @@ class CanvasComposer:
                 return new
 
 
-    def submit_verified(self, text):
-        image = self.inspect()
+    def submit_verified(self, text, *, verified_image=None):
+        image = verified_image if verified_image is not None else self.inspect()
         frame = self.frame
         if not enabled(frame.button(image)):
             raise VisualUnavailable('微信发送按钮尚未启用，请检查草稿。')

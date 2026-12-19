@@ -240,9 +240,9 @@ export class BizService {
       const contactsRes = await wcdbService.execQuery(
         'contact',
         null,
-        "SELECT username, nick_name, remark, alias, local_type, delete_flag, verify_flag, flag FROM contact WHERE username LIKE 'gh_%'"
+        "SELECT username, nick_name, remark, alias, local_type FROM contact WHERE username LIKE 'gh_%'"
       )
-      if (!contactsRes.success || !Array.isArray(contactsRes.rows)) return empty
+      if (!contactsRes.success || !Array.isArray(contactsRes.rows) || !contactsRes.rows.length) return empty
 
       const bizInfoRes = await wcdbService.execQuery('contact', null, 'SELECT username, type FROM biz_info')
       const typeMap: Record<string, number> = {}

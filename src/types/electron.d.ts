@@ -6,6 +6,7 @@ export type WeChatSenderReason = 'window-unavailable' | 'composer-not-exposed' |
 export type WeChatSenderMode = 'direct' | 'draft' | 'window'
 
 interface WeChatSenderResult {
+  matchingDraft?: boolean
   success: boolean
   token?: string
   mode?: WeChatSenderMode
@@ -781,9 +782,9 @@ export interface ElectronAPI {
   wechatSender: {
     pick(session: string, kind: 'image' | 'file'): Promise<{id?: string; name?: string; size?: number; error?: string}>
     clearAttachment(id: string): Promise<void>
-    connect(session: string, allowSelection?: boolean): Promise<WeChatSenderResult>
+    connect(session: string, allowSelection?: boolean, warmToken?: string): Promise<WeChatSenderResult>
     status(input: { session: string; token: string }): Promise<WeChatSenderResult>
-    send(input: { session: string; token: string; requestId: string; text?: string; attachmentId?: string }): Promise<WeChatSenderResult>
+    send(input: { session: string; token: string; requestId: string; text?: string; attachmentId?: string; confirmDraft?: boolean }): Promise<WeChatSenderResult>
     disconnect(reuse?: boolean): Promise<{ success: boolean }>
   }
   chat: {

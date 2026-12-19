@@ -1,7 +1,8 @@
+import { sections, info, groups, routeModule, ModuleScene, type ModuleId } from './studioModules'
 import {createPortal} from 'react-dom'
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useRef, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { create } from 'zustand'
-import { Check, ChartNoAxesColumn, Image as ImageIcon, MessageCircle, Send, Sparkles, Sun, Moon, LayoutGrid, Maximize2, Minimize2, Palette, RotateCcw, ChevronDown, Plus, Copy, Trash2, Download, Upload } from 'lucide-react'
+import { ArrowLeftRight, PanelRightClose, Check, ChartNoAxesColumn, Image as ImageIcon, MessageCircle, Send, Sparkles, Sun, Moon, LayoutGrid, Maximize2, Minimize2, Palette, RotateCcw, ChevronDown, Plus, Copy, Trash2, Download, Upload } from 'lucide-react'
 import './CustomAppearance.scss'
 
 const storageKey = 'ooo.appearance.1'
@@ -15,6 +16,8 @@ const fonts = {system:'系统默认',sans:'微软雅黑',serif:'宋体',mono:'�
 const faces = {system:'system-ui, sans-serif', sans:'"Microsoft YaHei UI", sans-serif',serif:'"Noto Serif SC", SimSun, serif',mono:'Consolas, monospace'}
 const textures = {plain:'纯色',halo:'柔光',dots:'微点',sky:'星空',galaxy:'星系',gradient:'三色渐变',photo:'我的壁纸'}
 const ranges = {
+  control:['按钮圆角',0,24,12], uiSize:['界面字号',12,18,14], gap:['卡片间距',6,24,12],
+  fade:['面板模糊',0,26,0], row:['列表留白',4,16,9],
   radius:['面板圆角',0,32,16], bubble:['气泡圆角',0,32,18], size:['聊天字号',12,24,15],
   space:['气泡内距',5,18,10], width:['气泡宽度',50,95,72], opacity:['面板不透明度',60,100,92],
   border:['边线强度',0,45,13], shadow:['阴影浓度',0,35,8], density:['导航间距',0,12,3],
@@ -23,13 +26,15 @@ const ranges = {
   avatar:['头像圆角',0,50,28], weight:['字重',300,800,400], railWidth:['导航栏宽度',174,258,200]
 } as const
 type Range = keyof typeof ranges
-type Profile = Record<Range,number> & typeof palettes & {font:keyof typeof fonts; texture:keyof typeof textures; name:string; photo:string; tail:boolean; flat:boolean}
+type BaseStyle = Record<Range,number> & typeof palettes & {font:keyof typeof fonts; texture:keyof typeof textures; name:string; photo:string; tail:boolean; flat:boolean}
+type Override = Partial<Omit<BaseStyle,Mode|'name'>> & Partial<Record<Mode,Partial<typeof palettes.light>>>
+type Profile = BaseStyle & {modules?:Partial<Record<ModuleId,Override>>}
 const keys = <T extends object>(obj:T) => Object.keys(obj) as Array<keyof T>
 function defaults():Profile {
   return {...structuredClone(palettes),font:'system',texture:'halo',name:'未命名',photo:'',tail:false,flat:false,
     ...Object.fromEntries(keys(ranges).map(k=>[k,ranges[k][3]]))} as Profile
 }
-function clean(value:unknown) {
+function cleanBase(value:unknown) {
   const p=defaults()
   if (!value || typeof value!=='object') return p
   const v=value as Profile
@@ -48,6 +53,47 @@ function clean(value:unknown) {
   p.flat=v.flat===true
   p.tail=v.tail===true
   return p
+}
+function resolve(p:Profile,id:ModuleId):Profile{
+  const patch=p.modules?.[id]
+  return patch?{...p,...patch,light:{...p.light,...patch.light},dark:{...p.dark,...patch.dark}}:p
+}
+function clean(value:unknown):Profile{
+  const base=cleanBase(value)
+  const modules=(value as Profile)?.modules
+  if(!modules||typeof modules!=='object')return base
+  for(const [,,id] of sections){
+    const raw=modules[id]
+    if(!raw||typeof raw!=='object')continue
+    const safe=cleanBase(raw)
+    const patch:Override={}
+    for(const k of [...keys(ranges),'font','texture','tail','flat','photo'] as const){
+      if(Object.prototype.hasOwnProperty.call(raw,k)&&safe[k]===raw[k])Object.assign(patch,{[k]:safe[k]})
+    }
+    for(const m of keys(palettes))for(const key of keys(colors)){
+      if(raw[m]?.[key]===safe[m][key]) (patch[m]??={})[key]=safe[m][key]
+    }
+    if(Object.keys(patch).length)(base.modules??={})[id]=patch
+  }
+  return base
+}
+function patchProfile(base:Profile,id:ModuleId|null,patch:Override):Profile{
+  if(!id)return {...base,...patch,light:{...base.light,...patch.light},dark:{...base.dark,...patch.dark}}
+  const prior=base.modules?.[id]
+  const next={...prior,...patch}
+  for(const mode of keys(palettes))if(patch[mode])next[mode]={...prior?.[mode],...patch[mode]}
+  return {...base,modules:{...base.modules,[id]:next}}
+}
+function photos(profile:Profile) {
+  return [profile,...Object.values(profile.modules??{})].filter(layer=>layer.photo)
+}
+function exportable(p:Profile,include:boolean){
+  const copy=clean(p)
+  if(!include)for(const layer of [copy,...Object.values(copy.modules??{})]){
+    delete (layer as Override).photo
+    if(layer.texture==='photo')layer.texture='plain'
+  }
+  return copy
 }
 function read(){
   try{
@@ -103,8 +149,9 @@ function designTokens(p:Profile,mode:Mode){
     return vars
 }
 export const useCustomStyleEnabled=()=>useDesign(s=>s.enabled)
-export const selectBuiltInStyle=()=>update({enabled:false})
+export const selectBuiltInStyle=()=>{useDock.setState({visible:false});update({enabled:false})}
 const scenes=['聊天','任务选择','AI 助手'] as const
+const shortcuts:ModuleId[]=['chat','tasks','ai']
 function previewVars(p:Profile,mode:Mode){
   return Object.fromEntries(Object.entries(designTokens(p,mode)).map(([k,v])=>['--'+k,v])) as React.CSSProperties
 }
@@ -127,34 +174,52 @@ export function CustomStyleCards(){
   })}</>
 }
 
-function DesignPreview({profile:p,mode,changeMode}:{profile:Profile;mode:Mode;changeMode:(m:Mode)=>void}){
-  const [scene,show]=useState<number>(0)
+function DesignPreview({profile:p,mode,changeMode,id,select}:{profile:Profile;mode:Mode;changeMode:(m:Mode)=>void;id:ModuleId;select:(id:ModuleId)=>void}){
+  const scene=shortcuts.indexOf(id)
+  const show=(i:number)=>select(shortcuts[i])
+  const module=info(id)
   const icons=[MessageCircle,LayoutGrid,Sparkles]
   return <div className="studio-stage">
     <div className="studio-tools">
       <div>{scenes.map((s,i)=><button key={s} type="button" aria-pressed={scene===i} onClick={()=>show(i)}>{s}</button>)}</div>
       <div>{(['light','dark'] as const).map(m=><button key={m} type="button" aria-label={m==='light'?'预览浅色':'预览深色'} aria-pressed={mode===m} onClick={()=>changeMode(m)}>{m==='light'?<Sun size={15}/>:<Moon size={15}/>}</button>)}</div>
     </div>
-    <div className="studio-window" data-preview-art={p.texture} style={previewVars(p,mode)}>
+    <div key={id} className="studio-window" data-preview-art={p.texture} style={previewVars(p,mode)}>
       <div className="studio-side"><b>oOo</b>{icons.map((Icon,i)=><button key={i} type="button" aria-label={'切换至'+scenes[i]} onClick={()=>show(i)} aria-pressed={scene===i}><Icon size={16}/><span>{scenes[i]}</span></button>)}</div>
       <div className="studio-page">
-        <header>{scene===0?'小晴':scenes[scene]}<span>•••</span></header>
-        {scene===0?<div className="studio-convo"><time>今天　19:26</time>
-          <div><i>晴</i><span>今晚一起看星星吗？</span></div>
-          <div className="mine"><i>我</i><span>好，天台见。<br/>我带上相机。</span></div>
+        <header>{scene===0?'小晴':module[1]}<span>•••</span></header>
+        {module[3]==='chat'?<div className="studio-convo"><time>今天　19:26</time>
+          <div><i>{scene===0?'晴':'AI'}</i><span>{module[5]}</span></div>
+          <div className="mine"><i>我</i><span>{module[6]}<br/>我带上相机。</span></div>
           <div><i>晴</i><span>那我带两杯热可可。</span></div></div>
           :scene===1?<div className="studio-tasks"><strong>今天，想做点什么？</strong>{['回顾聊天','查看照片','年度报告','导出中心'].map((label,i)=>{
             const Icon=[MessageCircle,ImageIcon,ChartNoAxesColumn,Download][i]
             return <div key={i}><Icon size={20}/>{label}</div>
           })}</div>
-          :<div className="studio-ai"><Sparkles size={26}/><strong>想找回哪一段聊天？</strong><span>一起回顾最近的对话</span></div>}
-        {scene!==1&&<div className="studio-input">{scene===0?'输入文字…':'问问助手…'}<Send size={14}/></div>}
+          :scene===2?<div className="studio-ai"><Sparkles size={26}/><strong>想找回哪一段聊天？</strong><span>一起回顾最近的对话</span></div>:<ModuleScene id={id}/>}
+        {(module[3]==='chat'||scene===2)&&<div className="studio-input">{scene!==2?'输入文字…':'问问助手…'}<Send size={14}/></div>}
       </div>
     </div>
     <div className="studio-caption"><span>实时预览 · 示例内容</span><span>{p.name||'未命名'}</span></div>
   </div>
 }
-export function CustomAppearanceController(){
+const useDock=create(()=>({visible:false}))
+async function localPhoto(file:File){
+  if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>16000000)throw Error()
+  const bitmap=await createImageBitmap(file)
+  try{
+    const canvas=document.createElement('canvas'),scale=Math.min(1,1440/Math.max(bitmap.width,bitmap.height))
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale))
+    canvas.height=Math.max(1,Math.round(bitmap.height*scale))
+    canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height)
+    const photo=canvas.toDataURL('image/jpeg',.78)
+    if(photo.length>900000||!photo.startsWith('data:image/jpeg;'))throw Error()
+    return photo
+  }finally{bitmap.close()}
+}
+export function CustomAppearanceController({path='/'}:{path?:string}){
+  const id=routeModule(path)
+  const dock=useDock(state=>state.visible)
   const {enabled,profiles,slot}=useDesign()
   const mode=useSyncExternalStore(watchMode,currentMode)
   useEffect(()=>{
@@ -165,18 +230,101 @@ export function CustomAppearanceController(){
   useLayoutEffect(()=>{
     if(!enabled)return
     const root=document.documentElement
-    const p=profiles[slot]
+    const p=resolve(profiles[slot],id)
     const vars=designTokens(p,mode)
     const prev=Object.keys(vars).map(k=>[k,root.style.getPropertyValue('--'+k),root.style.getPropertyPriority('--'+k)])
     for(const [k,v] of Object.entries(vars))root.style.setProperty('--'+k,v,'important')
+    root.dataset.customModule=id
     root.dataset.customStyle=p.texture
-    return ()=>{delete root.dataset.customStyle;for(const [k,v,priority] of prev)root.style.setProperty('--'+k,v,priority)}
-  },[enabled,slot,profiles,mode])
-  return null
+    return ()=>{delete root.dataset.customStyle;delete root.dataset.customModule;for(const [k,v,priority] of prev)root.style.setProperty('--'+k,v,priority)}
+  },[enabled,slot,profiles,mode,id])
+  return enabled&&dock?<LiveDock id={id} mode={mode}/>:null
 }
 
 
-export default function CustomAppearance(){
+const layoutKeys:Range[]=['radius','control','gap','row','opacity','border','shadow','fade','density','railWidth']
+const textKeys:Range[]=['uiSize','size','leading','weight','tracking','bubble','space','width','avatar']
+const artKeys:Range[]=['veil','offset','angle','midpoint']
+const suffix=(k:Range)=>['width','opacity','border','shadow','avatar','leading','midpoint','veil','offset'].includes(k)?'%':k==='angle'?'°':k==='weight'?'':'px'
+
+function LiveDock({id,mode}:{id:ModuleId;mode:Mode}){
+  const {profiles,slot,failed}=useDesign()
+  const [small,setSmall]=useState(false)
+  const [left,setLeft]=useState(()=>window.innerWidth<1280)
+  useEffect(()=>{
+    const narrow=window.matchMedia('(width < 1280px)')
+    const switchSide=()=>setLeft(narrow.matches)
+    narrow.addEventListener('change',switchSide)
+    return ()=>narrow.removeEventListener('change',switchSide)
+  },[])
+  const [local,setLocal]=useState(true)
+  const [tab,setTab]=useState(0)
+  const [error,setError]=useState('')
+  const base=profiles[slot], p=resolve(base,id)
+  const [saved,setSaved]=useState<Profile>()
+  const selected=local?p:base
+  const current=useRef({id,slot,local})
+  current.current={id,slot,local}
+  const write=(value:Profile)=>{
+    if(!saved)setSaved(base)
+    update({profiles:profiles.map((v,i)=>i===slot?value:v)})
+  }
+  useEffect(()=>{setSaved(undefined);setError('')},[slot])
+  const edit=(patch:Override)=>write(patchProfile(base,local?id:null,patch))
+  const reset=()=>{const modules={...base.modules};delete modules[id];write({...base,modules})}
+  const changePhoto=async(file:File)=>{
+    setError('')
+    try{
+      const photo=await localPhoto(file)
+      if(current.current.slot!==slot||current.current.local!==local||current.current.id!==id||useDesign.getState().profiles[slot]!==base||!useDock.getState().visible)return
+      edit({texture:'photo',photo})
+    }catch{setError('请使用较小的 JPG、PNG 或 WebP 图片。')}
+  }
+  const sliders=(list:Range[])=>list.map(k=><label className="live-range" key={k}>
+    <span>{ranges[k][0]}</span><input type="range" aria-label={ranges[k][0]} min={ranges[k][1]} max={ranges[k][2]} style={{'--fill':((selected[k]-ranges[k][1])/(ranges[k][2]-ranges[k][1])*100)+'%'} as React.CSSProperties} value={selected[k]} onChange={e=>edit({[k]:Number(e.target.value)})}/><output>{selected[k]}{suffix(k)}</output>
+  </label>)
+  const heading=info(id)[1]
+  return createPortal(<aside className={'style-live'+(left?' left':'')+(small?' compact':'')} aria-label="实景调色">
+    <header>
+      <button className="live-name" type="button" aria-label={small?'展开设计室':'收起设计室'} onClick={()=>setSmall(!small)} aria-expanded={!small}>
+        <Palette size={16}/>{small?heading:'设计室'}</button>
+      {!small&&<button type="button" title="切换停靠侧" aria-label="切换停靠侧" onClick={()=>setLeft(!left)}><ArrowLeftRight size={15}/></button>}
+      {!small&&<button type="button" title="收起设计室" aria-label="最小化面板" onClick={()=>setSmall(true)}><PanelRightClose size={15}/></button>}
+      <button className="live-done" type="button" onClick={()=>useDock.setState({visible:false})}>完成</button>
+    </header>
+    {!small&&<>
+      <div className="live-top">
+        <select aria-label="当前风格方案" value={slot} onChange={e=>update({slot:Number(e.target.value)})}>
+          {profiles.map((v,i)=><option key={i} value={i}>{i+1} · {v.name||'未命名'}</option>)}
+        </select>
+        <div className="live-scope">
+          <button type="button" aria-pressed={!local} onClick={()=>setLocal(false)}>全局</button>
+          <button type="button" aria-pressed={local} onClick={()=>setLocal(true)}>{heading}</button>
+        </div>
+        <nav aria-label="设计分组">{['配色','背景','布局','文字'].map((title,i)=><button key={title} type="button" aria-pressed={tab===i} onClick={()=>setTab(i)}>{title}</button>)}</nav>
+      </div>
+      <section key={tab}>
+        {base.modules?.[id]&&!local&&<p>此页有独立设置。只跟随未单独调整的参数。</p>}
+        {tab===0&&<><p>{mode==='dark'?'深色':'浅色'}配色 · 跟随当前界面</p>
+        {keys(colors).map(k=><label className="live-color" key={k}><input type="color" aria-label={colors[k]} value={selected[mode][k]} onChange={e=>edit({[mode]:{[k]:e.target.value}})}/>{colors[k]}<code>{selected[mode][k].toUpperCase()}</code></label>)}</>}
+        {tab===1&&<><div className="live-pills">{keys(textures).map(k=><button key={k} type="button" aria-pressed={selected.texture===k} onClick={()=>edit({texture:k})}>{textures[k]}</button>)}</div>
+        <label className="live-upload"><Upload size={14}/>选择本地壁纸<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)void changePhoto(f);e.target.value=''}}/></label>
+        {selected.photo&&<button type="button" onClick={()=>edit({photo:'',texture:'plain'})}>移除壁纸</button>}
+        {sliders(artKeys)}</>}
+        {tab===2&&<>{sliders(layoutKeys)}<button className="live-toggle" type="button" aria-pressed={selected.flat} onClick={()=>edit({flat:!selected.flat})}>无阴影</button></>}
+        {tab===3&&<><div className="live-pills">{keys(fonts).map(k=><button type="button" key={k} aria-pressed={selected.font===k} onClick={()=>edit({font:k})}>{fonts[k]}</button>)}</div>{sliders(textKeys)}
+          <button className="live-toggle" type="button" aria-pressed={selected.tail} onClick={()=>edit({tail:!selected.tail})}>非对称气泡</button></>}
+      </section>
+      {(failed||error)&&<p role="alert">{failed?'存储空间不足，修改仅本次生效。':error}</p>}
+      <footer>
+        <button type="button" disabled={!saved} onClick={()=>{if(saved)write(saved);setSaved(undefined)}}><RotateCcw size={13}/>还原本次</button>
+        {local&&base.modules?.[id]?<button type="button" onClick={reset}>跟随全局</button>:<span>{failed?'暂未保存':'自动保存'}</span>}
+      </footer>
+    </>}
+  </aside>,document.body)
+}
+
+export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
   const {enabled,slot,profiles,failed}=useDesign()
   const [open,setOpen]=useState(false)
   const [wide,setWide]=useState(false)
@@ -190,10 +338,15 @@ export default function CustomAppearance(){
     window.addEventListener('keydown',escape,true)
     return ()=>window.removeEventListener('keydown',escape,true)
   },[wide])
-  const index=slot, p=profiles[index], c=p[mode]
+  const [id,select]=useState<ModuleId>('chat')
+  const [local,setLocal]=useState(false)
+  const base=profiles[slot]
+  const index=slot, p=local?resolve(base,id):base, c=p[mode]
+  const replace=(profile:Profile)=>update({profiles:profiles.map((item,i)=>i===index?profile:item)})
+  const resetModule=()=>{const modules={...base.modules};delete modules[id];replace({...base,modules})}
   const [error,setError]=useState('')
   const [deleting,setDeleting]=useState(false)
-  const edit=(patch:Partial<Profile>)=>update({profiles:profiles.map((item,i)=>i===index?{...p,...patch}:item)})
+  const edit=(patch:Override)=>replace(patchProfile(base,local?id:null,patch))
   const add=(profile:Profile)=>{
     if(profiles.length>=40){setError('已达到 40 个方案的上限。');return}
     setDeleting(false)
@@ -204,7 +357,7 @@ export default function CustomAppearance(){
   const [notice,setNotice]=useState('')
   const exportStyle=async(all:boolean)=>{
     setError('');setNotice('')
-    const selection=(all?profiles:[p]).map(item=>clean({...item,photo:withPhoto?item.photo:''}))
+    const selection=(all?profiles:[base]).map(item=>exportable(item,withPhoto))
     const packet=all?{version:2,profiles:selection,slot}:{version:1,profile:selection[0]}
     try{
       const dialog=await window.electronAPI.dialog.saveFile({
@@ -218,7 +371,7 @@ export default function CustomAppearance(){
       for(let offset=0;offset<bytes.length;offset+=16384)text+=String.fromCharCode(...bytes.subarray(offset,offset+16384))
       const result=await window.electronAPI.file.writeBase64(dialog.filePath,btoa(text))
       if(!result.success)throw Error()
-      setNotice('已导出 '+selection.length+' 个风格'+(selection.some(item=>item.photo)?'，包含壁纸。':'，不含壁纸。'))
+      setNotice('已导出 '+selection.length+' 个风格'+(selection.some(item=>photos(item).length)?'，包含壁纸。':'，不含壁纸。'))
     }catch{setError('保存失败，请选择可写入的位置并保留 .json 后缀。')}
   }
   const importStyle=async(file:File)=>{
@@ -233,14 +386,17 @@ export default function CustomAppearance(){
         const item=raw as Profile
         if(!item?.light||!item.dark||typeof item.light!=='object'||typeof item.dark!=='object')throw Error()
         const profile=clean(item)
-        if(item.photo){
-          if(!profile.photo)throw Error()
+        for(const layer of photos(profile)){
           const photo=new Image()
-          photo.src=profile.photo
+          photo.src=layer.photo!
           await photo.decode()
           if(photo.naturalWidth>1440||photo.naturalHeight>1440)throw Error()
         }
         if(!profile.photo&&profile.texture==='photo')profile.texture='plain'
+        for(const [,,moduleId] of sections){
+          const layer=profile.modules?.[moduleId]
+          if(layer?.texture==='photo'&&!resolve(profile,moduleId).photo)layer.texture='plain'
+        }
         incoming.push(profile)
       }
       const current=useDesign.getState().profiles
@@ -253,39 +409,33 @@ export default function CustomAppearance(){
   }
   const wallpaper=async(file:File)=>{
     try{
-      if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>16000000)throw Error()
-      const bitmap=await createImageBitmap(file)
-      const canvas=document.createElement('canvas'),scale=Math.min(1,1440/Math.max(bitmap.width,bitmap.height))
-      canvas.width=Math.max(1,Math.round(bitmap.width*scale))
-      canvas.height=Math.max(1,Math.round(bitmap.height*scale))
-      canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height)
-      bitmap.close()
-      const photo=canvas.toDataURL('image/jpeg',.78)
-      if(photo.length>900000)throw Error()
-      if(useDesign.getState().profiles[index]!==p)return
+      const photo=await localPhoto(file)
+      if(useDesign.getState().profiles[index]!==base)return
       edit({texture:'photo',photo});setError('')
     }catch{setError('请使用较小的 JPG、PNG 或 WebP 图片。')}
   }
+  const startLive=()=>{update({enabled:true});useDock.setState({visible:true});setWide(false);onLive?.()}
   const panel=<section className={'custom-editor'+(wide?' studio-wide':'')} aria-label="自定义风格">
     <div className="ce-head">
       <button type="button" className="ce-title" aria-expanded={open} onClick={()=>{setOpen(!open);setWide(false)}}>
         <Palette size={18}/> 自定义风格 <ChevronDown size={14}/>
       </button>
       <div className="studio-actions">
-      <button type="button" className="studio-expand" onClick={()=>{setOpen(true);setWide(!wide)}}>{wide?<Minimize2 size={15}/>:<Maximize2 size={15}/>}{wide?'收起预览':'打开设计室'}</button>
+      {onLive&&!wide&&<button type="button" className="studio-enter" onClick={startLive}><Palette size={15}/>打开设计室</button>}
+      {(!onLive||wide||open)&&<button type="button" className="studio-expand" onClick={()=>{setOpen(true);setWide(!wide)}}>{wide?<Minimize2 size={15}/>:<Maximize2 size={15}/>}{wide?'收起预览':onLive?'示例预览':'打开设计室'}</button>}
       <button type="button" className={'glass-switch '+(enabled?'on':'')} role="switch" aria-label="启用自定义风格" aria-checked={enabled}
-        onClick={()=>{update({enabled:!enabled});if(!enabled)setOpen(true)}}><span/></button></div>
+        onClick={()=>{if(enabled)useDock.setState({visible:false});update({enabled:!enabled})}}><span/></button></div>
     </div>
-    <p>{enabled?'当前方案已应用，修改会自动保存。':'在设计室里预览和编辑，打开右侧开关即可应用。'}</p>
+    {onLive&&!wide?<div className="studio-brief"><span>{p.name||'未命名'} · {enabled?'已启用':'未启用'}</span><button type="button" aria-expanded={open} onClick={()=>setOpen(!open)}>方案管理与导入导出 <ChevronDown size={13}/></button></div>:<p>{enabled?'当前方案已应用，修改会自动保存。':'在设计室里预览和编辑，打开右侧开关即可应用。'}</p>}
     {failed&&<p role="alert">本次调整仅临时生效，无法写入本地设置。</p>}
     {open&&<>
       <div className="ce-row">
         <select aria-label="我的方案" value={slot} onChange={e=>{setDeleting(false);update({slot:Number(e.target.value)})}}>
           {profiles.map((item,i)=><option key={i} value={i}>{i+1} · {item.name||'未命名'}</option>)}
         </select>
-        <input aria-label="方案名称" maxLength={24} type="text" value={p.name} onChange={e=>edit({name:e.target.value})}/>
+        <input aria-label="方案名称" maxLength={24} type="text" value={p.name} onChange={e=>replace({...base,name:e.target.value})}/>
         <button type="button" onClick={()=>add({...defaults(),name:'新风格 '+(profiles.length+1)})}><Plus size={14}/>新建</button>
-        <button type="button" onClick={()=>add({...p,name:(p.name.slice(0,20)+' 副本')})}><Copy size={14}/>复制</button>
+        <button type="button" onClick={()=>add({...base,name:(p.name.slice(0,20)+' 副本')})}><Copy size={14}/>复制</button>
         <button type="button" disabled={profiles.length===1} onClick={()=>setDeleting(!deleting)}><Trash2 size={14}/>删除</button>
       </div>
       {deleting&&<div className="ce-row">删除当前方案？
@@ -295,16 +445,24 @@ export default function CustomAppearance(){
         <label className="ce-file"><Upload size={13}/> 导入<input type="file" accept=".json" onChange={e=>{const f=e.target.files?.[0];if(f)void importStyle(f);e.target.value=''}}/></label>
         <button type="button" onClick={()=>void exportStyle(false)}><Download size={13}/> 导出当前</button>
         <button type="button" onClick={()=>void exportStyle(true)}><Download size={13}/> 导出全部</button>
-        {profiles.some(v=>v.photo)&&<label><input type="checkbox" checked={withPhoto} onChange={e=>setWithPhoto(e.target.checked)}/> 包含所选方案的壁纸</label>}
-        <button type="button" onClick={()=>edit({...defaults(),name:p.name})}><RotateCcw size={13}/> 恢复参数</button>
+        {profiles.some(v=>photos(v).length)&&<label><input type="checkbox" checked={withPhoto} onChange={e=>setWithPhoto(e.target.checked)}/> 包含所选方案的壁纸</label>}
+        <button type="button" onClick={()=>local?resetModule():replace({...defaults(),modules:base.modules,name:base.name})}><RotateCcw size={13}/> {local?'恢复全局':'恢复参数'}</button>
       </div>
       {notice&&!error&&<p role="status">{notice}</p>}
       {error&&<p role="alert">{error}</p>}
+      {(!onLive||wide)&&<><div className="studio-scope">
+        <label>预览页面<select aria-label="预览页面" value={id} onChange={e=>select(e.target.value as ModuleId)}>
+          {groups.map(g=><optgroup key={g} label={g}>{sections.filter(m=>m[0]===g).map(([,title,key])=><option value={key} key={key}>{title}{base.modules?.[key]?' · 已定制':''}</option>)}</optgroup>)}
+        </select></label>
+        <div><button type="button" aria-pressed={!local} onClick={()=>setLocal(false)}>全局方案</button><button type="button" aria-pressed={local} onClick={()=>setLocal(true)}>仅此模块</button></div>
+        <small>{local?(base.modules?.[id]?'未调整项跟随全局':'调整后独立保存'):(base.modules?.[id]?'当前预览全局默认值，切换到「仅此模块」查看定制':'全局调整同步至所有未单独设置的项目')}</small>
+        {onLive&&<button type="button" className="studio-expand" onClick={startLive}>实景调色</button>}
+      </div>
       <div className="studio-body">
-      <DesignPreview profile={p} mode={mode} changeMode={setMode}/>
+      <DesignPreview profile={p} mode={mode} changeMode={setMode} id={id} select={select}/>
       <div className="studio-controls">
       <div className="studio-legend">{mode==='dark'?'深色':'浅色'}配色 · 两套配色独立保存</div>
-      <div className="ce-swatches">{keys(colors).map(k=><label key={k}><input type="color" value={c[k]} onChange={e=>edit({[mode]:{...c,[k]:e.target.value}})}/>{colors[k]}</label>)}</div>
+      <div className="ce-swatches">{keys(colors).map(k=><label key={k}><input type="color" aria-label={colors[k]} value={c[k]} onChange={e=>edit({[mode]:{[k]:e.target.value}})}/>{colors[k]}</label>)}</div>
       <div className="ce-row">背景{keys(textures).map(k=><button type="button" key={k} aria-pressed={p.texture===k} onClick={()=>edit({texture:k})}>{textures[k]}</button>)}</div>
       <div className="ce-row">
         <label className="ce-file"><Upload size={14}/> 选择本地壁纸<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)void wallpaper(f);e.target.value=''}}/></label>
@@ -317,7 +475,7 @@ export default function CustomAppearance(){
         const [label,min,max]=ranges[k]
         return <label key={k}>{label}<input type="range" aria-label={label} min={min} max={max} value={p[k]} onChange={e=>edit({[k]:Number(e.target.value)})}/><output>{p[k]}{['width','opacity','border','shadow','avatar','leading','midpoint','veil','offset'].includes(k)?'%':k==='angle'?'°':k==='weight'?'':'px'}</output></label>
       })}</div>
-      </div></div>
+      </div></div></>}
     </>}
   </section>
   return wide?createPortal(<dialog className="studio-dialog" aria-label="风格设计室" ref={node=>{if(node&&!node.open)node.showModal()}} onCancel={()=>setWide(false)}>{panel}</dialog>,document.body):panel

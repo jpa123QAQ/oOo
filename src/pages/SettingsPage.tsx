@@ -1791,7 +1791,7 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
   const renderAppearanceTab = () => (
     <div className="tab-content">
       <WeChatComposerSetting />
-      <CustomAppearance />
+      <CustomAppearance onLive={handleClose}/>
       <div className="interface-style-section">
         <div className="interface-style-heading"><label>界面风格</label><span>切换后立即生效，并在下次启动时保留</span></div>
         <div className="interface-style-picker" role="radiogroup" aria-label="界面风格" onKeyDown={event=>{

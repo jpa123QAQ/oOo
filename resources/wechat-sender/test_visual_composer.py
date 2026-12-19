@@ -104,6 +104,18 @@ class VisualComposerTests(unittest.TestCase):
             self.app.prepare('demo')
         self.app.click.assert_not_called()
 
+    def test_numeric_existing_draft_must_match_and_fit(self):
+        image=self.clear.copy()
+        d=ImageDraw.Draw(image)
+        d.text((316,380),'6767676767',fill='white',font=ImageFont.truetype('msyh.ttc',14))
+        d.rectangle((874,469,922,496),fill='green')
+        self.assertTrue(self.app.existing_text(image,'6767676767'))
+        self.assertIsNone(self.app.existing_text(image,'676767676'))
+        self.assertIsNone(self.app.existing_text(image,'67676 76767'))
+        d.text((316,410),'second line',fill='white')
+        self.assertIsNone(self.app.existing_text(image,'6767676767'))
+        self.app.click.assert_not_called()
+
     def test_changed_title_cancels_before_click(self):
         changed = self.typed.copy()
         ImageDraw.Draw(changed).text((305, 43), 'another', fill='white')

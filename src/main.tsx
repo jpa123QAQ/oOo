@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import ReactDOM from 'react-dom/client'
-import { HashRouter } from 'react-router-dom'
+import { HashRouter, useLocation } from 'react-router-dom'
 import App from './App'
 import './styles/main.scss'
 import './styles/alpha-layout.scss'
@@ -13,6 +13,7 @@ import './styles/nature-styles.scss'
 import './styles/workspace.scss'
 import './styles/starlight.scss'
 import './styles/editions.scss'
+import './styles/rounded.scss'
 import { normalizeInterfaceStyle } from './utils/interfaceStyle'
 import { GlobalGlassController } from './components/GlassEffectSettings'
 import { CustomAppearanceController } from './components/CustomAppearance'
@@ -66,11 +67,16 @@ function ErrorReferenceWindowApp() {
   )
 }
 
+function RouteAppearance(){
+  const {pathname,search}=useLocation()
+  return <CustomAppearanceController path={pathname+search}/>
+}
+
 ReactDOM.createRoot(document.getElementById('app')!).render(
   <React.StrictMode>
     <GlobalGlassController/>
-    <CustomAppearanceController/>
     <HashRouter>
+      <RouteAppearance/>
       {isErrorReferenceWindow ? (
         <ErrorReferenceWindowApp />
       ) : isRelationshipAchievementsDemo ? (

@@ -385,8 +385,14 @@ module.exports = async ({ app, profile }) => {
     await until(() => js("document.querySelector('.session-item')?.dataset.sessionId === 'friend' && Boolean(document.querySelector('.session-item .session-pin'))"), 'pinned session precedes newer chats')
     await js(friend + ".click()")
     await until(() => js("Boolean(document.querySelector('.message-content-wrapper.loaded:not(.switching)'))"), 'synthetic chat timeline')
-    await js(`for (const scroller of document.querySelectorAll('.message-area [data-virtuoso-scroller],.message-area [data-testid="virtuoso-scroller"]')) scroller.scrollTop = scroller.scrollHeight`)
-    await until(() => js("Boolean(document.querySelector('.message-bubble.sent .file-message'))"), 'sent file card in the synthetic timeline')
+    // The chat uses Virtuoso's customScrollParent. Wait for measurement before scrolling.
+    await until(() => js(`(() => {
+      const scroller = document.querySelector('.message-area .message-list.loaded')
+      if (!scroller || !scroller.clientHeight || !scroller.querySelector('.message-bubble')) return false
+      if (scroller.querySelector('.message-bubble.sent .file-message')) return true
+      if (scroller.scrollHeight > scroller.clientHeight) scroller.scrollTop = scroller.scrollHeight
+      return false
+    })()`), 'sent file card in the synthetic timeline')
     assert.doesNotMatch(await js("document.querySelector('.message-list').innerText"), /13800138000/)
     await capture('chat-dark.png')
     win.setSize(820, 760)

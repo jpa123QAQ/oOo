@@ -8,9 +8,10 @@ import RebuildTransfersPanel from './RebuildTransfersPanel'
 type RecordItem = { sessionId: string; localId: number; dbPath: string; inserted: boolean }
 
 export default function RebuildAdvancedPage() {
-  const [searchParams] = useSearchParams()
-  const [tab, setTab] = useState<'history' | 'audit' | 'official' | 'media'>('history')
-  useEffect(()=>{const value=searchParams.get('tab');if(value==='history'||value==='audit'||value==='official'||value==='media')setTab(value)},[searchParams])
+  const [searchParams,setSearchParams] = useSearchParams()
+  const target=searchParams.get('tab')
+  const tab=target==='audit'||target==='official'||target==='media'?target:'history'
+  const setTab=(tab:string)=>setSearchParams(prev=>{const next=new URLSearchParams(prev);next.set('tab',tab);return next},{replace:true})
   const [records, setRecords] = useState<RecordItem[]>([])
   const [status, setStatus] = useState('')
   const [query, setQuery] = useState('')

@@ -6,12 +6,13 @@ import { resolveBundledRebuildComponent } from './bundledRebuildComponents'
 
 type UnavailableReason = 'window-unavailable' | 'composer-not-exposed' | 'controls-unavailable' | 'conversation-mismatch'
 type ConnectionMode = 'direct' | 'draft' | 'window'
-type Result = { success: boolean; error?: string; message?: string; uncertain?: boolean; disconnected?: boolean; recovering?: boolean; token?: string; foregroundPreserved?: boolean; reason?: UnavailableReason; mode?: ConnectionMode }
+type Result = { success: boolean; matchingDraft?: boolean; error?: string; message?: string; uncertain?: boolean; disconnected?: boolean; recovering?: boolean; token?: string; foregroundPreserved?: boolean; reason?: UnavailableReason; mode?: ConnectionMode }
 type Attachment = { path: string; kind: 'image' | 'file'; size: number; mtime: number }
-type ConnectOptions = { allowSelection?: boolean; attachment?: Attachment }
+type ConnectOptions = { warmToken?: string; confirmDraft?: boolean; allowSelection?: boolean; attachment?: Attachment }
 type SenderMethod = 'connect' | 'send' | 'status'
 export type SenderTransport = {
   request(method: SenderMethod, value: string, options?: ConnectOptions): Promise<Result>
+  alive?(): boolean
   close(): void
 }
 type Dependencies = {
@@ -45,9 +46,9 @@ export class WeChatSendCoordinator {
   clearAttachment(owner: number, id?: string) {
     if (!id || this.attachments.get(owner)?.id === id) this.attachments.delete(owner)
   }
-  private connections = new Map<number, { session: string; scope: string; token: string; helper: SenderTransport; mode: ConnectionMode; busy: boolean; lastFailure?: Result; requests: Set<string>; checking?: Promise<Result> }>()
+  private connections = new Map<number, { session: string; scope: string; token: string; chat: string; verifiedAt: number; helper: SenderTransport; mode: ConnectionMode; busy: boolean; lastFailure?: Result; requests: Set<string>; checking?: Promise<Result> }>()
   private submitting = false
-  private connecting?: { owner: number; helper?: SenderTransport }
+  private connecting?: { owner: number; passive?: boolean; helper?: SenderTransport }
   private idle?: IdleSender
   constructor(private deps: Dependencies) {}
 
@@ -108,6 +109,7 @@ export class WeChatSendCoordinator {
       if (binding.busy || this.submitting || this.connecting) return binding.lastFailure ?? { success: true }
       if (result.success) {
         binding.lastFailure = undefined
+        if (!result.mode || result.mode === 'direct') binding.verifiedAt = performance.now()
         return result
       }
       // A hidden, minimized or rebuilt conversation is not a dead helper.
@@ -125,12 +127,22 @@ export class WeChatSendCoordinator {
     }
   }
   async connect(owner: number, session: unknown, options?: ConnectOptions): Promise<Result> {
+    // A foreground user action supersedes a passive reconnect in this renderer.
+    if (options?.allowSelection && this.connecting?.owner === owner && this.connecting.passive) this.disconnect(owner)
     if (this.submitting || this.connecting) return { success: false, error: '正在连接微信或提交消息，请稍候' }
     const scope = this.deps.scope()
     if (!scope) return { success: false, error: '请先连接并解锁聊天数据库' }
     if (typeof session !== 'string' || !session || session.length > 256) return { success: false, error: '会话无效' }
-    this.disconnect(owner, true)
-    const attempt: { owner: number; helper?: SenderTransport } = { owner }
+    const previous = this.connections.get(owner)
+    const same = previous && previous.scope === scope && previous.session === session && previous.mode === 'direct'
+    const attempt: { owner: number; passive: boolean; helper?: SenderTransport } = { owner, passive: options?.allowSelection === false }
+    // Do not kill a healthy worker just because focus started a concurrent status read.
+    // Its serialized pipe will finish that read before accepting the new connection.
+    const pendingCheck = same && previous.checking
+    if (pendingCheck) {
+      this.connections.delete(owner)
+      attempt.helper = previous.helper
+    } else this.disconnect(owner, true)
     this.connecting = attempt
     try {
       const sessions = await this.deps.sessions(), selected = sessions.find(item => item.username === session)
@@ -139,12 +151,17 @@ export class WeChatSendCoordinator {
       const chat = (selected.displayName || selected.username).trim()
       if (sessions.filter(item => (item.displayName || item.username).trim() === chat).length !== 1) throw Error('存在同名会话，无法唯一核对微信接收对象')
 
-      const idle = this.removeIdle()
-      const canReuse = idle?.owner === owner && idle.scope === scope
+      const idle = pendingCheck ? {owner, scope, helper:previous.helper} : this.removeIdle()
+      const canReuse = idle?.owner === owner && idle.scope === scope && idle.helper.alive?.() !== false
       if (!canReuse) idle?.helper.close()
       let helper = canReuse ? idle.helper : this.deps.open()
       attempt.helper = helper
-      let result = await helper.request('connect', chat, options)
+      // Keep the current recipient lookup and the helper's mandatory title, window,
+      // draft and button checks at send time. Only elide the redundant discovery.
+      const warm = same && !pendingCheck && options?.allowSelection && previous.token === options.warmToken &&
+        previous.chat === chat && previous.requests.size < 1000 && !previous.lastFailure && canReuse && previous.helper === helper &&
+        performance.now() - previous.verifiedAt < 12_000
+      let result: Result = warm ? {success:true, mode:'direct'} : await helper.request('connect', chat, options)
       // An idle process can exit between messages. Only reconnect before the
       // draft is transferred, and only for the same live account and owner.
       if (canReuse && !result.success && result.disconnected && !result.uncertain &&
@@ -164,7 +181,7 @@ export class WeChatSendCoordinator {
       }
       const token = randomUUID()
       const mode = result.mode ?? 'direct'
-      this.connections.set(owner, { session, scope, token, helper, mode, busy: false, requests: new Set() })
+      this.connections.set(owner, { session, scope, token, chat, verifiedAt: warm ? previous.verifiedAt : performance.now(), helper, mode, busy: false, requests: warm ? previous.requests : new Set() })
       attempt.helper = undefined
       return { success: true, token, mode, message: mode === 'direct' ? '已连接微信 · ' + chat : result.message, foregroundPreserved: result.foregroundPreserved }
     } catch (error) { return { success: false, error: error instanceof Error ? error.message : '连接微信失败' } }
@@ -175,7 +192,7 @@ export class WeChatSendCoordinator {
       }
     }
   }
-  async send(owner: number, input: { session?: unknown; token?: unknown; requestId?: unknown; text?: unknown; attachmentId?: unknown }): Promise<Result> {
+  async send(owner: number, input: { session?: unknown; token?: unknown; requestId?: unknown; text?: unknown; attachmentId?: unknown; confirmDraft?: unknown }): Promise<Result> {
     const binding = this.connections.get(owner)
     if (!binding || binding.scope !== this.deps.scope() || input?.session !== binding.session || input?.token !== binding.token) {
       if (binding && binding.scope !== this.deps.scope()) this.disconnect(owner)
@@ -187,7 +204,7 @@ export class WeChatSendCoordinator {
     let file: Attachment | undefined
     if (input.attachmentId !== undefined) {
       const selected = this.attachments.get(owner)
-      if (!selected || selected.id !== input.attachmentId || selected.scope !== binding.scope ||
+      if (input.confirmDraft || !selected || selected.id !== input.attachmentId || selected.scope !== binding.scope ||
           selected.session !== binding.session || input.text !== undefined || binding.mode !== 'direct') {
         return { success: false, error: '附件与当前会话不匹配，请重新选择。' }
       }
@@ -200,11 +217,12 @@ export class WeChatSendCoordinator {
     try {
       const result = file
         ? await binding.helper.request('send', '', {attachment: file})
-        : await binding.helper.request('send', input.text as string)
+        : await binding.helper.request('send', input.text as string, input.confirmDraft === true ? {confirmDraft:true} : undefined)
       if (file && (result.success || result.uncertain)) this.clearAttachment(owner, input.attachmentId as string)
       if ((result.uncertain || result.disconnected) && this.connections.get(owner) === binding) this.disconnect(owner)
       else {
         if (result.mode) binding.mode = result.mode
+        binding.verifiedAt = result.success ? performance.now() : -Infinity
         binding.lastFailure = result.recovering && result.mode !== 'draft' && result.mode !== 'window' ? result : undefined
       }
       return result
@@ -231,7 +249,7 @@ type PipeOptions = {
 /** Serialize the helper's single input loop; queue time is not execution time. */
 export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & { once(event: string, listener: () => void): unknown }, options: PipeOptions = {}): SenderTransport {
   const schedule = options.schedule || setTimeout, cancel = options.cancel || clearTimeout
-  type Request = { id: number; method: SenderMethod; value: string; attachment?: Attachment; allowSelection: boolean; sent: boolean; promise: Promise<Result>; resolve(value: Result): void; timer?: ReturnType<typeof setTimeout> }
+  type Request = { confirmDraft: boolean; id: number; method: SenderMethod; value: string; attachment?: Attachment; allowSelection: boolean; sent: boolean; promise: Promise<Result>; resolve(value: Result): void; timer?: ReturnType<typeof setTimeout> }
   let sequence = 0, buffer = '', closed = false, helperPid: number | undefined
   let active: Request | undefined
   const queue: Request[] = []
@@ -265,7 +283,7 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
     request.sent = true
     const payload = request.method === 'connect'
       ? { chat: request.value, allowSelection: request.allowSelection }
-      : request.method === 'send' ? (request.attachment ? { attachment: request.attachment } : { text: request.value }) : {}
+      : request.method === 'send' ? (request.attachment ? { attachment: request.attachment } : { text: request.value, ...(request.confirmDraft ? {confirmDraft:true} : {}) }) : {}
     try {
       child.stdin.write(JSON.stringify({ id: request.id, method: request.method, ...payload }) + '\n', error => { if (error) stop() })
     } catch { stop() }
@@ -300,7 +318,7 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
         const reason = result.reason === 'window-unavailable' || result.reason === 'composer-not-exposed' || result.reason === 'controls-unavailable' || result.reason === 'conversation-mismatch' ? result.reason : undefined
         const mode = result.mode === 'direct' || result.mode === 'draft' || result.mode === 'window' ? result.mode : undefined
         const error = typeof result.error === 'string' ? result.error : undefined
-        request.resolve({ success: result.success === true, uncertain: result.uncertain === true, disconnected: result.disconnected === true, recovering: result.recovering === true, foregroundPreserved: result.foregroundPreserved === true, message: typeof result.message === 'string' ? result.message : undefined, error, reason, mode })
+        request.resolve({ ...(result.matchingDraft === true && request.method==='send' && !request.attachment && !result.success && !result.uncertain && !result.disconnected ? {matchingDraft:true} : {}), success: result.success === true, uncertain: result.uncertain === true, disconnected: result.disconnected === true, recovering: result.recovering === true, foregroundPreserved: result.foregroundPreserved === true, message: typeof result.message === 'string' ? result.message : undefined, error, reason, mode })
         if (result.disconnected === true) { stop(); return }
         if (request.method === 'status' && result.success !== true) {
           // A send queued behind an unhealthy read has not touched WeChat.
@@ -316,7 +334,7 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
       } catch { stop(); return }
     }
   })
-  return { close: stop, request(method, value, options) {
+  return { close: stop, alive: () => !closed && child.exitCode == null, request(method, value, options) {
     if (closed) return Promise.resolve({ success: false, disconnected: true, error: '微信发送组件已停止，请重新连接' })
     if (method === 'status') {
       const existing = [...pending.values()].find(request => request.method === 'status')
@@ -325,7 +343,7 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
     let resolve!: (value: Result) => void
     const promise = new Promise<Result>(done => { resolve = done })
     const request: Request = {
-      id: ++sequence, method, value, attachment: options?.attachment, allowSelection: options?.allowSelection === true,
+      id: ++sequence, method, value, confirmDraft: options?.confirmDraft === true, attachment: options?.attachment, allowSelection: options?.allowSelection === true,
       sent: false, promise, resolve
     }
     pending.set(request.id, request)

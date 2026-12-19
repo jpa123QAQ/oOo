@@ -2203,13 +2203,13 @@ function registerIpcHandlers() {
     return result
   })
   ipcMain.handle('wechatSender:clearAttachment', (event, id: string) => wechatSender.clearAttachment(event.sender.id, id))
-  ipcMain.handle('wechatSender:connect', async (event, session: string, allowSelection?: boolean) => {
+  ipcMain.handle('wechatSender:connect', async (event, session: string, allowSelection?: boolean, warmToken?: string) => {
     const owner = event.sender.id
     if (!senderOwners.has(owner)) {
       senderOwners.add(owner)
       event.sender.once('destroyed', () => { wechatSender.clearAttachment(owner); wechatSender.disconnect(owner); senderOwners.delete(owner) })
     }
-    return wechatSender.connect(owner, session, { allowSelection: allowSelection === true })
+    return wechatSender.connect(owner, session, { allowSelection: allowSelection === true, warmToken: typeof warmToken === 'string' ? warmToken : undefined })
   })
   ipcMain.handle('wechatSender:send', (event, input) => wechatSender.send(event.sender.id, input))
   ipcMain.handle('wechatSender:status', (event, input) => wechatSender.status(event.sender.id, input))

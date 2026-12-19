@@ -30,7 +30,7 @@ async function fixture(options = {}) {
       return options.connect?.() || {success: true, token: 'synthetic-token'}
     },
     async status(input) { if (options.status) return options.status(input); assert.fail('The composer must not poll in the background') },
-    async send(input) { calls.push(input.attachmentId ? ['file', input.attachmentId, input.text] : ['send', input.text]); return options.result || {success: true, message: '已提交给微信客户端'} },
+    async send(input) { options.observe?.(input); calls.push(input.attachmentId ? ['file', input.attachmentId, input.text] : ['send', input.text]); return options.result || {success: true, message: '已提交给微信客户端'} },
     async handoff() { assert.fail('Send must not hand the draft back to the user') },
     async open() { assert.fail('Send must not trigger a separate open request') },
     async disconnect() { calls.push('disconnect'); return {success: true} }
@@ -320,5 +320,47 @@ test('refused background paste keeps the attachment and requires deliberate assi
     await act(async()=>t.elementProps('.composer-file').onKeyDown({key:'Enter',ctrlKey:true,nativeEvent:{},preventDefault(){}}))
     assert.equal(t.calls.filter(x=>x[0]==='file').length,2)
     assert.equal(t.elementProps('textarea').value,'独立草稿')
+  }finally{await t.close()}
+})
+
+test('existing WeChat draft needs an explicit review click, never an Enter repeat',async()=>{
+  const seen=[], result={success:false,matchingDraft:true,error:'核对已有草稿'}
+  const t=await fixture({result,observe:r=>seen.push(r)})
+  try{
+    await t.text('6767676767')
+    await t.key()
+    assert.match(t.container.textContent,/发送已有草稿/)
+    await t.key()
+    assert.equal(seen.length,1)
+    result.success=true
+    await t.click('.composer-send')
+    assert.equal(seen.length,2)
+    assert.equal(seen[1].confirmDraft,true)
+    assert.equal(t.elementProps('textarea').value,'')
+  }finally{await t.close()}
+})
+
+test('temporary unreadability recovers on focus without sending or losing draft',async()=>{
+  let checks=0
+  const t=await fixture({status:async()=>++checks===1?{success:false,recovering:true,reason:'window-unavailable'}:{success:true}})
+  try{
+    await t.text('保留草稿');await t.click('.composer-connect')
+    await act(async()=>window.dispatchEvent(new window.Event('focus')))
+    assert.match(t.container.textContent,/等待微信恢复/)
+    await act(async()=>window.dispatchEvent(new window.Event('focus')))
+    assert.match(t.container.textContent,/已连接微信/)
+    assert.equal(t.elementProps('textarea').value,'保留草稿')
+    assert.equal(t.calls.filter(c=>c[0]==='send').length,0)
+  }finally{await t.close()}
+})
+test('worker loss reconnects read-only and never submits automatically',async()=>{
+  const t=await fixture({status:async()=>({success:false,disconnected:true})})
+  try{
+    await t.text('等用户发送');await t.click('.composer-connect')
+    await act(async()=>window.dispatchEvent(new window.Event('focus')))
+    await act(async()=>new Promise(r=>setTimeout(r,1000)))
+    assert.deepEqual(t.calls.filter(c=>c[0]==='connect').map(c=>c[2]),[true,false])
+    assert.equal(t.calls.filter(c=>c[0]==='send').length,0)
+    assert.equal(t.elementProps('textarea').value,'等用户发送')
   }finally{await t.close()}
 })
