@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Link2, Loader2, Send } from 'lucide-react'
+import { ImagePlus, Link2, Loader2, Paperclip, Send, X } from 'lucide-react'
 import type { WeChatSenderMode, WeChatSenderReason } from '../types/electron'
 import { useShowWeChatComposer } from '../services/useShowWeChatComposer'
 import './WeChatComposer.scss'
@@ -8,18 +8,79 @@ const encoder = new TextEncoder()
 const connectionKeys = new Set(['dbPath', 'decryptKey', 'myAccountId'])
 type Connection = { token: string; mode: WeChatSenderMode }
 
-function WeChatComposer({ session, name, onSubmitted }: { session: string; name: string; onSubmitted?: () => void }) {
+function SessionComposer({ session, name, onSubmitted }: { session: string; name: string; onSubmitted?: () => void }) {
   const visible = useShowWeChatComposer()
   const [text, setText] = useState('')
   const [connection, setConnection] = useState<Connection>()
   const [reason, setReason] = useState<WeChatSenderReason>()
-  const [busy, setBusy] = useState<'connect' | 'send'>()
+  const [busy, setBusy] = useState<'connect' | 'send' | 'pick'>()
+  const [file, setFile] = useState<{id: string; name: string; size: number; kind: 'image' | 'file'}>()
   const [notice, setNotice] = useState('')
   const [error, setError] = useState(false)
   const [uncertain, setUncertain] = useState(false)
+  const [pasteHelp, setPasteHelp] = useState(false)
+  useEffect(() => { setPasteHelp(false) }, [file])
   const inFlight = useRef(false)
   const generation = useRef(0)
+  const attachmentRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (file) attachmentRef.current?.focus?.({preventScroll:true}) }, [file])
+  useEffect(() => {
+    if (!visible || connection?.mode !== 'direct') return
+    let disposed = false
+    let checking = false
+    const check = async () => {
+      if (inFlight.current || checking || document.hidden) return
+      checking = true
+      const current = generation.current
+      try {
+        const result = await window.electronAPI.wechatSender.status({session, token: connection.token})
+        if (disposed || generation.current !== current || (result.success && (!result.mode || result.mode === 'direct'))) return
+        setConnection(undefined)
+        setReason(result.reason)
+        setNotice(result.error || result.message || '微信会话已变化，发送时将重新核对。')
+        setError(true)
+      } catch {
+        if (!disposed && generation.current === current) {
+          setConnection(undefined)
+          setNotice('微信连接已断开，发送时会重新连接。')
+        }
+      } finally { checking = false }
+    }
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      disposed = true
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [connection, session, visible])
   const bytes = useMemo(() => encoder.encode(text).length, [text])
+  useEffect(() => () => {
+    if (file) void window.electronAPI.wechatSender.clearAttachment(file.id).catch(() => {})
+  }, [file])
+
+  const pick = async (kind: 'image' | 'file') => {
+    if (inFlight.current || uncertain) return
+    const current = ++generation.current
+    inFlight.current = true
+    setBusy('pick')
+    try {
+      const item = await window.electronAPI.wechatSender.pick(session, kind)
+      if (current !== generation.current) {
+        if (item.id) await window.electronAPI.wechatSender.clearAttachment(item.id)
+        return
+      }
+      if (item.id && item.name && item.size) {
+        setFile({id:item.id, name:item.name, size:item.size, kind})
+        setError(false)
+        setNotice('仅发送附件，文字草稿保留。发送时会短暂使用剪贴板。')
+      } else if (item.error) { setError(true); setNotice(item.error) }
+    } catch {
+      if (current === generation.current) { setError(true); setNotice('选择附件失败，请重试。') }
+    } finally {
+      if (current === generation.current) { inFlight.current = false; setBusy(undefined) }
+    }
+  }
 
   useEffect(() => {
     const unsubscribe = window.electronAPI.config.onChanged(({ key }) => {
@@ -27,6 +88,7 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
       generation.current++
       inFlight.current = false
       setText('')
+      setFile(undefined)
       setConnection(undefined)
       setReason(undefined)
       setBusy(undefined)
@@ -43,8 +105,13 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
     }
   }, [session])
 
-  const connectOrSend = async (send: boolean) => {
-    if (!visible || inFlight.current || (send && (uncertain || !text.trim() || bytes > 10000))) return
+  const connectOrSend = async (send: boolean, withCtrl = false) => {
+    if (!visible || inFlight.current || (send && (uncertain || (!file && (!text.trim() || bytes > 10000))))) return
+    if (send && file && pasteHelp && !withCtrl) {
+      setNotice('微信没有接收上次粘贴。请先核对草稿为空，再按住 Ctrl 点击发送，保持至附件预览出现。')
+      attachmentRef.current?.focus?.({preventScroll:true})
+      return
+    }
     const current = ++generation.current
     const isCurrent = () => generation.current === current
     inFlight.current = true
@@ -66,20 +133,34 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
       setNotice(connected.message || connected.error || '暂时无法连接微信。')
       setError(!active)
       if (!send || active?.mode !== 'direct') return
-      setNotice('正在后台提交给微信…')
+      setNotice(file && withCtrl ? '请保持按住 Ctrl，等待微信加载附件…' : '正在后台提交给微信…')
       sentRequest = true
-      const result = await window.electronAPI.wechatSender.send({ session, token: active.token, requestId: crypto.randomUUID(), text })
+      const result = await window.electronAPI.wechatSender.send({ session, token: active.token, requestId: crypto.randomUUID(),
+        ...(file ? {attachmentId: file.id} : {text}) })
       if (!isCurrent()) return
       setReason(result.reason)
       setNotice(result.message || result.error || '未能提交消息。')
       setError(!result.success)
       if (result.success) {
         if (result.mode) setConnection({ token: active.token, mode: result.mode })
-        setText('')
+        if (file) setFile(undefined)
+        else setText('')
         window.dispatchEvent(new Event('wechat-message-submitted'))
         try { onSubmitted?.() } catch (error) { console.error('微信消息已提交，刷新回调失败', error) }
       } else {
         setUncertain(result.uncertain === true)
+        if (file && !result.uncertain && !result.disconnected && result.mode === 'direct' &&
+            result.reason === 'controls-unavailable' && result.error?.includes('未接受后台粘贴')) {
+          setPasteHelp(true)
+          setReason(undefined)
+          setNotice('微信未接收附件，未点击发送。确认微信草稿为空后，按住 Ctrl 点击发送，保持至附件预览出现。')
+          attachmentRef.current?.focus?.({preventScroll:true})
+          return
+        }
+        if (file && result.uncertain) {
+          setFile(undefined)
+          setNotice('附件提交结果待核对。如需重发，请在微信核对后重新选择附件。')
+        }
         if (result.uncertain || result.disconnected) setConnection(undefined)
         else if (result.mode === 'draft' || result.mode === 'window') setConnection({ token: active.token, mode: result.mode })
         else if (result.recovering || result.reason) setConnection(undefined)
@@ -90,6 +171,7 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
       setReason(undefined)
       setError(true)
       setUncertain(sentRequest)
+      if (file && sentRequest) setFile(undefined)
       setNotice(sentRequest ? '提交结果待核对，请勿重复发送。' : '暂时无法连接微信，草稿已保留。')
     } finally {
       if (isCurrent()) {
@@ -105,12 +187,13 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
   const mismatch = !ready && !uncertain && reason === 'conversation-mismatch'
   const status = uncertain ? '发送结果待核对'
     : busy === 'connect' ? '正在核对收件人'
+    : file && pasteHelp && !busy && ready ? '已连接微信 · 附件待粘贴'
     : ready ? '已连接微信 · 后台发送'
     : mismatch ? '需要核对收件人'
     : reason === 'composer-not-exposed' ? '微信未提供发送控件'
     : connection || reason === 'controls-unavailable'
       ? '微信后台发送暂不可用' : '微信未连接'
-  return <section className="wechat-composer" aria-label="微信文字发送">
+  return <section className="wechat-composer" aria-label="微信消息发送">
     <div className="composer-surface">
       <div className="composer-top">
         <span className={`composer-status ${ready ? 'connected' : ''}`}><i />{status}</span>
@@ -120,18 +203,33 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
           {uncertain ? '核对后重新连接' : mismatch ? '重新核对' : reason === 'composer-not-exposed' ? '重新检测' : connection ? '重新连接' : '连接微信'}
         </button>
       </div>
-      <textarea aria-label="发送到微信的文字" value={text} readOnly={busy === 'send'}
+      {file ? <div className="composer-file" ref={attachmentRef} tabIndex={0} role="group" aria-label={pasteHelp?'已选附件，按住 Ctrl 加回车发送，Esc 移除':'已选附件，回车发送，Esc 移除'}
+        onKeyDown={event => {
+          if (event.currentTarget !== event.target || busy || event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return
+          if (event.key === 'Escape') { event.preventDefault(); setFile(undefined); setNotice('') }
+          if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.metaKey) {
+            event.preventDefault()
+            void connectOrSend(true, event.ctrlKey)
+          }
+        }}>
+        {file.kind === 'image' ? <ImagePlus size={19}/> : <Paperclip size={18}/>}
+        <span title={file.name}>{file.name}</span>
+        <small>{file.size < 1024 ? file.size + ' B' : file.size >= 1048576 ? (file.size / 1048576).toFixed(2) + ' MB' : (file.size / 1024).toFixed(1) + ' KB'}</small>
+        <button type="button" aria-label="移除附件" disabled={Boolean(busy)} onClick={() => {setFile(undefined); if (!uncertain) setNotice('')}}><X size={15}/></button>
+      </div> : <textarea aria-label="发送到微信的文字" value={text} readOnly={busy === 'send'}
         placeholder={mismatch ? '文字将保留在这里，核对收件人后可发送' : '输入文字，Enter 发送'} maxLength={10000} onChange={event => setText(event.target.value)}
         onKeyDown={event => {
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
           event.preventDefault()
           if (!event.repeat && text.trim()) void connectOrSend(true)
-        }} />
+        }} />}
       <div className="composer-bottom">
-        <p role="status" className={error && !mismatch ? 'error' : ''}>{bytes > 10000 ? '文字超过 10000 字节，请缩短消息。' : notice || '发送前会在本机核对微信会话，必要时识别当前聊天窗口。'}</p>
+        <p role="status" className={error && !mismatch ? 'error' : ''}>{!file && bytes > 10000 ? '文字超过 10000 字节，请缩短消息。' : notice || '连接或发送时会自动查找并核对微信会话。'}</p>
         <div className="composer-actions">
-          <button type="button" className="composer-send" disabled={uncertain || Boolean(busy) || !text.trim() || bytes > 10000} onClick={() => void connectOrSend(true)}>
-            {busy === 'send' ? <Loader2 size={15} className="spin" /> : <Send size={15} />}发送
+          <button type="button" aria-label="选择图片" title="选择图片" className="composer-secondary" disabled={uncertain || Boolean(busy)} onClick={() => void pick('image')}><ImagePlus size={16}/></button>
+          <button type="button" aria-label="选择文件" title="选择文件" className="composer-secondary" disabled={uncertain || Boolean(busy)} onClick={() => void pick('file')}><Paperclip size={16}/></button>
+          <button type="button" className="composer-send" disabled={uncertain || Boolean(busy) || (!file && (!text.trim() || bytes > 10000))} onClick={event => void connectOrSend(true, event?.ctrlKey)}>
+            {busy === 'send' ? <Loader2 size={15} className="spin" /> : <Send size={15} />}{file ? pasteHelp ? 'Ctrl + 发送' : file.kind === 'image' ? '发送图片' : '发送文件' : '发送'}
           </button>
         </div>
       </div>
@@ -139,4 +237,6 @@ function WeChatComposer({ session, name, onSubmitted }: { session: string; name:
   </section>
 }
 
-export default memo(WeChatComposer)
+export default memo(function WeChatComposer(props: React.ComponentProps<typeof SessionComposer>) {
+  return <SessionComposer key={props.session} {...props}/>
+})

@@ -1,11 +1,14 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { lstat } from 'node:fs/promises'
+import { basename, extname } from 'node:path'
 import { resolveBundledRebuildComponent } from './bundledRebuildComponents'
 
 type UnavailableReason = 'window-unavailable' | 'composer-not-exposed' | 'controls-unavailable' | 'conversation-mismatch'
 type ConnectionMode = 'direct' | 'draft' | 'window'
 type Result = { success: boolean; error?: string; message?: string; uncertain?: boolean; disconnected?: boolean; recovering?: boolean; token?: string; foregroundPreserved?: boolean; reason?: UnavailableReason; mode?: ConnectionMode }
-type ConnectOptions = { allowSelection?: boolean }
+type Attachment = { path: string; kind: 'image' | 'file'; size: number; mtime: number }
+type ConnectOptions = { allowSelection?: boolean; attachment?: Attachment }
 type SenderMethod = 'connect' | 'send' | 'status'
 export type SenderTransport = {
   request(method: SenderMethod, value: string, options?: ConnectOptions): Promise<Result>
@@ -22,6 +25,26 @@ const isDraft = (text: unknown): text is string =>
 
 /** A binding belongs to one renderer, account and conversation. Nothing retries a send. */
 export class WeChatSendCoordinator {
+  private attachments = new Map<number, { id: string; scope: string; session: string; file: Attachment }>()
+  async pick(owner: number, session: string, kind: 'image' | 'file', choose: () => Promise<string | undefined>) {
+    const scope = this.deps.scope()
+    if (!scope || !session || !['image', 'file'].includes(kind)) return { error: '请先连接聊天账号。' }
+    try {
+      const path = await choose()
+      if (!path) return {}
+      if (!/^[a-z]:[\\/]/i.test(path) || /[:\0]/.test(path.slice(2)) || /\.(lnk|url)$/i.test(path)) return { error: '请选取本机文件。' }
+      const info = await lstat(path)
+      if (!info.isFile() || !info.size || info.size > 1024 ** 3) return { error: '请选择非空且不超过 1 GB 的文件。' }
+      if (kind === 'image' && !/^\.(png|jpe?g|bmp|gif|webp)$/i.test(extname(path))) return { error: '请选择支持的图片格式。' }
+      if (this.deps.scope() !== scope) return { error: '账号已切换，请重新选择。' }
+      const id = randomUUID()
+      this.attachments.set(owner, {id, scope, session, file: {kind, path, size: info.size, mtime: info.mtimeMs}})
+      return { id, kind, name: basename(path), size: info.size }
+    } catch { return { error: '无法读取附件，请重新选择。' } }
+  }
+  clearAttachment(owner: number, id?: string) {
+    if (!id || this.attachments.get(owner)?.id === id) this.attachments.delete(owner)
+  }
   private connections = new Map<number, { session: string; scope: string; token: string; helper: SenderTransport; mode: ConnectionMode; busy: boolean; lastFailure?: Result; requests: Set<string>; checking?: Promise<Result> }>()
   private submitting = false
   private connecting?: { owner: number; helper?: SenderTransport }
@@ -59,6 +82,7 @@ export class WeChatSendCoordinator {
     return { success: true }
   }
   close() {
+    this.attachments.clear()
     if (this.connecting) this.disconnect(this.connecting.owner)
     for (const owner of this.connections.keys()) this.disconnect(owner)
     this.removeIdle()?.helper.close()
@@ -151,7 +175,7 @@ export class WeChatSendCoordinator {
       }
     }
   }
-  async send(owner: number, input: { session?: unknown; token?: unknown; requestId?: unknown; text?: unknown }): Promise<Result> {
+  async send(owner: number, input: { session?: unknown; token?: unknown; requestId?: unknown; text?: unknown; attachmentId?: unknown }): Promise<Result> {
     const binding = this.connections.get(owner)
     if (!binding || binding.scope !== this.deps.scope() || input?.session !== binding.session || input?.token !== binding.token) {
       if (binding && binding.scope !== this.deps.scope()) this.disconnect(owner)
@@ -160,13 +184,24 @@ export class WeChatSendCoordinator {
     if (binding.busy || this.submitting || this.connecting) return { success: false, error: '正在连接微信或提交消息，请稍候' }
     if (binding.lastFailure) return binding.lastFailure
     if (typeof input.requestId !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(input.requestId) || binding.requests.has(input.requestId)) return { success: false, error: '此发送请求已处理，请勿重复提交' }
-    if (!isDraft(input.text)) return { success: false, error: '消息不能为空，最多 10000 个 UTF-8 字节' }
+    let file: Attachment | undefined
+    if (input.attachmentId !== undefined) {
+      const selected = this.attachments.get(owner)
+      if (!selected || selected.id !== input.attachmentId || selected.scope !== binding.scope ||
+          selected.session !== binding.session || input.text !== undefined || binding.mode !== 'direct') {
+        return { success: false, error: '附件与当前会话不匹配，请重新选择。' }
+      }
+      file = selected.file
+    } else if (!isDraft(input.text)) return { success: false, error: '消息不能为空，最多 10000 个 UTF-8 字节' }
     if (binding.requests.size >= 1000) { this.disconnect(owner); return { success: false, disconnected: true, error: '请重新连接微信后继续发送' } }
     binding.requests.add(input.requestId)
     binding.busy = true
     this.submitting = true
     try {
-      const result = await binding.helper.request('send', input.text)
+      const result = file
+        ? await binding.helper.request('send', '', {attachment: file})
+        : await binding.helper.request('send', input.text as string)
+      if (file && (result.success || result.uncertain)) this.clearAttachment(owner, input.attachmentId as string)
       if ((result.uncertain || result.disconnected) && this.connections.get(owner) === binding) this.disconnect(owner)
       else {
         if (result.mode) binding.mode = result.mode
@@ -196,7 +231,7 @@ type PipeOptions = {
 /** Serialize the helper's single input loop; queue time is not execution time. */
 export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & { once(event: string, listener: () => void): unknown }, options: PipeOptions = {}): SenderTransport {
   const schedule = options.schedule || setTimeout, cancel = options.cancel || clearTimeout
-  type Request = { id: number; method: SenderMethod; value: string; allowSelection: boolean; sent: boolean; promise: Promise<Result>; resolve(value: Result): void; timer?: ReturnType<typeof setTimeout> }
+  type Request = { id: number; method: SenderMethod; value: string; attachment?: Attachment; allowSelection: boolean; sent: boolean; promise: Promise<Result>; resolve(value: Result): void; timer?: ReturnType<typeof setTimeout> }
   let sequence = 0, buffer = '', closed = false, helperPid: number | undefined
   let active: Request | undefined
   const queue: Request[] = []
@@ -230,7 +265,7 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
     request.sent = true
     const payload = request.method === 'connect'
       ? { chat: request.value, allowSelection: request.allowSelection }
-      : request.method === 'send' ? { text: request.value } : {}
+      : request.method === 'send' ? (request.attachment ? { attachment: request.attachment } : { text: request.value }) : {}
     try {
       child.stdin.write(JSON.stringify({ id: request.id, method: request.method, ...payload }) + '\n', error => { if (error) stop() })
     } catch { stop() }
@@ -290,7 +325,7 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
     let resolve!: (value: Result) => void
     const promise = new Promise<Result>(done => { resolve = done })
     const request: Request = {
-      id: ++sequence, method, value, allowSelection: options?.allowSelection === true,
+      id: ++sequence, method, value, attachment: options?.attachment, allowSelection: options?.allowSelection === true,
       sent: false, promise, resolve
     }
     pending.set(request.id, request)

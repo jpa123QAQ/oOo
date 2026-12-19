@@ -38,6 +38,7 @@ import { interfaceStyles } from '../utils/interfaceStyle'
 import NotificationPreview from '../components/NotificationPreview'
 import GlassEffectSettings from '../components/GlassEffectSettings'
 import WeChatComposerSetting from '../components/WeChatComposerSetting'
+import CustomAppearance, {CustomStyleCards, useCustomStyleEnabled, selectBuiltInStyle} from '../components/CustomAppearance'
 
 type SettingsTab =
   | 'appearance'
@@ -165,6 +166,7 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
   const chatSessions = useChatStore((state) => state.sessions)
   const setChatSessions = useChatStore((state) => state.setSessions)
   const resetChatStore = useChatStore((state) => state.reset)
+  const customActive=useCustomStyleEnabled()
   const { currentTheme, themeMode, setTheme, setThemeMode, interfaceStyle, setInterfaceStyle } = useThemeStore()
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => {
@@ -1789,6 +1791,7 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
   const renderAppearanceTab = () => (
     <div className="tab-content">
       <WeChatComposerSetting />
+      <CustomAppearance />
       <div className="interface-style-section">
         <div className="interface-style-heading"><label>界面风格</label><span>切换后立即生效，并在下次启动时保留</span></div>
         <div className="interface-style-picker" role="radiogroup" aria-label="界面风格" onKeyDown={event=>{
@@ -1799,12 +1802,13 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
           const index=event.key==='Home'?0:event.key==='End'?buttons.length-1:(current+(['ArrowLeft','ArrowUp'].includes(event.key)?-1:1)+buttons.length)%buttons.length
           buttons[index]?.focus();buttons[index]?.click()
         }}>
-          {interfaceStyles.map(style => <button key={style.id} type="button" role="radio" aria-checked={interfaceStyle === style.id} data-style={style.id}
-            className={`interface-style-card ${style.id} ${interfaceStyle === style.id ? 'selected' : ''}`}
-            onClick={async () => { try { await configService.setInterfaceStyle(style.id); setInterfaceStyle(style.id) } catch { showMessage('界面风格未能保存，请重试', false) } }}>
+          <CustomStyleCards/>
+          {interfaceStyles.map(style => <button key={style.id} type="button" role="radio" aria-checked={!customActive && interfaceStyle === style.id} data-style={style.id}
+            className={`interface-style-card ${style.id} ${!customActive && interfaceStyle === style.id ? 'selected' : ''}`}
+            onClick={async () => { try { await configService.setInterfaceStyle(style.id); selectBuiltInStyle(); setInterfaceStyle(style.id) } catch { showMessage('界面风格未能保存，请重试', false) } }}>
             <span className="style-miniature" aria-hidden="true"><i className="mini-top"/><i className="mini-rail"/><i className="mini-heading"/><i className="mini-line"/><i className="mini-cell a"/><i className="mini-cell b"/><i className="mini-accent"/></span>
             <span className="style-card-meta"><small>{style.code}</small><strong>{style.name}</strong><span>{style.description}</span></span>
-            <span className="style-selection" aria-hidden="true">{interfaceStyle === style.id && <Check size={12}/>}</span>
+            <span className="style-selection" aria-hidden="true">{!customActive && interfaceStyle === style.id && <Check size={12}/>}</span>
           </button>)}
         </div>
       </div>

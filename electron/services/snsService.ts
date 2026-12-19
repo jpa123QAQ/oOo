@@ -1512,7 +1512,7 @@ class SnsService {
             // 1. 分页加载全部帖子
             const allPosts: SnsPost[] = []
             const pageSize = 50
-            let endTs: number | undefined = endTime  // 使用 endTime 作为分页起始上界
+            const endTs = endTime
             let hasMore = true
 
             progressCallback?.({ current: 0, total: 0, status: '正在加载朋友圈数据...' })
@@ -1522,17 +1522,10 @@ class SnsService {
                 if (controlState) {
                     return buildInterruptedResult(controlState, allPosts.length, 0)
                 }
-                const result = await this.getTimeline(pageSize, 0, usernames, keyword, startTime, endTs)
+                const result = await this.getTimeline(pageSize, allPosts.length, usernames, keyword, startTime, endTs)
                 if (result.success && result.timeline && result.timeline.length > 0) {
                     allPosts.push(...result.timeline)
-                    // 下一页的 endTs 为当前最后一条帖子的时间 - 1
-                    const lastTs = result.timeline[result.timeline.length - 1].createTime - 1
-                    endTs = lastTs
                     hasMore = result.timeline.length >= pageSize
-                    // 如果已经低于 startTime，提前终止
-                    if (startTime && lastTs < startTime) {
-                        hasMore = false
-                    }
                     progressCallback?.({ current: allPosts.length, total: 0, status: `已加载 ${allPosts.length} 条动态...` })
                 } else {
                     hasMore = false
@@ -2248,7 +2241,7 @@ window.addEventListener('scroll',function(){document.getElementById('btt').class
 
                 const req = https.request(options, (res: any) => {
                     if (res.statusCode !== 200 && res.statusCode !== 206) {
-                        console.error(`[SnsService] CDN 请求失败: HTTP ${res.statusCode}`)
+                        res.resume()
                         resolve({ success: false, status: res.statusCode, error: `HTTP ${res.statusCode}` })
                         return
                     }

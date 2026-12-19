@@ -15,6 +15,7 @@ import './styles/starlight.scss'
 import './styles/editions.scss'
 import { normalizeInterfaceStyle } from './utils/interfaceStyle'
 import { GlobalGlassController } from './components/GlassEffectSettings'
+import { CustomAppearanceController } from './components/CustomAppearance'
 
 const RelationshipAchievementsDemoPage = React.lazy(() => import('./pages/RelationshipAchievementsPage'))
 const ErrorReferencePage = React.lazy(() => import('./pages/ErrorReferencePage'))
@@ -68,6 +69,7 @@ function ErrorReferenceWindowApp() {
 ReactDOM.createRoot(document.getElementById('app')!).render(
   <React.StrictMode>
     <GlobalGlassController/>
+    <CustomAppearanceController/>
     <HashRouter>
       {isErrorReferenceWindow ? (
         <ErrorReferenceWindowApp />

@@ -32,6 +32,41 @@ class VisualComposerTests(unittest.TestCase):
         self.assertEqual(self.app.inspect.call_count, 2)
         self.app.click.assert_not_called()
 
+    def idle_view(self):
+        image = self.clear.copy()
+        d = ImageDraw.Draw(image)
+        d.rectangle((0,0,299,514), fill='#181818')
+        d.ellipse((584,224,658,286), fill='#303030')
+        return image
+
+    def test_idle_selection_requires_permission_and_match(self):
+        image = self.idle_view()
+        self.app.frame = None
+        self.app.capture = Mock(return_value=image)
+        self.app.inspect = Mock(side_effect=[vc.VisualUnavailable(),vc.VisualUnavailable(),self.clear])
+        with self.assertRaises(vc.VisualUnavailable):
+            self.app.verify_connection(False)
+        self.app.click.assert_not_called()
+        with patch.object(vc, 'visible_session', return_value=(123,128)):
+            self.app.verify_connection(True)
+        self.app.click.assert_called_once_with((123,128))
+        self.assertEqual(self.app.inspect.call_count,3)
+
+    def test_idle_unknown_or_changed_rows_block_click(self):
+        image = self.idle_view()
+        self.app.frame = None
+        changed = image.copy()
+        changed.putpixel((127,128),(199,199,199))
+        self.app.capture = Mock(side_effect=[image,image,changed])
+        self.app.inspect = Mock(side_effect=vc.VisualUnavailable())
+        with patch.object(vc, 'visible_session', side_effect=[None,(123,128)]):
+            for _ in range(2):
+                with self.assertRaises(vc.WrongConversation):
+                    self.app.verify_connection(True)
+        self.app.click.assert_not_called()
+        image.putpixel((441,390),(255,255,255))
+        self.assertIsNone(vc.idle_sidebar(image,1))
+
     def test_name_must_be_complete(self):
         image = self.clear.copy()
         ImageDraw.Draw(image).rectangle((300, 44, 350, 59), fill='white')
@@ -101,5 +136,67 @@ class VisualComposerTests(unittest.TestCase):
         self.assertFalse(self.app.has_new_message(self.typed, self.clear, 'demo'))
 
 
+class ConversationAndAttachmentTests(unittest.TestCase):
+    def test_repeated_short_draft_with_solid_caret(self):
+        image = Image.new('RGB', (550,90), '#1e1e1f')
+        draw = ImageDraw.Draw(image)
+        draw.text((10,17),'对对对',fill='#eeeeee',font=ImageFont.truetype('msyh.ttc',14),anchor='lm')
+        before = image.copy()
+        draw.rectangle((53,5,54,24),fill='#00a361')
+        clean = vc.without_caret(image,1)
+        self.assertEqual(clean.tobytes(),before.tobytes())
+        self.assertTrue(vc.reads_message(clean, '对对对',1))
+        self.assertFalse(vc.reads_message(clean, '对对',1))
+        draw.rectangle((53,5,54,24),fill='white')
+        self.assertEqual(vc.without_caret(image,1).tobytes(),image.tobytes())
+
+    def test_both_real_header_layouts_survive_splitter_and_scaling(self):
+        for scale in (1,1.25,1.5):
+            px=lambda n:round(n*scale)
+            f=vc.Frame(px(306),px(494),px(868),px(627),scale)
+            for name,icons in [('文件传输助手',[(44,18,16),(25,6,5)]),
+                               ('星小雨',[(22,16,4),(58,18,16),(89,6,5),(108,18,16)])]:
+                im=Image.new('RGB',(px(880),px(640)),'#1e1e1f')
+                draw=ImageDraw.Draw(im)
+                draw.rectangle((px(290),0,px(299),px(80)),fill='#3b3b3d')
+                draw.text((px(316),px(54)),name,font=ImageFont.truetype('msyh.ttc',px(14)),fill='white',anchor='lm')
+                for center,w,h in icons:
+                    x=f.right-px(center)-px(w/2)
+                    y=px(55)-px(h/2)
+                    draw.rectangle((x,y,x+px(w)-1,y+px(h)-1),fill='#cccccc')
+                vc.verify_title(im,f,name)
+                with self.assertRaises(vc.WrongConversation):
+                    vc.verify_title(im,f,name[:-1])
+                draw.rectangle((px(455),px(50),px(460),px(58)),fill='white')
+                with self.assertRaises(vc.WrongConversation):
+                    vc.verify_title(im,f,name)
+
+    def test_reorder_prevents_selection(self):
+        c=vc.CanvasComposer(1,'示例',lambda:None)
+        c.click=Mock()
+        f=vc.Frame(306,494,868,627,1)
+        im=Image.new('RGB',(880,640),'#1e1e1f')
+        ImageDraw.Draw(im).rectangle((315,45,345,58),fill='white')
+        changed=im.copy()
+        ImageDraw.Draw(changed).rectangle((118,150,165,165),fill='white')
+        c.capture=Mock(side_effect=[im,changed])
+        with patch.object(vc,'detect_frame',return_value=f), patch.object(vc,'matches_text',return_value=True), patch.object(vc,'visible_session',return_value=(123,155)):
+            with self.assertRaises(vc.WrongConversation):
+                c.switch_session()
+        c.click.assert_not_called()
+
+    def test_attachment_can_grow_vertically_only(self):
+        import attachments as a
+        before=vc.Frame(306,494,868,627,1)
+        for f in [vc.Frame(306,448,868,627,1),vc.Frame(305,448,868,627,1)]:
+            with patch.object(vc,'detect_frame',return_value=f):
+                if f.left==before.left:
+                    self.assertEqual(a.attachment_frame(None,before),f)
+                else:
+                    with self.assertRaises(vc.VisualUnavailable):
+                        a.attachment_frame(None,before)
+
+
 if __name__ == '__main__':
     unittest.main()
+

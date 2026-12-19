@@ -779,9 +779,11 @@ export interface ElectronAPI {
     onImageKeyStatus: (callback: (payload: { message: string }) => void) => () => void
   }
   wechatSender: {
+    pick(session: string, kind: 'image' | 'file'): Promise<{id?: string; name?: string; size?: number; error?: string}>
+    clearAttachment(id: string): Promise<void>
     connect(session: string, allowSelection?: boolean): Promise<WeChatSenderResult>
     status(input: { session: string; token: string }): Promise<WeChatSenderResult>
-    send(input: { session: string; token: string; requestId: string; text: string }): Promise<WeChatSenderResult>
+    send(input: { session: string; token: string; requestId: string; text?: string; attachmentId?: string }): Promise<WeChatSenderResult>
     disconnect(reuse?: boolean): Promise<{ success: boolean }>
   }
   chat: {

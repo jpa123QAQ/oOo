@@ -2186,11 +2186,28 @@ function registerIpcHandlers() {
     releaseConversationAnalysis(owner, view)
   })
   const senderOwners = new Set<number>()
+  ipcMain.handle('wechatSender:pick', async (event, session: string, kind: 'image' | 'file') => {
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    if (!parent || event.senderFrame !== event.sender.mainFrame) return { error: '聊天窗口不可用。' }
+    const owner = event.sender.id
+    const result = await wechatSender.pick(owner, session, kind, async () => {
+      const { dialog } = await import('electron')
+      const picked = await dialog.showOpenDialog(parent, {
+        title: kind === 'image' ? '选择要发送的图片' : '选择要发送的文件',
+        properties: ['openFile', 'dontAddToRecent'],
+        filters: kind === 'image' ? [{name:'图片', extensions:['png','jpg','jpeg','webp','bmp','gif']}] : []
+      })
+      return picked.canceled ? undefined : picked.filePaths[0]
+    })
+    if (event.sender.isDestroyed()) wechatSender.clearAttachment(owner)
+    return result
+  })
+  ipcMain.handle('wechatSender:clearAttachment', (event, id: string) => wechatSender.clearAttachment(event.sender.id, id))
   ipcMain.handle('wechatSender:connect', async (event, session: string, allowSelection?: boolean) => {
     const owner = event.sender.id
     if (!senderOwners.has(owner)) {
       senderOwners.add(owner)
-      event.sender.once('destroyed', () => { wechatSender.disconnect(owner); senderOwners.delete(owner) })
+      event.sender.once('destroyed', () => { wechatSender.clearAttachment(owner); wechatSender.disconnect(owner); senderOwners.delete(owner) })
     }
     return wechatSender.connect(owner, session, { allowSelection: allowSelection === true })
   })

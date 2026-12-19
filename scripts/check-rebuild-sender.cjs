@@ -250,3 +250,25 @@ test('a disconnected idle worker is replaced before submission and receives no d
   assert.equal(result.success,true)
   assert.deepEqual(ops,[[1,'connect'],[1,'connect'],[2,'connect'],[2,'send']])
 })
+
+test('native file grants cannot cross chat or owner, inject a path, mix text, or replay', async () => {
+  const seen = []
+  const t = setup({sessions:async()=>[{username:'friend'},{username:'another'}],
+    open:()=>({async request(method, value, opts){if(method==='send')seen.push([value,opts.attachment.path]);return {success:true,mode:'direct'}}, close(){}})})
+  const grant = await t.coordinator.pick(1,'friend','file',async()=>__filename)
+  assert.ok(grant.id)
+  assert.equal(grant.path,undefined)
+  const send = async (owner,session,extra={}) => {
+    const r=await t.coordinator.connect(owner,session)
+    return t.coordinator.send(owner,{session,token:r.token,requestId:'attachment-fixture',attachmentId:grant.id,...extra})
+  }
+  assert.equal((await send(1,'another')).success,false)
+  assert.equal((await send(2,'friend')).success,false)
+  assert.equal((await send(1,'friend',{attachmentId:__filename})).success,false)
+  assert.equal((await send(1,'friend',{text:'conflict'})).success,false)
+  assert.equal((await send(1,'friend')).success,true)
+  assert.equal((await send(1,'friend')).success,false)
+  assert.deepEqual(seen,[['',__filename]])
+  t.coordinator.close()
+})
+

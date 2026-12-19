@@ -1,5 +1,6 @@
+import { resolvePhoto, type MomentPhoto } from '../../utils/momentImage'
 import React, { useState, useRef } from 'react'
-import { Play, Lock, Download, ImageOff } from 'lucide-react'
+import { Play, Download } from 'lucide-react'
 import { LivePhotoIcon } from '../../components/LivePhotoIcon'
 import { RefreshCw } from 'lucide-react'
 
@@ -24,7 +25,6 @@ interface SnsMediaGridProps {
     mediaList: SnsMedia[]
     postType?: number
     onPreview: (src: string, isVideo?: boolean, liveVideoPath?: string) => void
-    onMediaDeleted?: () => void
 }
 
 const isSnsVideoUrl = (url?: string): boolean => {
@@ -82,11 +82,12 @@ const extractVideoFrame = async (videoPath: string): Promise<string> => {
     })
 }
 
-const MediaItem = ({ media, postType, onPreview, onMediaDeleted }: { media: SnsMedia; postType?: number; onPreview: (src: string, isVideo?: boolean, liveVideoPath?: string) => void; onMediaDeleted?: () => void }) => {
+const MediaItem = ({ media, postType, onPreview }: { media: SnsMedia; postType?: number; onPreview: (src: string, isVideo?: boolean, liveVideoPath?: string) => void }) => {
     const [error, setError] = useState(false)
-    const [deleted, setDeleted] = useState(false)
+    const photo=useRef<MomentPhoto|undefined>(undefined)
+    const generation=useRef(0)
+    const [thumbnailOnly,setThumbnailOnly]=useState(false)
     const [loading, setLoading] = useState(true)
-    const markDeleted = () => { setDeleted(true); onMediaDeleted?.() }
     const retryCount = useRef(0)
     const [retryKey, setRetryKey] = useState(0)
     const [thumbSrc, setThumbSrc] = useState<string>('')
@@ -97,31 +98,23 @@ const MediaItem = ({ media, postType, onPreview, onMediaDeleted }: { media: SnsM
 
     const isVideo = isSnsVideoUrl(media.url)
     const isLive = !!media.livePhoto
-    const targetUrl = media.thumb || media.url
     // type 7 的朋友圈媒体不需要解密，直接使用原始 URL
     const skipDecrypt = postType === 7
 
-    // 视频重试：服务器明确不存在(404/410)判定已删除；其余失败重试最多2次，耗尽才标记删除
-    const videoRetryOrDelete = (status?: number) => {
-        if (status === 404 || status === 410) { markDeleted(); return }
-        if (retryCount.current < 2) {
-            retryCount.current++
-            setRetryKey(k => k + 1)
-        } else {
-            markDeleted()
-        }
+    const videoRetryOrFail = (status?: number) => {
+        if (status !== 404 && status !== 410 && retryCount.current++ < 2) setRetryKey(k=>k+1)
+        else setError(true)
     }
 
-    // 图片失败处理：服务器明确不存在(404/410)判定已删除；其余视为临时失败，
-    // 有限重试后显示可重试的加载失败态，避免把网络波动误判为"已删除"。
-    const imageRetryOrFail = (status?: number) => {
-        if (status === 404 || status === 410) { markDeleted(); return }
-        if (retryCount.current < 2) {
-            retryCount.current++
-            setRetryKey(k => k + 1)
-        } else {
-            setError(true)
-        }
+    const bestPhoto=async()=>{
+        const id=generation.current
+        const result=await resolvePhoto(media,window.electronAPI.sns.proxyImage,{
+            skipKey:skipDecrypt,current:photo.current,cancelled:()=>generation.current!==id
+        })
+        if(generation.current!==id || !result)return
+        photo.current=result
+        setThumbnailOnly(result.quality==='thumbnail')
+        return result
     }
 
     const handleRetry = (e: React.MouseEvent) => {
@@ -134,25 +127,26 @@ const MediaItem = ({ media, postType, onPreview, onMediaDeleted }: { media: SnsM
     // Simple effect to load image/decrypt
     React.useEffect(() => {
         let cancelled = false
+        generation.current++
+        photo.current=undefined
+        setThumbnailOnly(false)
+        setThumbSrc('')
+        setVideoPath('')
+        setLiveVideoPath('')
+        setIsDecrypting(false)
         setLoading(true)
         setError(false)
 
         const load = async () => {
             try {
                 if (!isVideo) {
-                    // For images, we proxy to get the local path/base64
-                    const result = await window.electronAPI.sns.proxyImage({
-                        url: targetUrl,
-                        key: skipDecrypt ? undefined : (media.thumb ? media.thumbKey || media.key : media.key)
+                    const pic=await resolvePhoto(media,window.electronAPI.sns.proxyImage,{
+                        skipKey:skipDecrypt,cancelled:()=>cancelled
                     })
-                    if (cancelled) return
-
-                    if (result.success) {
-                        if (result.dataUrl) setThumbSrc(result.dataUrl)
-                        else if (result.videoPath) setThumbSrc(`file://${result.videoPath.replace(/\\/g, '/')}`)
-                    } else {
-                        imageRetryOrFail(result.status)
-                    }
+                    if(cancelled)return
+                    photo.current=pic
+                    if(pic)setThumbSrc(pic.src)
+                    else { setError(true);setLoading(false);return }
 
                     // Pre-load live photo video if needed
                     if (isLive && media.livePhoto?.url) {
@@ -192,7 +186,7 @@ const MediaItem = ({ media, postType, onPreview, onMediaDeleted }: { media: SnsM
                             if (!cancelled) setThumbSrc(localPath)
                         }
                     } else {
-                        videoRetryOrDelete(result.status)
+                        videoRetryOrFail(result.status)
                     }
 
                     setIsGeneratingCover(false)
@@ -202,9 +196,9 @@ const MediaItem = ({ media, postType, onPreview, onMediaDeleted }: { media: SnsM
                 console.error(e)
                 if (!cancelled) {
                     if (isVideo) {
-                        videoRetryOrDelete()
+                        videoRetryOrFail()
                     } else {
-                        imageRetryOrFail()
+                        setError(true)
                     }
                     setLoading(false)
                     setIsGeneratingCover(false)
@@ -213,8 +207,8 @@ const MediaItem = ({ media, postType, onPreview, onMediaDeleted }: { media: SnsM
         }
 
         load()
-        return () => { cancelled = true }
-    }, [media, isVideo, isLive, targetUrl, retryKey])
+        return () => { cancelled = true; generation.current++ }
+    }, [media.url,media.thumb,media.thumbKey,media.key,media.livePhoto?.url,media.livePhoto?.key,isVideo,isLive,skipDecrypt,retryKey])
 
     const handlePreview = async (e: React.MouseEvent) => {
         e.stopPropagation()
@@ -243,12 +237,33 @@ const MediaItem = ({ media, postType, onPreview, onMediaDeleted }: { media: SnsM
                 onPreview(videoPath, true, undefined)
             }
         } else {
-            onPreview(thumbSrc || targetUrl, false, liveVideoPath)
+            if(isDecrypting||!photo.current)return
+            setIsDecrypting(true)
+            const id=generation.current
+            try{
+                const best=await bestPhoto()
+                if(best&&id===generation.current)onPreview(best.src,false,liveVideoPath)
+            }finally{if(id===generation.current)setIsDecrypting(false)}
         }
     }
 
     const handleDownload = async (e: React.MouseEvent) => {
         e.stopPropagation()
+        if(loading||isDecrypting)return
+        if(!isVideo){
+            const id=generation.current
+            setIsDecrypting(true)
+            try{
+                const best=await bestPhoto()
+                if(!best||generation.current!==id)return
+                const extension=best.src.match(/^data:image\/(jpeg|png|webp|gif|bmp)/i)?.[1]||'jpg'
+                const link=document.createElement('a')
+                link.href=best.src
+                link.download='朋友圈_'+Date.now()+(best.quality==='thumbnail'?'_缩略图':'')+'.'+extension
+                link.click()
+            }finally{if(generation.current===id)setIsDecrypting(false)}
+            return
+        }
         setLoading(true)
         try {
             const result = await window.electronAPI.sns.proxyImage({
@@ -291,23 +306,12 @@ const MediaItem = ({ media, postType, onPreview, onMediaDeleted }: { media: SnsM
         }
     }
 
-    if (deleted) {
-        return (
-            <div className="sns-media-item deleted-media">
-                <div className="deleted-placeholder">
-                    <ImageOff size={24} />
-                    <span>已删除</span>
-                </div>
-            </div>
-        )
-    }
-
     if (error) {
         return (
-            <div className="sns-media-item failed-media" onClick={handleRetry} title="点击重试">
+            <div className="sns-media-item failed-media" role="button" tabIndex={0} onClick={handleRetry} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}}} title={isVideo?'视频暂不可用，点击重试':'原图和缩略图均未能打开，点击重试'}>
                 <div className="failed-placeholder">
-                    <RefreshCw size={24} />
-                    <span>加载失败，点击重试</span>
+                    <RefreshCw size={18} />
+                    <span>暂不可用</span><span>点击重试</span>
                 </div>
             </div>
         )
@@ -337,15 +341,16 @@ const MediaItem = ({ media, postType, onPreview, onMediaDeleted }: { media: SnsM
                     src={thumbSrc}
                     className="media-image"
                     loading="lazy"
-                    onError={() => { if (!loading && !isVideo) imageRetryOrFail() }}
+                    onError={() => { if (!loading && !isVideo) setError(true) }}
                     alt=""
                 />
             ) : null}
 
-            {isGeneratingCover && (
+            {thumbnailOnly && <span className="media-badge" style={{bottom:4,left:4,top:'auto',fontSize:11}}>仅缩略图</span>}
+            {((isDecrypting&&!isVideo)||isGeneratingCover) && (
                 <div className="media-decrypting-mask">
                     <RefreshCw className="spin" size={24} />
-                    <span>解密中...</span>
+                    <span>{isVideo?'读取视频':'读取原图'}</span>
                 </div>
             )}
 
@@ -369,7 +374,7 @@ const MediaItem = ({ media, postType, onPreview, onMediaDeleted }: { media: SnsM
     )
 }
 
-export const SnsMediaGrid: React.FC<SnsMediaGridProps> = ({ mediaList, postType, onPreview, onMediaDeleted }) => {
+export const SnsMediaGrid: React.FC<SnsMediaGridProps> = ({ mediaList, postType, onPreview }) => {
     if (!mediaList || mediaList.length === 0) return null
 
     const count = mediaList.length
@@ -385,7 +390,7 @@ export const SnsMediaGrid: React.FC<SnsMediaGridProps> = ({ mediaList, postType,
     return (
         <div className={`sns-media-grid ${gridClass}`}>
             {mediaList.map((media, idx) => (
-                <MediaItem key={idx} media={media} postType={postType} onPreview={onPreview} onMediaDeleted={onMediaDeleted} />
+                <MediaItem key={idx} media={media} postType={postType} onPreview={onPreview} />
             ))}
         </div>
     )

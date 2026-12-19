@@ -1,3 +1,4 @@
+import { olderBoundary } from '../../utils/momentImage'
 import { createPortal } from 'react-dom'
 import { Loader2, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -153,14 +154,10 @@ export function ContactSnsTimelineDialog({
     const requestToken = ++timelineRequestTokenRef.current
 
     try {
-      let endTime: number | undefined
-      if (!reset && timelinePostsRef.current.length > 0) {
-        endTime = timelinePostsRef.current[timelinePostsRef.current.length - 1].createTime - 1
-      }
-
+      const {end:endTime,offset}=olderBoundary(reset?[]:timelinePostsRef.current)
       const result = await window.electronAPI.sns.getTimeline(
         TIMELINE_PAGE_SIZE,
-        0,
+        offset,
         [nextTarget.username],
         '',
         undefined,

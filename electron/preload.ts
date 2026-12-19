@@ -27,9 +27,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     release: () => ipcRenderer.invoke('conversationAnalysis:release', 'clone')
   },
   wechatSender: {
+    pick: (session: string, kind: 'image' | 'file') => ipcRenderer.invoke('wechatSender:pick', session, kind),
+    clearAttachment: (id: string) => ipcRenderer.invoke('wechatSender:clearAttachment', id),
     connect: (session: string, allowSelection?: boolean) => ipcRenderer.invoke('wechatSender:connect', session, allowSelection),
     status: (input: {session: string; token: string}) => ipcRenderer.invoke('wechatSender:status', input),
-    send: (input: { session: string; token: string; requestId: string; text: string }) => ipcRenderer.invoke('wechatSender:send', input),
+    send: (input: { session: string; token: string; requestId: string; text?: string; attachmentId?: string }) => ipcRenderer.invoke('wechatSender:send', input),
     disconnect: (reuse?: boolean) => ipcRenderer.invoke('wechatSender:disconnect', reuse)
   },
   transfers: {

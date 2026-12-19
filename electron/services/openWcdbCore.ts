@@ -660,7 +660,8 @@ export class OpenWcdbCore {
     if (this.snsCache?.fingerprint === fingerprint) return this.snsCache
     entry.db?.close(); entry.db = undefined
     const table = this.tableFor(entry, ['SnsTimeLine'])
-    const rows = this.query(entry, `SELECT tid,user_name,content FROM ${quote(table)}`)
+    const timeColumn=this.query(entry,`PRAGMA table_info(${quote(table)})`).map(c=>String(c.name)).find(n=>/^create_?time$/i.test(n))
+    const rows = this.query(entry, `SELECT tid,user_name,content${timeColumn?', '+quote(timeColumn)+' AS create_time':''} FROM ${quote(table)}`)
     const posts: ReturnType<typeof parseSnapshotSns>[] = []; let skipped = 0
     for (const row of rows) { try { posts.push(parseSnapshotSns(row)) } catch { skipped++ } }
     if (rows.length && !posts.length) throw Error('已读取到朋友圈记录，但内容格式尚未成功解析')

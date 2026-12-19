@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 from ctypes import wintypes
 import json
+import hashlib
 import os
 import sys
 import re
@@ -140,6 +141,7 @@ class WeChatConnection:
         self.client_hwnd = None
         self.mode = None
         self.canvas = False
+        self.staged = None
 
     def window(self, auto):
         if self.client_hwnd:
@@ -263,7 +265,7 @@ class WeChatConnection:
                 if (not allow_select or error.reason != 'composer-not-exposed'
                         or not re.fullmatch(r'Qt[0-9]+QWindowIcon', str(window.ClassName))):
                     raise
-                self.visual_action(window, foreground)
+                self.visual_action(window, foreground, allow_switch=allow_select)
                 self.canvas = True
                 direct = True
             assert_foreground(foreground)
@@ -272,14 +274,22 @@ class WeChatConnection:
             raise ClientUnavailable('controls-unavailable', '当前微信未提供可后台调用的发送按钮，草稿已保留。')
         return '已核对微信当前聊天，可后台发送。' if self.canvas else '已连接微信，可后台发送。'
 
-    def visual_action(self, window, foreground, text=None):
+    def visual_action(self, window, foreground, text=None, *, allow_switch=False, attachment=None):
         from visual_composer import CanvasComposer, VisualUnavailable, WrongConversation, PendingSubmission
         hwnd, pid = self.client_hwnd, self.client_pid
         owner = wintypes.DWORD()
         user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 
         def guard():
-            assert_foreground(foreground)
+            # Qt may transiently return a null foreground while its editor or
+            # native file picker receives focus. Never target another process.
+            active = current_foreground()
+            if active != foreground:
+                deadline = time.monotonic() + .36
+                while active != foreground and time.monotonic() < deadline:
+                    time.sleep(.03)
+                    active = current_foreground()
+                assert_foreground(foreground)
             if (not user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
                     or owner.value != pid or not user32.IsWindowVisible(hwnd)
                     or user32.IsIconic(hwnd) or not user32.IsWindowEnabled(hwnd)):
@@ -290,9 +300,21 @@ class WeChatConnection:
             raise WeChatClientChanged('微信窗口已变化，草稿已保留。')
         composer = CanvasComposer(hwnd, self.chat, guard)
         try:
+            if attachment is not None:
+                from attachments import send_attachment
+                return send_attachment(composer, attachment)
             if text is None:
-                composer.verify_connection()
+                composer.verify_connection(allow_switch=allow_switch)
                 return '微信会话已连接'
+            # A new explicit send can resume our own interrupted draft only.
+            # Never retype, consume an unrelated draft or retry after a click.
+            key = (pid, hwnd, self.chat, hashlib.sha256(text.encode('utf-8')).digest())
+            pending, self.staged = self.staged, None
+            if pending and pending[0] == key and time.monotonic() < pending[1]:
+                from visual_composer import enabled
+                snapshot = composer.inspect()
+                if enabled(composer.frame.button(snapshot)):
+                    return composer.submit_verified(text)
             composer.prepare(text)
             return composer.submit_verified(text)
         except PendingSubmission as error:
@@ -305,13 +327,22 @@ class WeChatConnection:
             raise ClientUnavailable('controls-unavailable', str(error)) from error
         except (OSError, ImportError, RuntimeError) as error:
             raise ClientUnavailable('controls-unavailable', '微信画面识别暂不可用，请检查中文文字识别组件和微信草稿。') from error
+        finally:
+            if (getattr(composer, 'typed', False)
+                    and not getattr(composer, 'submission_started', False)):
+                self.staged = (key, time.monotonic() + 60)
 
     def status(self):
         if not self.chat:
             raise WeChatClientChanged('微信连接已断开。')
         if self.canvas:
             import uiautomation as auto
-            return self.visual_action(self.window(auto), current_foreground())
+            window = self.window(auto)
+            # A minimized chat has no readable canvas. Keep the binding but
+            # never restore, switch threads or claim readiness on a heartbeat.
+            if user32.IsIconic(window.NativeWindowHandle):
+                raise ClientUnavailable('window-unavailable', '微信已最小化，连接已保留。发送时会在后台重新核对会话。')
+            return self.visual_action(window, current_foreground())
         _, button = self.controls(self.chat)
         self.mode = 'direct' if button_action(button) else 'draft'
         if self.mode != 'direct':
@@ -335,12 +366,15 @@ class WeChatConnection:
                 raise ValueError('微信输入框未能确认当前草稿状态。')
             time.sleep(DRAFT_CHECK_INTERVAL)
 
-    def send(self, text):
+    def send(self, text, attachment=None):
         import uiautomation as auto
         if not self.chat or not self.client_hwnd:
             raise WeChatClientChanged('微信连接已断开。')
-        validate_draft(text)
-        text = normalize_input(text)
+        if attachment is None:
+            validate_draft(text)
+            text = normalize_input(text)
+        elif text is not None or not self.canvas or self.mode != 'direct':
+            raise SubmissionNotAttempted('当前微信窗口不支持附件发送，请在微信主窗口打开目标聊天。')
         foreground = current_foreground()
         window = self.window(auto)
         with prepared_window(window, foreground, True) as restored:
@@ -350,7 +384,7 @@ class WeChatConnection:
                 if restored:
                     # Wait for Qt to repaint the restored client area.
                     time.sleep(.18)
-                return self.visual_action(window, foreground, text)
+                return self.visual_action(window, foreground, text, attachment=attachment)
             return self.submit_to_window(window, text, foreground)
 
     def submit_to_window(self, window, text, foreground):
@@ -754,7 +788,7 @@ def run():
             elif method == 'status':
                 message = connection.status()
             elif method == 'send':
-                message = connection.send(request.get('text'))
+                message = connection.send(request.get('text'), request.get('attachment'))
             else:
                 raise ValueError('未知操作。')
             response = {'id': request_id, 'success': True, 'message': message, 'processId': os.getpid(),

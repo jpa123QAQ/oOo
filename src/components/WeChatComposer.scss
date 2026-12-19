@@ -45,3 +45,24 @@
   }
   .composer-secondary:hover:not(:disabled) { background: var(--bg-hover); }
 }
+
+.wechat-composer .composer-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block: 9px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+  border-radius: 14px;
+  color: var(--primary);
+  span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-primary); font-size: 13px; }
+  small { color: var(--text-secondary); font-size: 11px; }
+  button { background: transparent; border: 0; padding: 5px; color: var(--text-secondary); }
+  button:hover { background: var(--bg-hover); }
+}
+
+.wechat-composer .composer-file:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 60%, transparent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}

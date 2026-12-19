@@ -1,3 +1,4 @@
+import { olderBoundary } from '../utils/momentImage'
 import { useEffect, useLayoutEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { RefreshCw, Search, X, Download, FolderOpen, FileCode, FileJson, FileText, Image, CheckCircle, AlertCircle, Calendar, Info, Shield, ShieldOff, Loader2, Pause, Play, Square } from 'lucide-react'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
@@ -1122,16 +1123,17 @@ export default function SnsPage() {
                 : undefined
             let startTs: number | undefined = undefined
             let endTs: number | undefined = undefined
+            let boundaryOffset = 0
 
             const fetchMatchingChunk = async (limitToFetch: number, fromStartTs: number | undefined, fromEndTs: number | undefined) => {
                 if (currentSearchComments && currentSearchKeyword) {
                     let accumulated: any[] = []
-                    let loopEndTs = fromEndTs
+                    let offset = 0
                     let loops = 0
                     const chunkSize = 200
                     while (accumulated.length < limitToFetch && loops < 50) {
                         loops++
-                        const res = await window.electronAPI.sns.getTimeline(chunkSize, 0, selectedUsernames, '', fromStartTs, loopEndTs)
+                        const res = await window.electronAPI.sns.getTimeline(chunkSize, offset, selectedUsernames, '', fromStartTs, fromEndTs)
                         if (!res.success || !res.timeline || res.timeline.length === 0) {
                             break
                         }
@@ -1143,15 +1145,17 @@ export default function SnsPage() {
                             }
                             return false
                         })
-                        accumulated = [...accumulated, ...matching]
+                        const skip = Math.min(boundaryOffset, matching.length)
+                        boundaryOffset -= skip
+                        accumulated = [...accumulated, ...matching.slice(skip)]
                         if (res.timeline.length < chunkSize) {
                             break
                         }
-                        loopEndTs = res.timeline[res.timeline.length - 1].createTime - 1
+                        offset += res.timeline.length
                     }
                     return { success: true, timeline: accumulated.slice(0, limitToFetch) }
                 } else {
-                    return window.electronAPI.sns.getTimeline(limitToFetch, 0, selectedUsernames, currentSearchKeyword, fromStartTs, fromEndTs)
+                    return window.electronAPI.sns.getTimeline(limitToFetch, boundaryOffset, selectedUsernames, currentSearchKeyword, fromStartTs, fromEndTs)
                 }
             }
 
@@ -1194,7 +1198,9 @@ export default function SnsPage() {
                 // Loading older
                 const currentPosts = postsRef.current
                 if (currentPosts.length > 0) {
-                    endTs = currentPosts[currentPosts.length - 1].createTime - 1
+                    const boundary=olderBoundary(currentPosts)
+                    endTs=boundary.end
+                    boundaryOffset=boundary.offset
                 }
             }
 
@@ -1221,7 +1227,8 @@ export default function SnsPage() {
                     }
                 } else {
                     if (result.timeline.length > 0) {
-                        const merged = [...postsRef.current, ...result.timeline!].sort((a, b) => b.createTime - a.createTime)
+                        const ids = new Set(postsRef.current.map(post=>post.id))
+                        const merged = [...postsRef.current, ...result.timeline.filter(post=>!ids.has(post.id))].sort((a, b) => b.createTime - a.createTime)
                         setPosts(merged)
                         void persistSnsPageCache({ posts: merged })
                     }

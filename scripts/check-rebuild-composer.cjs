@@ -23,12 +23,14 @@ async function fixture(options = {}) {
     },
     onChanged(handler) { listeners.add(handler); return () => listeners.delete(handler) }
   }, wechatSender: {
+    async pick(session, kind) { return options.pick?.(session, kind) || {} },
+    async clearAttachment() {},
     async connect(session, select) {
       calls.push(['connect', session, select])
       return options.connect?.() || {success: true, token: 'synthetic-token'}
     },
-    async status() { assert.fail('The composer must not poll in the background') },
-    async send(input) { calls.push(['send', input.text]); return options.result || {success: true, message: '已提交给微信客户端'} },
+    async status(input) { if (options.status) return options.status(input); assert.fail('The composer must not poll in the background') },
+    async send(input) { calls.push(input.attachmentId ? ['file', input.attachmentId, input.text] : ['send', input.text]); return options.result || {success: true, message: '已提交给微信客户端'} },
     async handoff() { assert.fail('Send must not hand the draft back to the user') },
     async open() { assert.fail('Send must not trigger a separate open request') },
     async disconnect() { calls.push('disconnect'); return {success: true} }
@@ -234,4 +236,89 @@ test('each Enter revalidates the current window and a stale connection never rec
     assert.deepEqual(t.calls.filter(i=>i[0]==='send'),[['send','第一条'],['send','第二条']])
     assert.equal(t.container.querySelector('textarea').value,'')
   } finally { await t.close() }
+})
+
+test('attachment selection, cancellation and removal never submit or lose a text draft', async () => {
+  const t = await fixture({pick: (_, kind) => kind === 'file' ? {id:'file-id', name:'课件.pdf',size:20} : {}})
+  try {
+    await t.text('尚未提交的文字')
+    await t.click('[aria-label="选择图片"]')
+    assert.equal(t.elementProps('textarea').value, '尚未提交的文字')
+    await t.click('[aria-label="选择文件"]')
+    assert.match(t.container.textContent, /课件.pdf/)
+    await t.click('[aria-label="移除附件"]')
+    assert.deepEqual(t.calls, [])
+    assert.equal(t.elementProps('textarea').value, '尚未提交的文字')
+  } finally { await t.close() }
+})
+test('one image submission carries only its grant and preserves separate unsent text', async () => {
+  const t = await fixture({pick: () => ({id:'image-id',name:'demo.png',size:600})})
+  try {
+    await t.text('草稿')
+    await t.click('[aria-label="选择图片"]')
+    await t.click('.composer-send')
+    assert.deepEqual(t.calls,[['connect','synthetic',true],['file','image-id',undefined]])
+    assert.equal(t.elementProps('textarea').value, '草稿')
+  } finally { await t.close() }
+})
+test('uncertain file outcome never repeats the upload', async () => {
+  const t = await fixture({pick: () => ({id:'one',name:'demo.txt',size:6}),result:{success:false,uncertain:true}})
+  try {
+    await t.click('[aria-label="选择文件"]')
+    await t.click('.composer-send')
+    await t.click('.composer-send')
+    assert.equal(t.calls.filter(x=>x[0]==='file').length,1)
+    assert.ok(t.container.querySelector('.composer-send').disabled)
+  } finally { await t.close() }
+})
+
+
+test('focus revalidates a live binding without polling or re-sending drafts', async () => {
+  let checks=0
+  const t=await fixture({status: input=>{checks++;return {success:false, disconnected:true, error:'窗口已关闭'}}})
+  try {
+    await t.text('合成草稿')
+    await t.click('.composer-connect')
+    assert.equal(checks,0)
+    await act(async()=>window.dispatchEvent(new window.Event('focus')))
+    assert.equal(checks,1)
+    assert.match(t.container.textContent,/窗口已关闭/)
+    assert.equal(t.elementProps('textarea').value,'合成草稿')
+    await t.render({session:'new'})
+    assert.equal(t.elementProps('textarea').value,'')
+    assert.equal(t.calls.filter(x=>x[0]==='send').length,0)
+  } finally { await t.close() }
+})
+test('attachment key handler ignores repeats and never reuses uncertain grants', async () => {
+  const t=await fixture({pick:()=>({id:'sample',name:'file.txt',size:12}),result:{success:false,uncertain:true}})
+  try {
+    await t.text('仍然保留')
+    await t.click('[aria-label="选择文件"]')
+    const key=(extra)=>act(async()=>t.elementProps('.composer-file').onKeyDown({key:'Enter',nativeEvent:{},preventDefault(){},...extra}))
+    await key({repeat:true})
+    await key({keyCode:229})
+    assert.equal(t.calls.length,0)
+    await key({})
+    assert.equal(t.container.querySelector('.composer-file'),null)
+    assert.equal(t.elementProps('textarea').value,'仍然保留')
+    assert.equal(t.calls.filter(x=>x[0]==='file').length,1)
+  } finally {await t.close()}
+})
+
+test('refused background paste keeps the attachment and requires deliberate assisted submission', async () => {
+  const result={success:false, mode:'direct', reason:'controls-unavailable', error:'微信未接受后台粘贴，未点击发送。'}
+  const t=await fixture({pick:()=>({id:'sample',name:'file.txt',size:12}),result})
+  try {
+    await t.text('独立草稿')
+    await t.click('[aria-label="选择文件"]')
+    await t.click('.composer-send')
+    assert.match(t.container.textContent,/已连接微信 · 附件待粘贴/)
+    await t.click('.composer-send')
+    assert.equal(t.calls.filter(x=>x[0]==='file').length,1)
+    result.success=true
+    result.message='已提交'
+    await act(async()=>t.elementProps('.composer-file').onKeyDown({key:'Enter',ctrlKey:true,nativeEvent:{},preventDefault(){}}))
+    assert.equal(t.calls.filter(x=>x[0]==='file').length,2)
+    assert.equal(t.elementProps('textarea').value,'独立草稿')
+  }finally{await t.close()}
 })

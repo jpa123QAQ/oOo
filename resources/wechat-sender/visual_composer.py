@@ -1,6 +1,6 @@
 """Windows Weixin 4.2 fallback for a visible chat rendered as a single Qt canvas.
 
-Only the current conversation can be used. No desktop capture, clipboard,
+Only a verified current or uniquely visible conversation can be used. No desktop capture, clipboard,
 global input, logging of recognized text or retrying a submission.
 """
 from __future__ import annotations
@@ -43,7 +43,7 @@ def recognition_engine(language='zh-Hans-CN'):
     return engine
 
 
-async def recognize(image, language='zh-Hans-CN', words=False):
+async def recognize(image, language='zh-Hans-CN', words=False, positions=False):
     from winrt.windows.graphics.imaging import SoftwareBitmap, BitmapPixelFormat, BitmapAlphaMode
     from winrt.windows.storage.streams import DataWriter
     stream = DataWriter()
@@ -54,6 +54,10 @@ async def recognize(image, language='zh-Hans-CN', words=False):
     )
     try:
         result = await recognition_engine(language).recognize_async(bitmap)
+        if positions:
+            return [(line.text.replace(' ', ''), line.words[0].bounding_rect.x / 2,
+                     (line.words[0].bounding_rect.y + line.words[0].bounding_rect.height / 2) / 2)
+                    for line in result.lines if line.words]
         if words:
             return [[(word.text, word.bounding_rect.x, word.bounding_rect.width)
                      for word in line.words] for line in result.lines]
@@ -77,9 +81,16 @@ def matches_text(image, expected, scale):
     if short:
         image = repeat_label(image)
         expected *= 4
+    # White lettering on the active green button has low luminance
+    # contrast. Keep the entire sample, including every repeated glyph.
     for zoom in (2, 3, 4):
         if ''.join(t for t, _ in lines(image, zoom / scale)) == expected:
             return True
+    if short and image.width < round(500 * scale):
+        contrast = ImageOps.autocontrast(image.convert('L')).convert('RGB')
+        for zoom in (2, 2.5, 3):
+            if ''.join(t for t, _ in lines(contrast, zoom / scale)) == expected:
+                return True
     return False
 
 
@@ -87,13 +98,19 @@ def reads_message(image, expected, scale):
     compact = expected.replace(' ', '')
     if not compact:
         return False
-    if matches_text(image, compact, scale):
-        return True
-    # Avoid an editor full of background pixels dominating text recognition.
-    # Keep every non-background pixel and require an exact result.
+    # Very short messages may occupy only a few pixels on a wide editor
+    # or touch the margins of a tiny bubble. Give the *entire* ink run
+    # the same padding in both cases, without deleting any glyphs.
     bounds = ink(image)
     if not bounds:
         return False
+    if len(compact) < 4:
+        padded = ImageOps.expand(image.crop(bounds), border=round(14 * scale),
+                                 fill=image.getpixel((0, 0)))
+        if matches_text(padded, compact, scale):
+            return True
+    if matches_text(image, compact, scale):
+        return True
     margin = round(10 * scale)
     image = image.crop((max(0, bounds[0] - margin), max(0, bounds[1] - margin),
                         min(image.width, bounds[2] + margin), min(image.height, bounds[3] + margin)))
@@ -164,7 +181,7 @@ class Frame:
 
     def title(self, image):
         return image.crop((self.left - self.px(10), self.px(32),
-                           self.right - self.px(78), self.px(77)))
+                           self.right, self.px(77)))
 
     def draft(self, image):
         return image.crop((self.left + self.px(6), self.top + self.px(4),
@@ -225,6 +242,36 @@ def ink(image):
     return diff.point(lambda v: 255 if v > 8 else 0).getbbox()
 
 
+def without_caret(image, scale):
+    """Exclude only Weixin's solid green trailing insertion bar, never dark glyphs."""
+    box = ink(image)
+    if not box:
+        return image
+    x, top, end, bottom = box
+    r, g, b = image.split()
+    green = ImageChops.darker(ImageChops.subtract(g, r), ImageChops.subtract(g, b))
+    # The caret can touch the final glyph or be taller than an attachment.
+    start = max(x, end - round(4 * scale))
+    mask = green.crop((start, top, end, bottom)).point(lambda p: 255 if p > 42 else 0)
+    bar = mask.getbbox()
+    if not bar:
+        return image
+    l, t, right, base = bar
+    if (start + right != end or right - l > round(3 * scale)
+            or not round(14 * scale) <= base - t <= round(76 * scale)
+            or mask.crop(bar).getextrema()[0] != 255):
+        return image
+    rect = (start+l, top+t, end, top+base)
+    red, green_value, blue = image.getpixel(rect[:2])
+    if not (red <= 20 and 145 <= green_value <= 205 and 80 <= blue <= 130):
+        return image
+    if any(lo != hi for lo, hi in image.crop(rect).getextrema()):
+        return image
+    result = image.copy()
+    result.paste(image.getpixel((0, 0)), rect)
+    return result
+
+
 def empty(image, scale):
     bounds = ink(image)
     return not bounds or (bounds[2] - bounds[0] <= max(1, round(scale))
@@ -265,10 +312,73 @@ def label_matches(title, name, scale):
     return False
 
 
+def title_lane(header, scale):
+    """Return the complete text lane, independent of the expected name.
+
+    Weixin 4.2 may paint the splitter into the first few columns. Its chat
+    actions extend past the old right inset, particularly in 1:1 chats.
+    Never use a character count or the requested name to choose a crop.
+    """
+    px = lambda n: round(n * scale)
+    w, h = header.size
+    if w < px(150) or h < px(30):
+        raise WrongConversation('微信标题栏未完整显示，请展开微信后重试。')
+    bg = Image.new('RGB', header.size, header.getpixel((px(12), 0)))
+    mask = ImageChops.difference(header, bg).convert('L').point(lambda v: 255 if v > 8 else 0)
+    left = 0
+    # Only full-height columns touching the very edge can be a splitter.
+    while left < px(7) and mask.crop((left, 0, left+1, h)).getextrema()[0] == 255:
+        left += 1
+    if mask.crop((left, 0, left+1, h)).getbbox():
+        raise WrongConversation('微信标题左侧未完整显示，请展开微信后重试。')
+
+    def icon(center, width, height, tolerance=3):
+        # Match whole right-anchored control slots in logical pixels.
+        radius = px(width / 2 + tolerance + 1)
+        cx = w - px(center)
+        slot = mask.crop((cx - radius, 0, cx + radius, h))
+        box = slot.getbbox()
+        if not box:
+            return False
+        x, y, r, b = box
+        return (0 < x and r < slot.width and abs((x+r)/2 - radius) <= px(3)
+                and abs((y+b-h)/2) <= px(3)
+                and abs(r-x - px(width)) <= px(tolerance)
+                and abs(b-y - px(height)) <= px(tolerance))
+
+    # Accept only a known cluster anchored by the three-dot menu. A plain
+    # title bar (no actions) stays intact, as does any unrecognised suffix.
+    right = w
+    # File Transfer Assistant and other utility chats have a compact
+    # two-control toolbar instead of a call button and three-dot menu.
+    if icon(44, 18, 16) and icon(25, 6, 5, 2):
+        right = w - px(60)
+    elif icon(22, 16, 4, 2):
+        right = w - px(36)
+        if icon(58, 18, 16):
+            right = w - px(74)
+            if icon(89, 6, 5, 2) and icon(108, 18, 16):
+                right = w - px(124)
+    if right != w and mask.crop((right-px(5), 0, right+px(2), h)).getbbox():
+        raise WrongConversation('微信聊天标题紧邻操作按钮，无法核对全名。')
+    lane = header.crop((left, 0, right, h))
+    # Reject separate, unrecognised runs (icons, detached counts, overlays).
+    # Windows OCR can silently omit a second short run, leaving a false match.
+    bounds = mask.crop((left, 0, right, h)).getbbox()
+    if bounds:
+        x, y, r, b = bounds
+        if left+x >= px(34) or left+r >= w-px(78) or not x or r >= lane.width:
+            raise WrongConversation('暂时读不到完整的微信聊天标题，请展开目标聊天后重新核对。')
+        columns = mask.crop((left+x, y, left+r, b)).getprojection()[0]
+        if bytes(px(13)) in bytes(columns):
+            raise WrongConversation('微信标题中还有其他标记，无法核对完整的收件人。')
+    return lane
+
+
 def verify_title(image, frame, name):
     if not name or re.search(r'\s|…|\.\.\.', name):
         raise WrongConversation('无法完整核对会话名称，请在微信确认收件人。')
-    title = frame.title(image)
+    title = title_lane(frame.title(image), frame.scale)
     bounds = ink(title)
     if (not bounds or not 0 < bounds[0] < frame.px(34)
             or bounds[1] <= 0 or bounds[2] >= title.width or bounds[3] >= title.height
@@ -290,6 +400,88 @@ def verify_title(image, frame, name):
     raise WrongConversation('微信聊天标题未能完整识别。请展开目标聊天后重新核对。')
 
 
+def session_rows(image, frame):
+    """Find fully visible Weixin 4.2 list rows. Ignore previews and the search box."""
+    px = frame.px
+    edge = frame.left - px(12)
+    if not px(213) <= edge <= image.width - px(245):
+        return
+    # A pinned section or partial scroll changes the row origin. Locate
+    # the 36px avatar independently of unread badges on its upper right.
+    strip = image.crop((px(83), 0, px(97), image.height))
+    margin = image.crop((px(66), 0, px(67), image.height)).resize(strip.size)
+    mask = ImageChops.difference(strip, margin).convert('L').point(lambda v: 255 if v > 8 else 0)
+    for match in re.finditer(b'\x01+', bytes(mask.getprojection()[1])):
+        top, bottom = match.span()
+        if (top < px(92) or bottom > image.height - px(8)
+                or not px(34) <= bottom - top <= px(38)):
+            continue
+        line = image.crop((px(112), top - px(3), edge - px(3), top + px(18)))
+        bg = Image.new('RGB', line.size, line.getpixel((0, 0)))
+        marks = ImageChops.difference(line, bg).convert('L').point(lambda v: 255 if v > 8 else 0)
+        # Only split off a detached, right-aligned timestamp. Never use the
+        # requested name length as a crop, nor match a truncated prefix.
+        cols = bytes(marks.getprojection()[0])
+        gap = cols.find(bytes(px(14)))
+        if gap >= 0:
+            tail = marks.crop((gap, 0, marks.width, marks.height)).getbbox()
+            if tail and (gap + tail[0] < line.width - px(76)
+                         or gap + tail[2] < line.width - px(9)):
+                continue
+            line = line.crop((0, 0, gap + px(5), line.height))
+        bounds = ink(line)
+        if bounds and px(3) <= bounds[0] <= px(11) and bounds[2] < line.width - px(1):
+            yield (px(123), top + px(9)), line
+
+
+def visible_session(image, frame, name):
+    if not name or re.search(r'\s|…|\.\.\.', name):
+        raise WrongConversation('无法完整核对会话名称，请在微信确认收件人。')
+    found = [point for point, label in session_rows(image, frame)
+             if label_matches(label, name, frame.scale)]
+    if not found:
+        return None
+    if len(found) != 1:
+        raise WrongConversation('微信列表有多个同名会话，请设置唯一备注。')
+    return found[0]
+
+
+def idle_sidebar(image, scale):
+    """Accept only the split view with a blank pane and centered idle watermark.
+    The returned frame is for locating list rows only, never for input.
+    """
+    px = lambda n: round(n * scale)
+    w, h = image.size
+    if w < px(560) or h < px(370) or w*h > 16000000:
+        return None
+    gray = image.convert('L')
+    # Uniform gutter from the right to the sidebar separator, above and
+    # below the watermark. Reject error pages, menus and partially painted chats.
+    ends = []
+    for y in (px(55), h//4, h*3//4, h-px(35)):
+        bg = gray.getpixel((w-px(30), y))
+        for x in range(w-px(31), px(210), -1):
+            if abs(gray.getpixel((x, y))-bg) > 3:
+                ends.append(x)
+                break
+    if len(ends) != 4 or max(ends)-min(ends) > px(2):
+        return None
+    edge = max(ends)
+    if not px(213) <= edge <= min(px(530), w-px(245)):
+        return None
+    panel = gray.crop((edge+px(6), px(40), w-px(6), h-px(8)))
+    bg = panel.getpixel((0,0))
+    mask = panel.point(lambda v: 255 if abs(v-bg)>3 else 0)
+    bounds = mask.getbbox()
+    if not bounds:
+        return None
+    x,y,r,b = bounds
+    if (not px(40) <= r-x <= px(112) or not px(36) <= b-y <= px(105)
+            or abs((x+r-panel.width)/2) > px(15) or abs((y+b+px(80)-h)/2) > px(28)):
+        return None
+    return Frame(edge+px(12), 0, 0, 0, scale)
+
+
 class CanvasComposer:
     def __init__(self, hwnd, name, check_window):
         self.hwnd = hwnd
@@ -308,14 +500,72 @@ class CanvasComposer:
             raise VisualUnavailable('微信窗口大小已变，请重新连接。')
         return image
 
-    def verify_connection(self):
+    def verify_connection(self, allow_switch=False):
         # A restored or newly selected window can paint its previous title
         # for one frame. Re-read only on connection, never after typing.
         try:
             self.inspect()
         except WrongConversation:
             time.sleep(.14)
-            self.inspect()
+            try:
+                self.inspect()
+            except WrongConversation:
+                if not allow_switch:
+                    raise
+                self.switch_session()
+        except VisualUnavailable:
+            if not allow_switch or self.frame is not None:
+                raise
+            time.sleep(.14)
+            image = self.capture()
+            sidebar = idle_sidebar(image, self.scale)
+            if sidebar is None:
+                # Window may have finished painting. Never switch on an
+                # unrecognized screen or retry an action after input.
+                self.inspect()
+                return
+            point = visible_session(image, sidebar, self.name)
+            if point is None:
+                raise WrongConversation('微信尚未打开聊天，列表中未找到唯一目标，请先打开目标会话。')
+            current = self.capture()
+            if (current.size != image.size or idle_sidebar(current, self.scale) != sidebar
+                    or ImageChops.difference(image, current).getbbox()):
+                raise WrongConversation('微信列表发生变化，未切换会话，请重新核对。')
+            self.select_and_verify(point)
+
+    def switch_session(self):
+        image = self.capture()
+        frame = detect_frame(image, self.scale)
+        # Reject overlays, clipped headings, drafts and non-chat windows.
+        if (not ink(title_lane(frame.title(image), self.scale))
+                or not matches_text(frame.button(image), '发送', self.scale)):
+            raise WrongConversation('暂时无法核对微信当前窗口，未切换会话。')
+        if enabled(frame.button(image)) or not empty(frame.draft(image), self.scale):
+            raise VisualUnavailable('微信当前会话有草稿或输入状态不明，未切换会话。')
+        point = visible_session(image, frame, self.name)
+        if point is None:
+            point, image = search_target(self, frame, image)
+        # OCR may outlive a list reorder. Do not click a stale row.
+        current = self.capture()
+        area = (frame.px(60), frame.px(79), frame.left - frame.px(12), image.height)
+        if (detect_frame(current, self.scale) != frame
+                or image.crop(area).tobytes() != current.crop(area).tobytes()
+                or frame.title(image).tobytes() != frame.title(current).tobytes()
+                or enabled(frame.button(current)) or not empty(frame.draft(current), self.scale)):
+            raise WrongConversation('微信会话列表或草稿发生变化，未切换会话，请重新核对。')
+        self.select_and_verify(point)
+
+    def select_and_verify(self, point):
+        self.click(point)
+        deadline = time.monotonic() + 1.6
+        while True:
+            time.sleep(.09)
+            try:
+                self.inspect()
+                return
+            except VisualUnavailable:
+                if time.monotonic() >= deadline:
+                    raise WrongConversation('切换后未能核对完整的微信收件人，未写入文字。')
 
     def inspect(self, check_button=True):
         image = self.capture()
@@ -345,7 +595,7 @@ class CanvasComposer:
         # classify thin glyphs as blank. Wait for an actual blank frame.
         deadline = time.monotonic() + .82
         while not enabled(self.frame.button(image)):
-            bounds = ink(self.frame.draft(image))
+            bounds = ink(without_caret(self.frame.draft(image), self.scale))
             if not bounds:
                 return
             left, top, right, bottom = bounds
@@ -367,8 +617,13 @@ class CanvasComposer:
         self.require_empty(image)
         for ch in text:
             self.post(0x0102, ord(ch), 1)  # WM_CHAR, never a submit key
-        time.sleep(.18)
-        return self.inspect(check_button=False)
+        self.typed = True
+        deadline = time.monotonic() + 1.2
+        while True:
+            time.sleep(.075)
+            new = self.inspect(check_button=False)
+            if enabled(self.frame.button(new)) or time.monotonic() >= deadline:
+                return new
 
 
     def submit_verified(self, text):
@@ -376,7 +631,7 @@ class CanvasComposer:
         frame = self.frame
         if not enabled(frame.button(image)):
             raise VisualUnavailable('微信发送按钮尚未启用，请检查草稿。')
-        if not reads_message(frame.draft(image), text, self.scale):
+        if not reads_message(without_caret(frame.draft(image), self.scale), text, self.scale):
             # An insertion caret can merge with the final glyph. Only retry
             # recognition of a changed caret-sized strip, never the click.
             deadline = time.monotonic() + .8
@@ -391,7 +646,7 @@ class CanvasComposer:
                 if not diff:
                     continue
                 if (diff[2] - diff[0] > frame.px(3) or diff[3] - diff[1] > frame.px(23)
-                        or not reads_message(frame.draft(new), text, self.scale)):
+                        or not reads_message(without_caret(frame.draft(new), self.scale), text, self.scale)):
                     raise VisualUnavailable('未能核实微信草稿内容，请在微信核对后再发送。')
                 image = new
                 break
@@ -414,6 +669,7 @@ class CanvasComposer:
                 raise VisualUnavailable('微信文字已变化，本次未发送。')
             time.sleep(.06)
         try:
+            self.submission_started = True
             self.click(frame.send_point)
             deadline = time.monotonic() + 4.5
             while time.monotonic() < deadline:
@@ -421,7 +677,7 @@ class CanvasComposer:
                 latest = self.capture()
                 if detect_frame(latest, self.scale) != frame:
                     break
-                if enabled(frame.button(latest)) or not empty(frame.draft(latest), self.scale):
+                if enabled(frame.button(latest)) or not empty(without_caret(frame.draft(latest), self.scale), self.scale):
                     continue
                 verify_title(latest, frame, self.name)
                 if self.has_new_message(current, latest, text):
@@ -466,3 +722,77 @@ def outgoing_bubble(image, scale):
                 pad = round(6 * scale)
                 return box[0] + pad, start + pad, box[2] - pad, y - pad + 1
     return None
+
+def search_area(image, frame):
+    px = frame.px
+    return image.crop((px(96),px(44),frame.left-px(62),px(68)))
+
+
+def open_local_search(composer, frame):
+    before = composer.capture()
+    field = search_area(before, frame)
+    bounds = ink(field)
+    px = frame.px
+    if (not bounds or bounds[2] > px(32) or field.width < px(84)
+            or not matches_text(field.crop((0,0,px(38),field.height)), '搜索', frame.scale)
+            or enabled(frame.button(before))
+            or ink(without_caret(frame.draft(before), frame.scale))):
+        raise WrongConversation('微信搜索框不可用或已有输入，请核对微信当前页面。')
+    now = composer.capture()
+    if (detect_frame(now,frame.scale)!=frame or search_area(now,frame).tobytes()!=field.tobytes()
+            or frame.title(before).tobytes()!=frame.title(now).tobytes()):
+        raise WrongConversation('微信页面已变化，未开始搜索。')
+    composer.click((px(119),px(55)))
+    time.sleep(.38)
+
+
+def query_matches(image, frame, name):
+    field = search_area(image, frame)
+    label = field.crop((0, 0, field.width-frame.px(23), field.height))
+    return reads_message(without_caret(label, frame.scale), name, frame.scale)
+
+
+def search_target(composer, frame, original):
+    name = composer.name
+    if len(name)>36 or any(not c.isprintable() or ord(c)>65535 for c in name):
+        raise WrongConversation('名称过长或含特殊字符，请打开目标会话。')
+    px = frame.px
+    open_local_search(composer, frame)
+    first = composer.capture()
+    if (frame.title(original).tobytes()!=frame.title(first).tobytes()
+            or enabled(frame.button(first)) or ink(without_caret(frame.draft(first),frame.scale))):
+        raise WrongConversation('搜索期间会话已变化。')
+    for ch in name:
+        composer.post(0x0102,ord(ch),1)
+    end = time.monotonic()+2.4
+    while time.monotonic()<end:
+        time.sleep(.16)
+        image=composer.capture()
+        if (frame.title(original).tobytes()!=frame.title(image).tobytes()
+                or enabled(frame.button(image))):
+            raise WrongConversation('会话状态已改变，未选择联系人。')
+        if not query_matches(image, frame, name):
+            continue
+        box=(px(60),px(80),frame.left-px(12),image.height)
+        side=image.crop(box)
+        if side.tobytes()==original.crop(box).tobytes():
+            continue
+        # Only rows under a local contact heading; never enter a search
+        # result with Enter (which could submit a chat draft).
+        rows=asyncio.run(recognize(side.resize((side.width*2,side.height*2)), 'zh-Hans-CN', positions=True))
+        section=False
+        found=[]
+        for text,x,y in sorted(rows,key=lambda r:r[2]):
+            if x < px(36):
+                section=text in ('联系人','群聊','最常使用','最近使用','朋友','功能','常用联系人')
+            elif section and px(39)<=x<=px(88) and text==name:
+                found.append((box[0]+round(x)+px(3),box[1]+round(y)))
+        if len(found)>1:
+            raise WrongConversation('微信搜索中存在同名联系人，未切换。')
+        if len(found)==1:
+            return found[0],image
+    last=composer.capture()
+    if query_matches(last,frame,name):
+        composer.click((frame.left-px(68),px(55)))
+    raise WrongConversation('微信没有显示可核对的唯一搜索结果，未发送。请打开目标聊天。')
+
