@@ -50,7 +50,7 @@ export async function tidyWallpapers(keep:Set<string>){
   cur.onsuccess=()=>{
     const item=cur.result
     if(!item)return
-    if(!keep.has('motion:'+item.key)&&item.value.lastModified && item.value.lastModified<Date.now()-86400000)item.delete()
+    if(!keep.has('motion:'+item.key)&&!keep.has('still:'+item.key)&&item.value.lastModified && item.value.lastModified<Date.now()-86400000)item.delete()
     item.continue()
   }
 }
@@ -61,6 +61,25 @@ async function media(key:string,file?:Blob){
     const store=tx.objectStore('files'),req=file?store.put(file,key):store.get(key)
     tx.oncomplete=()=>resolve(file||req.result)
     tx.onabort=()=>reject(tx.error)
+  })
+}
+// Module JPEGs share the same blob store as motion files. Storing only a
+// reference in the profile avoids exhausting localStorage across modules.
+export async function storeStill(data:string){
+  if(!data.startsWith('data:image/jpeg;base64,'))return data
+  const id=crypto.randomUUID()
+  const raw=atob(data.slice(data.indexOf(',')+1))
+  await media(id,new File([Uint8Array.from(raw,s=>s.charCodeAt(0))],'wallpaper.jpg',{type:'image/jpeg'}))
+  return 'still:'+id
+}
+export async function readStill(ref:string){
+  const blob=await media(ref.slice(6))
+  if(!blob||blob.type!=='image/jpeg')throw Error('wallpaper')
+  return new Promise<string>((ok,no)=>{
+    const reader=new FileReader()
+    reader.onload=()=>ok(String(reader.result))
+    reader.onerror=()=>no(reader.error)
+    reader.readAsDataURL(blob)
   })
 }
 export async function saveMotion(file:File){
@@ -98,6 +117,6 @@ export function MotionLayer({id}:{id:string}){
     sync();document.addEventListener('visibilitychange',sync)
     return ()=>document.removeEventListener('visibilitychange',sync)
   },[src])
-  if(error)return <small className="motion-error">动态壁纸不可用，请重新导入</small>
+  if(error)return <small className="motion-error">壁纸不可用，请重新导入</small>
   return src?<div className="studio-motion" aria-hidden="true">{video?<video ref={player} muted autoPlay loop playsInline disablePictureInPicture src={src} onError={()=>fail(true)}/>:<img alt="" src={src} onError={()=>fail(true)}/>}</div>:null
 }

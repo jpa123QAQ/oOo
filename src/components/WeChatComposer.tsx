@@ -65,9 +65,9 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
       } finally { checking = false }
       setRecovering(true)
       setError(false)
-      const delay = [850, 2200, 5000][failures++]
+      const delay = [360, 950, 2350, 5500, 10500][failures++]
       if (delay) timer = window.setTimeout(check, delay)
-      else if (lost) { setConnection(undefined); setRecovering(false) }
+      else { setConnection(undefined); setRecovering(false) }
     }
     window.addEventListener('focus', check)
     document.addEventListener('visibilitychange', check)
@@ -79,6 +79,32 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
       document.removeEventListener('visibilitychange', check)
     }
   }, [connection, session, visible, uncertain, matchingDraft])
+  // Warm up only a read-only connection while the user types. The submit
+  // action still revalidates recipient uniqueness, window and current draft.
+  const hasDraft = Boolean(text.trim() || file)
+  useEffect(() => {
+    if (!visible || busy || connection || uncertain || matchingDraft || !hasDraft) return
+    const current = generation.current
+    let disposed = false, attempts = 0
+    let timer: number
+    const probe = async () => {
+      const valid = () => !disposed && current === generation.current && !inFlight.current
+      if (!valid() || document.hidden) return
+      try {
+        const r = await window.electronAPI.wechatSender.connect(session, false)
+        if (!valid()) return
+        if (r.success && r.mode === 'direct' && r.token) {
+          setConnection({token:r.token,mode:'direct'})
+          setError(false); setRecovering(false); setReason(undefined); setNotice('')
+          return
+        }
+        if (r.reason === 'conversation-mismatch') return
+      } catch { /* Only a user action can submit. */ }
+      if (valid() && attempts < 3) timer = window.setTimeout(probe, [700,2100,5200][attempts++])
+    }
+    timer = window.setTimeout(probe, 175)
+    return () => { disposed = true; window.clearTimeout(timer) }
+  }, [session, visible, hasDraft, connection, busy, uncertain, matchingDraft])
   const bytes = useMemo(() => encoder.encode(text).length, [text])
   useEffect(() => () => {
     if (file) void window.electronAPI.wechatSender.clearAttachment(file.id).catch(() => {})

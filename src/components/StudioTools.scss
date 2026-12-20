@@ -30,3 +30,12 @@ html[data-custom-style][data-mode] #app .app-container .main-layout main.content
  input[type=range]{appearance:none;flex:1;min-width:0;height:8px;border-radius:9px;cursor:pointer}
  input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;box-shadow:0 1px 4px #09152366;border:2px solid white;background:#dde3ee}
 }
+.module-walls {
+  margin-block:12px;padding:13px 15px;border-radius:18px;
+  background:color-mix(in srgb,var(--primary) 6%,transparent);
+  border:1px solid color-mix(in srgb,currentColor 10%,transparent);
+  summary{cursor:pointer;font-weight:600;font-size:14px;span{font-size:12px;opacity:.7;margin-inline-start:8px;font-weight:400}}
+  .ce-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-block:12px}
+  select{min-width:0;max-width:100%;padding:8px 12px;border:1px solid color-mix(in srgb,currentColor 15%,transparent);background:var(--bg-secondary);color:inherit;border-radius:12px}
+  small{opacity:.75;line-height:1.6}
+}

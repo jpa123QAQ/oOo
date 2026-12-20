@@ -62,7 +62,7 @@ export class WeChatSendCoordinator {
 
   private keepIdle(owner: number, scope: string, helper: SenderTransport) {
     this.removeIdle()?.helper.close()
-    const timer = setTimeout(() => this.removeIdle()?.helper.close(), 35_000)
+    const timer = setTimeout(() => this.removeIdle()?.helper.close(), 90_000)
     timer.unref()
     this.idle = { owner, scope, helper, timer }
   }
@@ -164,12 +164,21 @@ export class WeChatSendCoordinator {
       let result: Result = warm ? {success:true, mode:'direct'} : await helper.request('connect', chat, options)
       // An idle process can exit between messages. Only reconnect before the
       // draft is transferred, and only for the same live account and owner.
-      if (canReuse && !result.success && result.disconnected && !result.uncertain &&
+      if (!result.success && result.disconnected && !result.uncertain && (canReuse || !result.reason) &&
           scope === this.deps.scope() && this.connecting === attempt) {
         helper.close()
         helper = this.deps.open()
         attempt.helper = helper
         result = await helper.request('connect', chat, options)
+      }
+      // A rebuilt Qt window may temporarily have no editor. Probe once more
+      // without selecting a chat or passing a draft to the helper.
+      if (!result.success && !result.disconnected && !result.uncertain && options?.allowSelection &&
+          result.reason === 'composer-not-exposed' && helper.alive?.() !== false) {
+        await new Promise(resolve => setTimeout(resolve, 145))
+        if (scope === this.deps.scope() && this.connecting === attempt) {
+          result = await helper.request('connect', chat, {allowSelection:false})
+        }
       }
       if (scope !== this.deps.scope() || this.connecting !== attempt) return { success: false, error: '会话已切换，请重新连接' }
       if (!result.success) {

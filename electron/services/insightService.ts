@@ -1122,7 +1122,16 @@ ${afterText}
       })).min(1).max(3)
     })
     try {
-      return schema.parse(JSON.parse(stripJsonFence(text)))
+      const raw = JSON.parse(stripJsonFence(text))
+      // Some compatible endpoints return an array of strings or a single draft.
+      const suggestions = raw?.replies ?? raw?.suggestions ?? raw?.responses
+      const replies = (Array.isArray(suggestions) ? suggestions : [suggestions])
+        .map((item, index) => ({
+          label: String(item?.label || item?.title || ('建议 ' + (index + 1))).trim().slice(0, 24),
+          text: typeof item === 'string' ? item : (item?.text ?? item?.reply ?? item?.content)
+        }))
+        .filter(item => typeof item.text === 'string' && item.text.trim() && item.text.length <= 400).slice(0, 3)
+      return schema.parse({reading: raw?.reading ?? raw?.analysis ?? raw?.observation, replies})
     } catch {
       throw new PrivateConversationModelError('模型返回的建议格式不完整，可以重试。')
     }
@@ -1145,7 +1154,16 @@ ${afterText}
       '遇到真实人物经历、承诺、感受或身份，承认你无法核实，禁止编造。',
       '不输出账号、网址或联系方式。仅输出一条自然的对话回复，保持样本的语言和长度，不加引号和角色前缀。'
     ].join('\n'), JSON.stringify(payload), 750, signal)
-    const reply = redactConversationText(text).trim()
+    let answer = text
+    if (/^(?:```(?:json)?\s*)?\{/i.test(text)) {
+      try {
+        const data = JSON.parse(stripJsonFence(text))
+        const line = data.reply ?? data.text ?? data.message ?? data.content
+        if (typeof line !== 'string') throw new Error()
+        answer = line
+      } catch { throw new PrivateConversationModelError('模拟回复格式异常，请重试或更换文字模型。') }
+    }
+    const reply = redactConversationText(answer).trim()
     if (!reply) throw new PrivateConversationModelError('模型未返回可显示的模拟消息，可以重试。')
     return reply.length <= CLONE_TEXT_LIMIT ? reply : reply.slice(0, CLONE_TEXT_LIMIT - 2).replace(/[\uD800-\uDBFF]$/, '') + '…'
   }
@@ -1170,12 +1188,17 @@ ${afterText}
           (model.provider === 'deepseek' || /^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(model.apiBaseUrl))
         const timeout = AbortSignal.timeout(90_000)
         const abortSignal = AbortSignal.any([signal, timeout])
+        const configuredBase = model.apiBaseUrl.replace(/\/+$/, '')
+        const suffix = model.protocol === 'openai-responses' ? /\/responses$/i
+          : model.protocol === 'anthropic' ? /\/messages$/i
+          : model.protocol === 'openai-compatible' ? /\/chat\/completions$/i : null
+        const baseURL = suffix ? configuredBase.replace(suffix, '') : configuredBase
         const request = (maxOutputTokens: number) => {
           abortSignal.throwIfAborted()
           if (!isCurrent()) throw new PrivateConversationModelError('AI 模型设置已变化，请重新确认授权。')
           return generateText({
             model: createAgentModel({
-              provider: model.provider, protocol: model.protocol, baseURL: model.apiBaseUrl,
+              provider: model.provider, protocol: model.protocol, baseURL,
               apiKey: model.apiKey, model: model.model, maxOutputTokens
             }, undefined, undefined, true),
             system, prompt, maxOutputTokens, maxRetries: 0, abortSignal,
@@ -1187,7 +1210,9 @@ ${afterText}
           const visible = (text: string) => text.replace(/^\s*<think>[\s\S]*?(?:<\/think>|$)\s*/i, '').trim()
           const firstLimit = Math.min(model.maxTokens, outputLimit)
           let response = await request(firstLimit)
-          if (response.finishReason === 'length' && firstLimit < model.maxTokens) {
+          if ((response.finishReason === 'length' ||
+            (response.finishReason === 'stop' && !visible(response.text) && response.reasoningText)) &&
+              firstLimit < model.maxTokens) {
             // An incomplete JSON object cannot be parsed; incomplete summaries
             // must not be persisted as a finished clone profile.
             response = await request(Math.min(model.maxTokens, Math.max(4096, firstLimit * 2)))
@@ -1227,11 +1252,17 @@ ${afterText}
     try {
       const profiles = JSON.parse(String(this.config.get('aiModelProfilesJson') || '')) as Array<Record<string, unknown>>
       const activeId = String(this.config.get('activeAiModelProfileId') || '')
-      const active = profiles.find((profile) => String(profile.id || '') === activeId) || profiles[0]
+      const active = activeId ? profiles.find((profile) => String(profile.id || '') === activeId) : undefined
       if (active) {
         provider = String(active.provider || 'custom').trim() || 'custom'
         const candidate = String(active.protocol || '')
         if (candidate === 'openai-responses' || candidate === 'anthropic' || candidate === 'google') protocol = candidate
+        // Select a complete profile atomically. Never borrow another provider's secret.
+        if (typeof active.baseURL === 'string' && typeof active.model === 'string') {
+          const url = active.baseURL.trim()
+          return { apiBaseUrl: url, apiKey: typeof active.apiKey === 'string' ? active.apiKey.trim() : '',
+            model: active.model.trim(), maxTokens: normalizeApiMaxTokens(active.maxTokens ?? maxTokens), provider, protocol }
+        }
       }
     } catch {
       // Legacy installs have no profile JSON and continue to use OpenAI Compatible.

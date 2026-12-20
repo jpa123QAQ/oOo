@@ -6,13 +6,13 @@
 
 <p>用 oOo 在 Windows 上翻阅、搜索和导出微信聊天记录。<br>从一句记得的话，找回那一天的完整对话。</p>
 
-<a href="https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.33/oOo-0.9.0-rc.33-Setup.exe"><img src="./docs/images/ooo-download.svg" width="236" height="54" alt="下载 Windows x64 安装包"></a>
+<a href="https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.34/oOo-0.9.0-rc.34-Setup.exe"><img src="./docs/images/ooo-download.svg" width="236" height="54" alt="下载 Windows x64 安装包"></a>
 
-<sub><strong>0.9.0-rc.33</strong>　 ·　 风格设计室　 ·　 Windows 10 / 11 x64　 ·　 未签名候选版</sub>
+<sub><strong>0.9.0-rc.34</strong>　 ·　 风格设计室　 ·　 Windows 10 / 11 x64　 ·　 未签名候选版</sub>
 
 <br>
 
-**[查看新版](https://github.com/jpa123QAQ/oOo/releases/tag/v0.9.0-rc.33)**　　[便携版](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.33/oOo-0.9.0-rc.33-Portable.zip)　　[官网](https://jpa123qaq.github.io/ooo-site/)　　[使用指南](https://jpa123qaq.github.io/ooo-site/guide/)　　[反馈问题](https://github.com/jpa123QAQ/ooo-site/issues)
+**[查看新版](https://github.com/jpa123QAQ/oOo/releases/tag/v0.9.0-rc.34)**　　[便携版](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.34/oOo-0.9.0-rc.34-Portable.zip)　　[官网](https://jpa123qaq.github.io/ooo-site/)　　[使用指南](https://jpa123qaq.github.io/ooo-site/guide/)　　[反馈问题](https://github.com/jpa123QAQ/ooo-site/issues)
 
 </div>
 
@@ -44,9 +44,9 @@
 
 ![深色聊天预览与配色编辑，合成对话](./docs/images/ooo-studio-rc32.png)
 
-在设置中打开设计室，直接调整当前页面或创建模块专属外观。试试 [星河来信](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.33/oOo-Starletter.json)。深色和浅色配色独立保存，自定义方案可从界面风格中直接选择。
+在设置中打开设计室，直接调整当前页面或创建模块专属外观。试试 [星河来信](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.34/oOo-Starletter.json)。深色和浅色配色独立保存，自定义方案可从界面风格中直接选择。
 
-短暂断联时自动复查，不自动重发。未实测本版真实投递，附件后台粘贴可能失败。详见 [测试记录](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.33/TEST-REPORT.md)。
+短暂断联时自动复查，不自动重发。未实测本版真实投递，附件后台粘贴可能失败。详见 [测试记录](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.34/TEST-REPORT.md)。
 
 ## 十五种风格，留一套给自己
 
@@ -88,15 +88,15 @@ AI 输出可能有误。模拟对话不代表本人，情感分析无法确知�
 
 ## 下载与安装
 
-**[0.9.0-rc.33 · 风格设计室](https://github.com/jpa123QAQ/oOo/releases/tag/v0.9.0-rc.33)**　 ·　 [更新日志](https://jpa123qaq.github.io/ooo-site/changelog/)　 ·　 [所有版本](https://github.com/jpa123QAQ/oOo/releases)
+**[0.9.0-rc.34 · 风格设计室](https://github.com/jpa123QAQ/oOo/releases/tag/v0.9.0-rc.34)**　 ·　 [更新日志](https://jpa123qaq.github.io/ooo-site/changelog/)　 ·　 [所有版本](https://github.com/jpa123QAQ/oOo/releases)
 
 | 文件 | 如何使用 | 下载 |
 | :--- | :--- | ---: |
-| **[Windows 安装包](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.33/oOo-0.9.0-rc.33-Setup.exe)** | 首次安装或升级，按向导选择安装目录 | 386.6 MiB |
-| [便携版 ZIP](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.33/oOo-0.9.0-rc.33-Portable.zip) | 完整解压后运行 `oOo.exe` | 385.8 MiB |
-| [源码快照](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.33/oOo-0.9.0-rc.33-source.zip) | 查看本次发行的[源码标签](https://github.com/jpa123QAQ/oOo/tree/v0.9.0-rc.33)与测试 | [浏览](https://github.com/jpa123QAQ/oOo/tree/v0.9.0-rc.33) |
+| **[Windows 安装包](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.34/oOo-0.9.0-rc.34-Setup.exe)** | 首次安装或升级，按向导选择安装目录 | 387.7 MiB |
+| [便携版 ZIP](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.34/oOo-0.9.0-rc.34-Portable.zip) | 完整解压后运行 `oOo.exe` | 386.9 MiB |
+| [源码快照](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.34/oOo-0.9.0-rc.34-source.zip) | 查看本次发行的[源码标签](https://github.com/jpa123QAQ/oOo/tree/v0.9.0-rc.34)与测试 | [浏览](https://github.com/jpa123QAQ/oOo/tree/v0.9.0-rc.34) |
 
-[安装指南](https://jpa123qaq.github.io/ooo-site/guide/)　 ·　 [SHA-256 校验值](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.33/SHA256SUMS.txt)　 ·　 [本版测试报告](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.33/TEST-REPORT.md)
+[安装指南](https://jpa123qaq.github.io/ooo-site/guide/)　 ·　 [SHA-256 校验值](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.34/SHA256SUMS.txt)　 ·　 [本版测试报告](https://github.com/jpa123QAQ/oOo/releases/download/v0.9.0-rc.34/TEST-REPORT.md)
 
 <details>
 <summary>怎样核对下载的安装包？</summary>
@@ -104,7 +104,7 @@ AI 输出可能有误。模拟对话不代表本人，情感分析无法确知�
 本版尚未做数字签名。在下载目录打开 PowerShell，运行下面的命令，并将结果与本版校验文件中的同名条目逐位比对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\oOo-0.9.0-rc.33-Setup.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\oOo-0.9.0-rc.34-Setup.exe'
 ```
 
 </details>
@@ -117,9 +117,9 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\oOo-0.9.0-rc.33-Setup.exe'
 
 ### 开发与许可
 
-[构建说明](https://github.com/jpa123QAQ/oOo/blob/v0.9.0-rc.33/REBUILD-NOTES.md)　 ·　 [Windows 构建脚本](https://github.com/jpa123QAQ/oOo/blob/v0.9.0-rc.33/BUILD-REBUILD.ps1)　 ·　 [第三方许可](https://github.com/jpa123QAQ/oOo/tree/v0.9.0-rc.33/resources/rebuild-licenses)　 ·　 [天文素材署名](https://github.com/jpa123QAQ/oOo/blob/v0.9.0-rc.33/public/ASTRONOMY.txt)
+[构建说明](https://github.com/jpa123QAQ/oOo/blob/v0.9.0-rc.34/REBUILD-NOTES.md)　 ·　 [Windows 构建脚本](https://github.com/jpa123QAQ/oOo/blob/v0.9.0-rc.34/BUILD-REBUILD.ps1)　 ·　 [第三方许可](https://github.com/jpa123QAQ/oOo/tree/v0.9.0-rc.34/resources/rebuild-licenses)　 ·　 [天文素材署名](https://github.com/jpa123QAQ/oOo/blob/v0.9.0-rc.34/public/ASTRONOMY.txt)
 
-oOo 基于 [WeFlow](https://github.com/hicccc77/WeFlow) 二次开发，感谢上游作者及贡献者。遵循 [CC BY-NC-SA 4.0](./LICENSE)，限非商业使用。详见[署名与许可说明](./NOTICE.md)。复现本版请使用 [RC33 标签](https://github.com/jpa123QAQ/oOo/tree/v0.9.0-rc.33)，主分支与发行版本可能不同。
+oOo 基于 [WeFlow](https://github.com/hicccc77/WeFlow) 二次开发，感谢上游作者及贡献者。遵循 [CC BY-NC-SA 4.0](./LICENSE)，限非商业使用。详见[署名与许可说明](./NOTICE.md)。复现本版请使用 [RC34 标签](https://github.com/jpa123QAQ/oOo/tree/v0.9.0-rc.34)，主分支与发行版本可能不同。
 
 ---
 

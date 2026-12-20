@@ -1,4 +1,4 @@
-import { StudioColor, MotionLayer, saveMotion, tidyWallpapers } from './StudioTools'
+import { StudioColor, MotionLayer, storeStill, readStill, saveMotion, tidyWallpapers } from './StudioTools'
 import { sections, info, groups, routeModule, ModuleScene, type ModuleId } from './studioModules'
 import {createPortal} from 'react-dom'
 import { useRef, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
@@ -53,7 +53,7 @@ function cleanBase(value:unknown) {
   if(typeof v.texture==='string'&&Object.prototype.hasOwnProperty.call(textures,v.texture)) p.texture=v.texture
   if(typeof v.name==='string') p.name=v.name.slice(0,24)
   if(typeof v.photo==='string' && v.photo.length<=900000 && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(v.photo))p.photo=v.photo
-  if(typeof v.photo==='string' && /^motion:[0-9a-f-]{36}$/.test(v.photo))p.photo=v.photo
+  if(typeof v.photo==='string' && /^(motion|still):[0-9a-f-]{36}$/.test(v.photo))p.photo=v.photo
   if(typeof v.cover==='string' && v.cover.length<=180000 && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(v.cover))p.cover=v.cover
   p.flat=v.flat===true
   p.tail=v.tail===true
@@ -89,6 +89,14 @@ function patchProfile(base:Profile,id:ModuleId|null,patch:Override):Profile{
   for(const mode of keys(palettes))if(patch[mode])next[mode]={...prior?.[mode],...patch[mode]}
   return {...base,modules:{...base.modules,[id]:next}}
 }
+function inheritWallpaper(base:Profile,id:ModuleId):Profile{
+  const modules={...base.modules},layer={...modules[id]}
+  for(const key of ['texture','photo','artAlpha','offset','veil'] as const)delete layer[key]
+  if(Object.keys(layer).length)modules[id]=layer
+  else delete modules[id]
+  return {...base,modules}
+}
+function storedFile(ref:string){return /^(motion|still):/.test(ref)}
 function photos(profile:Profile) {
   return [profile,...Object.values(profile.modules??{})].filter(layer=>layer.photo)
 }
@@ -194,7 +202,7 @@ function DesignPreview({profile:p,mode,changeMode,id,select}:{profile:Profile;mo
       <div>{(['light','dark'] as const).map(m=><button key={m} type="button" aria-label={m==='light'?'预览浅色':'预览深色'} aria-pressed={mode===m} onClick={()=>changeMode(m)}>{m==='light'?<Sun size={15}/>:<Moon size={15}/>}</button>)}</div>
     </div>
     <div key={id} className="studio-window" data-preview-art={p.texture} style={previewVars(p,mode)}>
-      {p.texture==='photo'&&p.photo.startsWith('motion:')&&<MotionLayer id={p.photo.slice(7)}/>}
+      {p.texture==='photo'&&storedFile(p.photo)&&<MotionLayer key={p.photo} id={p.photo.split(':')[1]}/>}
       <div className="studio-side"><b>oOo</b>{icons.map((Icon,i)=><button key={i} type="button" aria-label={'切换至'+scenes[i]} onClick={()=>show(i)} aria-pressed={scene===i}><Icon size={16}/><span>{scenes[i]}</span></button>)}</div>
       <div className="studio-page">
         <header>{scene===0?'小晴':module[1]}<span>•••</span></header>
@@ -258,7 +266,7 @@ export function CustomAppearanceController({path='/'}:{path?:string}){
   const active=resolve(profiles[slot],id)
   const [host,setHost]=useState<Element|null>(null)
   useLayoutEffect(()=>{
-    if(!enabled||active.texture!=='photo'||!active.photo.startsWith('motion:')){setHost(null);return}
+    if(!enabled||active.texture!=='photo'||!storedFile(active.photo)){setHost(null);return}
     const find=()=>document.querySelector('#app .main-layout main.content')
     const el=find()
     if(el){setHost(el);return}
@@ -266,7 +274,7 @@ export function CustomAppearanceController({path='/'}:{path?:string}){
     observer.observe(document.body,{childList:true,subtree:true})
     return ()=>observer.disconnect()
   },[enabled,path,active.texture,active.photo])
-  return <>{enabled&&host&&active.texture==='photo'&&active.photo.startsWith('motion:')&&createPortal(<MotionLayer id={active.photo.slice(7)}/>,host)}
+  return <>{enabled&&host&&active.texture==='photo'&&storedFile(active.photo)&&createPortal(<MotionLayer key={active.photo} id={active.photo.split(':')[1]}/>,host)}
     {enabled&&dock&&<LiveDock id={id} mode={mode}/>}</>
 }
 
@@ -304,7 +312,7 @@ function LiveDock({id,mode}:{id:ModuleId;mode:Mode}){
   const changePhoto=async(file:File)=>{
     setError('')
     try{
-      const photo=await localPhoto(file)
+      const photo=await storeStill(await localPhoto(file))
       if(current.current.slot!==slot||current.current.local!==local||current.current.id!==id||useDesign.getState().profiles[slot]!==base||!useDock.getState().visible)return
       edit({texture:'photo',photo})
     }catch{setError('无法读取壁纸，请使用 JPG、PNG、WebP，或 100 MB 内、可播放的 MP4 / GIF。')}
@@ -339,6 +347,7 @@ function LiveDock({id,mode}:{id:ModuleId;mode:Mode}){
         {keys(colors).map(k=><label className="live-color" key={k}><StudioColor title={colors[k]} value={selected[mode][k]} change={color=>edit({[mode]:{[k]:color}})}/>{colors[k]}<code>{selected[mode][k].toUpperCase()}</code></label>)}</>}
         {tab===1&&<><div className="live-pills">{keys(textures).map(k=><button key={k} type="button" aria-pressed={selected.texture===k} onClick={()=>edit({texture:k})}>{textures[k]}</button>)}</div>
         <label className="live-upload"><Upload size={14}/>图片 / GIF / MP4<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,.mp4,.gif" onChange={e=>{const f=e.target.files?.[0];if(f)void changePhoto(f);e.target.value=''}}/></label>
+        {local&&base.modules?.[id]?.texture&&<button type="button" onClick={()=>write(inheritWallpaper(base,id))}>跟随全局壁纸</button>}
         {selected.photo&&<button type="button" onClick={()=>edit({photo:'',texture:'plain'})}>移除壁纸</button>}
         {sliders(artKeys)}</>}
         {tab===2&&<>{sliders(layoutKeys)}<button className="live-toggle" type="button" aria-pressed={selected.flat} onClick={()=>edit({flat:!selected.flat})}>无阴影</button></>}
@@ -396,7 +405,11 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
       })
       if(dialog.canceled||!dialog.filePath)return
       if(!/\.json$/i.test(dialog.filePath))throw Error()
+      for(const item of selection)for(const layer of photos(item)){
+        if(layer.photo?.startsWith('still:'))layer.photo=await readStill(layer.photo)
+      }
       const bytes=new TextEncoder().encode(JSON.stringify(packet,null,2))
+      if(bytes.length>37000000){setError('含壁纸的文件超过 37 MB，请分开导出方案。');return}
       let text=''
       for(let offset=0;offset<bytes.length;offset+=16384)text+=String.fromCharCode(...bytes.subarray(offset,offset+16384))
       const result=await window.electronAPI.file.writeBase64(dialog.filePath,btoa(text))
@@ -421,11 +434,12 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
           if(Math.max(img.naturalWidth,img.naturalHeight)>440)throw Error()
         }
         for(const layer of photos(profile)){
-          if(layer.photo?.startsWith('motion:'))throw Error()
+          if(storedFile(layer.photo||''))throw Error()
           const photo=new Image()
           photo.src=layer.photo!
           await photo.decode()
           if(photo.naturalWidth>1440||photo.naturalHeight>1440)throw Error()
+          layer.photo=await storeStill(layer.photo!)
         }
         if(!profile.photo&&profile.texture==='photo')profile.texture='plain'
         for(const [,,moduleId] of sections){
@@ -442,11 +456,11 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
       setNotice('已新增 '+incoming.length+' 个风格，原方案保留。')
     }catch{setError('请使用 oOo 导出的有效风格 JSON 文件。')}
   }
-  const wallpaper=async(file:File)=>{
+  const wallpaper=async(file:File,target:ModuleId|null=local?id:null)=>{
     try{
-      const photo=await localPhoto(file)
+      const photo=await storeStill(await localPhoto(file))
       if(useDesign.getState().profiles[index]!==base)return
-      edit({texture:'photo',photo});setError('')
+      replace(patchProfile(base,target,{texture:'photo',photo}));setError('');setNotice((target?info(target)[1]:'全局')+'壁纸已更新')
     }catch{setError('无法读取壁纸，请使用 JPG、PNG、WebP，或 100 MB 内、可播放的 MP4 / GIF。')}
   }
   const chooseCover=async(file:File)=>{
@@ -495,6 +509,17 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
         {profiles.some(v=>v.cover||photos(v).length)&&<label><input type="checkbox" checked={withPhoto} onChange={e=>setWithPhoto(e.target.checked)}/> 包含静态壁纸和封面</label>}
         <button type="button" onClick={()=>local?resetModule():replace({...defaults(),modules:base.modules,name:base.name})}><RotateCcw size={13}/> {local?'恢复全局':'恢复参数'}</button>
       </div>
+      <details className="module-walls">
+        <summary>模块壁纸 <span>已单独设置 {sections.filter(([,,key])=>base.modules?.[key]?.texture==='photo').length} 项</span></summary>
+        <div className="ce-row">
+          <select aria-label="壁纸所属模块" value={id} onChange={e=>{select(e.target.value as ModuleId);setLocal(true)}}>
+            {groups.map(g=><optgroup key={g} label={g}>{sections.filter(m=>m[0]===g).map(([,title,key])=><option value={key} key={key}>{title}{base.modules?.[key]?.texture==='photo'?' · 独立壁纸':''}</option>)}</optgroup>)}
+          </select>
+          <label className="ce-file"><ImageIcon size={14}/>更换壁纸<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,.mp4,.gif" onChange={e=>{const f=e.target.files?.[0];if(f){setLocal(true);void wallpaper(f,id)}e.target.value=''}}/></label>
+          <button type="button" disabled={!base.modules?.[id]?.texture} onClick={()=>replace(inheritWallpaper(base,id))}>跟随全局壁纸</button>
+        </div>
+        <small>只调整所选页面，保留该页的配色和布局。支持图片、GIF、MP4。</small>
+      </details>
       {notice&&!error&&<p role="status">{notice}</p>}
       {error&&<p role="alert">{error}</p>}
       {(!onLive||wide)&&<><div className="studio-scope">
