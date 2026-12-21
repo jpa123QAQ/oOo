@@ -157,7 +157,12 @@ function ensureGlassPanel(
 let cachedSourceId: string | null = null;
 let sourceIdRefreshing: Promise<void> | null = null;
 
+function needsGlass(config: ConfigService) {
+  return config.get('notificationEnabled') !== false && config.get('glassEffectEnabled') !== false && config.get('notificationStyle') !== 'ink';
+}
+
 function refreshDesktopSourceId(): Promise<void> {
+  if (!needsGlass(ConfigService.getInstance())) return Promise.resolve();
   if (sourceIdRefreshing) return sourceIdRefreshing;
   sourceIdRefreshing = (async () => {
     try {
@@ -168,7 +173,7 @@ function refreshDesktopSourceId(): Promise<void> {
       });
       const source =
         sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
-      cachedSourceId = source?.id ?? null;
+      cachedSourceId = needsGlass(ConfigService.getInstance()) ? (source?.id ?? null) : null;
     } catch (error) {
       console.warn(
         "[NotificationWindow] Failed to refresh desktop source id:",
@@ -181,7 +186,30 @@ function refreshDesktopSourceId(): Promise<void> {
   return sourceIdRefreshing;
 }
 
+let materialWarmup: ReturnType<typeof setTimeout> | undefined;
+
+// Re-enable the fallback when the app started with an opaque material.
+// Prewarm only an ID (no thumbnails), once, after the user stops switching.
+export function syncNotificationMaterial() {
+  if (usesSystemNotifications) return;
+  clearTimeout(materialWarmup);
+  materialWarmup = undefined;
+  if (!needsGlass(ConfigService.getInstance())) {
+    cachedSourceId = null;
+    destroyGlassPanel();
+    return;
+  }
+  if (nativeGlass || cachedSourceId || sourceIdRefreshing) return;
+  materialWarmup = setTimeout(() => {
+    materialWarmup = undefined;
+    if (!nativeGlass && !cachedSourceId) void refreshDesktopSourceId();
+  }, 350);
+  materialWarmup.unref();
+}
+
 export function destroyNotificationWindow() {
+  clearTimeout(materialWarmup);
+  materialWarmup = undefined;
   cancelIdleDestroy();
   clearTimeout(deliveryWatchdog);
   deliveryWatchdog = undefined;
@@ -513,7 +541,7 @@ function showAndSend(win: BrowserWindow, data: any, retried: boolean) {
 
   // Desktop capture is warmed separately. A cold capture may block the main
   // thread, so an uncached first popup uses its CSS surface immediately.
-  const glassEnabled=config.get('glassEffectEnabled')!==false;
+  const glassEnabled = needsGlass(config);
   const payload = {
     ...data,
     deliveryId: nextNotificationDeliveryId(),
@@ -605,7 +633,7 @@ export async function registerNotificationHandlers() {
   // 渲染层在卡片入场动画落定后上报实测几何（窗口本地 CSS 像素）
   ipcMain.on("notification:glassRect", (event, payload) => {
     if (!isCurrentNotificationEvent(event.sender, payload?.deliveryId)) return;
-    if (ConfigService.getInstance().get('glassEffectEnabled')===false) { glassPanel?.hide(0); return; }
+    if (!needsGlass(ConfigService.getInstance())) { glassPanel?.hide(0); return; }
     if (!nativeGlass || !notificationWindow || notificationWindow.isDestroyed()) return;
     const display = screen.getDisplayMatching(notificationWindow.getBounds());
     // 优先用渲染层实测的 devicePixelRatio（已含可能的页面缩放），显示器缩放兜底
@@ -698,7 +726,7 @@ export async function registerNotificationHandlers() {
   if (!usesSystemNotifications) {
     setTimeout(() => {
       const win = createNotificationWindow();
-      if(ConfigService.getInstance().get('glassEffectEnabled')===false) { scheduleIdleDestroy(); return; }
+      if (!needsGlass(ConfigService.getInstance())) { scheduleIdleDestroy(); return; }
       // createNotificationWindow 可能因 DDA-only 策略设置失败而切到回退，
       // 因此应在窗口创建后再判断并预热 Chromium 采集源。
       if (!nativeGlass) refreshDesktopSourceId();

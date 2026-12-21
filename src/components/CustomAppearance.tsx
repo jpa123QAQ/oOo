@@ -118,11 +118,29 @@ function read(){
   }catch{return {enabled:false,slot:0,profiles:[defaults()]}}
 }
 const useDesign=create(()=>({...read(),failed:false}))
-function update(patch: Partial<ReturnType<typeof read>>) {
+// React previews stay synchronous. Coalesce only continuous adjustments,
+// keeping file imports, profile switches, deletes and discrete edits durable.
+let saveTimer: number | undefined
+function persistDesign() {
+  window.clearTimeout(saveTimer)
+  saveTimer=undefined
+  const {enabled,slot,profiles,failed}=useDesign.getState()
+  try {
+    localStorage.setItem(storageKey,JSON.stringify({enabled,slot,profiles}))
+    if(failed)useDesign.setState({failed:false})
+  } catch { if(!failed)useDesign.setState({failed:true}) }
+}
+function flushDesign() {
+  if(saveTimer!==undefined)persistDesign()
+}
+function continuous(patch:Override){
+  return keys(patch).some(k=>k in ranges||k==='light'||k==='dark')
+}
+function update(patch: Partial<ReturnType<typeof read>>,defer=false) {
   useDesign.setState(patch)
-  const {enabled,slot,profiles}=useDesign.getState()
-  try{localStorage.setItem(storageKey,JSON.stringify({enabled,slot,profiles}));useDesign.setState({failed:false})}
-  catch{useDesign.setState({failed:true})}
+  if(!defer){persistDesign();return}
+  window.clearTimeout(saveTimer)
+  saveTimer=window.setTimeout(persistDesign,120)
 }
 function rgb(color:string){return [1,3,5].map(i=>parseInt(color.slice(i,i+2),16))}
 function ink(color:string) {
@@ -248,20 +266,47 @@ export function CustomAppearanceController({path='/'}:{path?:string}){
   const {enabled,profiles,slot}=useDesign()
   const mode=useSyncExternalStore(watchMode,currentMode)
   useEffect(()=>{
-    const sync=(e:StorageEvent)=>{if(e.key===storageKey)useDesign.setState(read())}
+    const sync=(e:StorageEvent)=>{
+      if(e.key===storageKey && saveTimer===undefined)useDesign.setState(read())
+    }
+    const hidden=()=>{if(document.hidden)flushDesign()}
+    const events=['pointerup','pointercancel','pagehide','blur']
+    for(const event of events)window.addEventListener(event,flushDesign)
+    document.addEventListener('visibilitychange',hidden)
     window.addEventListener('storage',sync)
-    return ()=>window.removeEventListener('storage',sync)
+    return ()=>{
+      for(const event of events)window.removeEventListener(event,flushDesign)
+      document.removeEventListener('visibilitychange',hidden)
+      window.removeEventListener('storage',sync)
+      flushDesign()
+    }
   },[])
+  const original=useRef(new Map<string,[string,string]>())
+  const applied=useRef(new Map<string,string>())
+  useLayoutEffect(()=>{
+    if(!enabled)return
+    const root=document.documentElement
+    return ()=>{
+      delete root.dataset.customStyle
+      delete root.dataset.customModule
+      for(const [k,[value,priority]] of original.current)root.style.setProperty(k,value,priority)
+      original.current.clear()
+      applied.current.clear()
+    }
+  },[enabled])
   useLayoutEffect(()=>{
     if(!enabled)return
     const root=document.documentElement
     const p=resolve(profiles[slot],id)
-    const vars=designTokens(p,mode)
-    const prev=Object.keys(vars).map(k=>[k,root.style.getPropertyValue('--'+k),root.style.getPropertyPriority('--'+k)])
-    for(const [k,v] of Object.entries(vars))root.style.setProperty('--'+k,v,'important')
-    root.dataset.customModule=id
-    root.dataset.customStyle=p.texture
-    return ()=>{delete root.dataset.customStyle;delete root.dataset.customModule;for(const [k,v,priority] of prev)root.style.setProperty('--'+k,v,priority)}
+    for(const [key,value] of Object.entries(designTokens(p,mode))){
+      const k='--'+key
+      if(applied.current.get(k)===value)continue
+      if(!original.current.has(k))original.current.set(k,[root.style.getPropertyValue(k),root.style.getPropertyPriority(k)])
+      root.style.setProperty(k,value,'important')
+      applied.current.set(k,value)
+    }
+    if(root.dataset.customModule!==id)root.dataset.customModule=id
+    if(root.dataset.customStyle!==p.texture)root.dataset.customStyle=p.texture
   },[enabled,slot,profiles,mode,id])
   const active=resolve(profiles[slot],id)
   const [host,setHost]=useState<Element|null>(null)
@@ -302,12 +347,12 @@ function LiveDock({id,mode}:{id:ModuleId;mode:Mode}){
   const selected=local?p:base
   const current=useRef({id,slot,local})
   current.current={id,slot,local}
-  const write=(value:Profile)=>{
+  const write=(value:Profile,defer=false)=>{
     if(!saved)setSaved(base)
-    update({profiles:profiles.map((v,i)=>i===slot?value:v)})
+    update({profiles:profiles.map((v,i)=>i===slot?value:v)},defer)
   }
   useEffect(()=>{setSaved(undefined);setError('')},[slot])
-  const edit=(patch:Override)=>write(patchProfile(base,local?id:null,patch))
+  const edit=(patch:Override)=>write(patchProfile(base,local?id:null,patch),continuous(patch))
   const reset=()=>{const modules={...base.modules};delete modules[id];write({...base,modules})}
   const changePhoto=async(file:File)=>{
     setError('')
@@ -381,11 +426,11 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
   const [local,setLocal]=useState(false)
   const base=profiles[slot]
   const index=slot, p=local?resolve(base,id):base, c=p[mode]
-  const replace=(profile:Profile)=>update({profiles:profiles.map((item,i)=>i===index?profile:item)})
+  const replace=(profile:Profile,defer=false)=>update({profiles:profiles.map((item,i)=>i===index?profile:item)},defer)
   const resetModule=()=>{const modules={...base.modules};delete modules[id];replace({...base,modules})}
   const [error,setError]=useState('')
   const [deleting,setDeleting]=useState(false)
-  const edit=(patch:Override)=>replace(patchProfile(base,local?id:null,patch))
+  const edit=(patch:Override)=>replace(patchProfile(base,local?id:null,patch),continuous(patch))
   const add=(profile:Profile)=>{
     if(profiles.length>=40){setError('已达到 40 个方案的上限。');return}
     setDeleting(false)

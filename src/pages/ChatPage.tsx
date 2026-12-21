@@ -1758,7 +1758,6 @@ function ChatPage(props: ChatPageProps) {
     if (msg.messageKey) return msg.messageKey
     return `fallback:${msg._db_path || ''}:${msg.serverId || 0}:${msg.createTime}:${msg.sortSeq || 0}:${msg.localId || 0}:${msg.senderUsername || ''}:${msg.localType || 0}`
   }, [])
-  const initialRevealTimerRef = useRef<number | null>(null)
   const jumpCalendarWrapRef = useRef<HTMLDivElement>(null)
   const jumpPopoverPortalRef = useRef<HTMLDivElement>(null)
   const groupSummaryDateWrapRef = useRef<HTMLDivElement>(null)
@@ -1804,7 +1803,9 @@ function ChatPage(props: ChatPageProps) {
   const [foldedView, setFoldedView] = useState(false) // 是否在"折叠的群聊"视图
   const [bizView, setBizView] = useState(false) // 是否在"公众号"视图
   const [selectedBizAccount, setSelectedBizAccount] = useState<BizAccount | null>(null)
-  const [hasInitialMessages, setHasInitialMessages] = useState(false)
+  // The list is ready on the same render that provides its rows. Only
+  // an empty, outstanding read needs a delayed loading indicator.
+  const hasInitialMessages = messages.length > 0 || !isLoadingMessages
   const [isSessionSwitching, setIsSessionSwitching] = useState(false)
   const [noMessageTable, setNoMessageTable] = useState(false)
   const [fallbackDisplayName, setFallbackDisplayName] = useState<string | null>(normalizedStandaloneInitialDisplayName || null)
@@ -2516,6 +2517,10 @@ function ChatPage(props: ChatPageProps) {
     if (!id || !Array.isArray(previewMessages) || previewMessages.length === 0) return
 
     const trimmed = previewMessages.slice(-CHAT_SESSION_PREVIEW_LIMIT_PER_SESSION)
+    const previous = previewCacheRef.current[id]
+    if (previous && previous.messages.length === trimmed.length &&
+        trimmed.every((row, index) => row === previous.messages[index]) &&
+        Date.now() - previous.updatedAt < CHAT_SESSION_PREVIEW_CACHE_TTL_MS / 2) return
     const currentEntries = { ...previewCacheRef.current }
     currentEntries[id] = {
       version: CHAT_SESSION_MESSAGE_CACHE_VERSION,
@@ -2553,7 +2558,13 @@ function ChatPage(props: ChatPageProps) {
     const id = String(sessionId || '').trim()
     if (!id) return
     const previewRevision = messageWriteRevisionRef.current
+    const previewScope = chatCacheScopeRef.current
+    const initialRows = useChatStore.getState().messages
+    if (initialRows.length) return
     const isCurrentPreviewRequest = () => (
+      pendingSessionLoadRef.current === id &&
+      previewScope === chatCacheScopeRef.current &&
+      initialRows === useChatStore.getState().messages &&
       previewRevision === messageWriteRevisionRef.current &&
       chatPageMountedRef.current &&
       currentSessionRef.current === id &&
@@ -2571,7 +2582,6 @@ function ChatPage(props: ChatPageProps) {
     ) {
       if (!isCurrentPreviewRequest()) return
       setMessages(localEntry.messages.slice())
-      setHasInitialMessages(true)
       return
     }
 
@@ -2580,17 +2590,14 @@ function ChatPage(props: ChatPageProps) {
       if (!result.success || !Array.isArray(result.messages) || result.messages.length === 0) {
         return
       }
-      // Preview data is only a temporary first paint. Once an authoritative
-      // replacement request has started, its generation owns the window and a
-      // late preview must never overwrite it.
+      // A preview may paint only while its original empty window is still
+      // waiting. A late reply cannot replace a live insert, edit or full page.
       if (!isCurrentPreviewRequest()) return
-      setMessages(result.messages)
-      setHasInitialMessages(true)
-      persistSessionPreviewCache(id, result.messages)
+      setMessages(result.messages.slice(-CHAT_SESSION_PREVIEW_LIMIT_PER_SESSION))
     } catch {
       // ignore preview cache errors
     }
-  }, [persistSessionPreviewCache, setMessages])
+  }, [setMessages])
 
   const saveSessionWindowCache = useCallback((sessionId: string, entry: Omit<SessionWindowCacheEntry, 'updatedAt'>) => {
     const id = String(sessionId || '').trim()
@@ -2601,6 +2608,7 @@ function ChatPage(props: ChatPageProps) {
       : entry.messages.slice()
 
     const cache = sessionWindowCacheRef.current
+    cache.delete(id)
     cache.set(id, {
       version: CHAT_SESSION_MESSAGE_CACHE_VERSION,
       updatedAt: Date.now(),
@@ -2609,14 +2617,9 @@ function ChatPage(props: ChatPageProps) {
       currentOffset: trimmedMessages.length
     })
 
-    if (cache.size <= CHAT_SESSION_WINDOW_CACHE_MAX_SESSIONS) return
-
-    const sortedByTime = [...cache.entries()]
-      .sort((a, b) => (a[1].updatedAt || 0) - (b[1].updatedAt || 0))
-
-    for (const [key] of sortedByTime) {
-      if (cache.size <= CHAT_SESSION_WINDOW_CACHE_MAX_SESSIONS) break
-      cache.delete(key)
+    if (cache.size > CHAT_SESSION_WINDOW_CACHE_MAX_SESSIONS) {
+      const oldest = cache.keys().next()
+      if (!oldest.done) cache.delete(oldest.value)
     }
   }, [])
 
@@ -2640,12 +2643,9 @@ function ChatPage(props: ChatPageProps) {
       return false
     }
 
-    // LRU: 命中后更新时间
-    cache.set(id, {
-      ...entry,
-      updatedAt: Date.now(),
-      messages: entry.messages.slice()
-    })
+    // Map insertion order is the eviction order. Copy only for the live list.
+    cache.delete(id)
+    cache.set(id, { ...entry, updatedAt: Date.now() })
 
     setMessages(entry.messages.slice())
     setCurrentOffset(entry.messages.length)
@@ -2654,7 +2654,6 @@ function ChatPage(props: ChatPageProps) {
     setJumpStartTime(entry.jumpStartTime || 0)
     setJumpEndTime(entry.jumpEndTime || 0)
     setNoMessageTable(false)
-    setHasInitialMessages(true)
     return true
   }, [
     setMessages,
@@ -2664,7 +2663,6 @@ function ChatPage(props: ChatPageProps) {
     setJumpStartTime,
     setJumpEndTime,
     setNoMessageTable,
-    setHasInitialMessages
   ])
 
   const hydrateSessionListCache = useCallback((scope: string): boolean => {
@@ -4529,8 +4527,10 @@ function ChatPage(props: ChatPageProps) {
       suppressScrollToBottomButton(260)
       setShowScrollToBottom(false)
       setLoadingMessages(true)
-      // 切会话时保留旧内容作为过渡，避免大面积闪烁
-      setHasInitialMessages(true)
+      if (options.preferLatestPath && !ascending && !startTime && !endTime &&
+          pendingSessionLoadRef.current === sessionId) {
+        void hydrateSessionPreview(sessionId, requestSwitchSeq, requestWindowGeneration)
+      }
     } else {
       setLoadingMore(true)
     }
@@ -4568,9 +4568,13 @@ function ChatPage(props: ChatPageProps) {
       if (result.success && result.messages) {
         const resultMessages = result.messages
         if (replacesMessageWindow) {
+          // A slow read can outlive the transition started before the request.
+          // Arm the first-layout guard when the actual rows enter the list.
+          if (!options.replacementScrollTarget || options.replacementScrollTarget === 'end') {
+            suppressScrollToBottomButton(260)
+          }
           setNoMessageTable(false)
           setMessages(resultMessages)
-          persistSessionPreviewCache(sessionId, resultMessages)
           if (resultMessages.length === 0) {
             setHasMoreMessages(false)
           }
@@ -4678,6 +4682,8 @@ function ChatPage(props: ChatPageProps) {
           : offset + resultMessages.length
         setCurrentOffset(nextOffset)
       } else if (!result.success) {
+        // Never promote a temporary preview to a valid session window on error.
+        if (replacesMessageWindow && pendingSessionLoadRef.current === sessionId) setMessages([])
         const errorText = String(result.error || '')
         const shouldMarkNoTable =
           /schema mismatch|no message db|no table|消息数据库未找到|消息表|message schema/i.test(errorText)
@@ -4710,7 +4716,9 @@ function ChatPage(props: ChatPageProps) {
       if (replacesMessageWindow && pendingSessionLoadRef.current === sessionId) {
         if (requestSwitchSeq === sessionSwitchRequestSeqRef.current) {
           pendingSessionLoadRef.current = null
-          initialLoadRequestedSessionRef.current = null
+          // An empty result is still a finished initial read. Clearing this
+          // marker here was immediately starting a duplicate load.
+          if (useChatStore.getState().messages.length) initialLoadRequestedSessionRef.current = null
           setIsSessionSwitching(false)
 
           // 处理从全局搜索跳转过来的情况
@@ -5223,8 +5231,7 @@ function ChatPage(props: ChatPageProps) {
     if (!normalizedSessionId || (!options.force && normalizedSessionId === currentSessionId)) return
     const switchRequestSeq = sessionSwitchRequestSeqRef.current + 1
     sessionSwitchRequestSeqRef.current = switchRequestSeq
-    const previewWindowGeneration = messageWindowGenerationRef.current + 1
-    messageWindowGenerationRef.current = previewWindowGeneration
+    messageWindowGenerationRef.current += 1
     messageMutationContextSeqRef.current += 1
     fallbackContactRequestSeqRef.current += 1
     currentSessionRef.current = normalizedSessionId
@@ -5289,7 +5296,6 @@ function ChatPage(props: ChatPageProps) {
       pendingSessionLoadRef.current = normalizedSessionId
       initialLoadRequestedSessionRef.current = normalizedSessionId
       setIsSessionSwitching(true)
-      void hydrateSessionPreview(normalizedSessionId, switchRequestSeq, previewWindowGeneration)
       setCurrentOffset(0)
       setJumpStartTime(0)
       setJumpEndTime(0)
@@ -5322,7 +5328,6 @@ function ChatPage(props: ChatPageProps) {
     setCurrentSession,
     restoreSessionWindowCache,
     refreshSessionIncrementally,
-    hydrateSessionPreview,
     loadMessages,
     cancelInSessionSearchJump,
     cancelInSessionSearchTasks,
@@ -5884,9 +5889,13 @@ function ChatPage(props: ChatPageProps) {
       topRangeLoadLockRef.current = false
       return
     }
-    // 支持拖动右侧滚动条到顶部时直接触发加载，不依赖滚轮事件。
+    // Virtuoso may briefly report the top while measuring the replacement
+    // list, before its scheduled scroll to the latest item. Prepending here
+    // invalidates that scroll. An explicit wheel-up still works immediately.
+    if (isSessionSwitching || !hasInitialMessages || suppressScrollToBottomButtonRef.current ||
+        !messageListRef.current?.clientHeight) return
     triggerTopEdgeHistoryLoad()
-  }, [triggerTopEdgeHistoryLoad])
+  }, [triggerTopEdgeHistoryLoad, isSessionSwitching, hasInitialMessages])
 
 
   const isSameSession = useCallback((prev: ChatSession, next: ChatSession): boolean => {
@@ -6613,44 +6622,17 @@ function ChatPage(props: ChatPageProps) {
   }, [isLoadingMore])
 
   useEffect(() => {
-    if (initialRevealTimerRef.current !== null) {
-      window.clearTimeout(initialRevealTimerRef.current)
-      initialRevealTimerRef.current = null
-    }
-    if (!isLoadingMessages) {
-      if (messages.length === 0) {
-        setHasInitialMessages(true)
-      } else {
-        initialRevealTimerRef.current = window.setTimeout(() => {
-          setHasInitialMessages(true)
-          initialRevealTimerRef.current = null
-        }, 120)
-      }
-    }
-  }, [isLoadingMessages, messages.length])
-
-  useEffect(() => {
     if (currentSessionId !== prevSessionRef.current) {
       prevSessionRef.current = currentSessionId
       setNoMessageTable(false)
-      if (initialRevealTimerRef.current !== null) {
-        window.clearTimeout(initialRevealTimerRef.current)
-        initialRevealTimerRef.current = null
-      }
-      if (messages.length === 0) {
-        setHasInitialMessages(false)
-      } else if (!isLoadingMessages) {
-        setHasInitialMessages(true)
-      }
     }
-  }, [currentSessionId, messages.length, isLoadingMessages])
+  }, [currentSessionId])
 
   useEffect(() => {
     if (currentSessionId && isConnected && messages.length === 0 && !isLoadingMessages && !isLoadingMore && !noMessageTable) {
       if (pendingSessionLoadRef.current === currentSessionId) return
       if (initialLoadRequestedSessionRef.current === currentSessionId) return
       initialLoadRequestedSessionRef.current = currentSessionId
-      setHasInitialMessages(false)
       void loadMessages(currentSessionId, 0, 0, 0, false, {
         preferLatestPath: true,
         deferGroupSenderWarmup: true,
@@ -6658,15 +6640,6 @@ function ChatPage(props: ChatPageProps) {
       })
     }
   }, [currentSessionId, isConnected, messages.length, isLoadingMessages, isLoadingMore, noMessageTable])
-
-  useEffect(() => {
-    return () => {
-      if (initialRevealTimerRef.current !== null) {
-        window.clearTimeout(initialRevealTimerRef.current)
-        initialRevealTimerRef.current = null
-      }
-    }
-  }, [])
 
   useEffect(() => {
     isConnectedRef.current = isConnected
@@ -6755,6 +6728,8 @@ function ChatPage(props: ChatPageProps) {
 
   useEffect(() => {
     if (!currentSessionId || !Array.isArray(messages) || messages.length === 0) return
+    if (isSessionSwitching || isLoadingMessages || pendingSessionLoadRef.current === currentSessionId ||
+        currentSessionRef.current !== currentSessionId) return
     persistSessionPreviewCache(currentSessionId, messages)
     saveSessionWindowCache(currentSessionId, {
       messages,
@@ -6772,6 +6747,8 @@ function ChatPage(props: ChatPageProps) {
     hasMoreLater,
     jumpStartTime,
     jumpEndTime,
+    isSessionSwitching,
+    isLoadingMessages,
     persistSessionPreviewCache,
     saveSessionWindowCache
   ])
@@ -8816,7 +8793,7 @@ function ChatPage(props: ChatPageProps) {
           {/* 折叠群 header */}
           <div className="session-header-panel folded-header">
             <div className="folded-view-header">
-              <button className="icon-btn back-btn" onClick={() => {
+              <button className="icon-btn back-btn" aria-label="返回会话列表" title="返回会话列表" onClick={() => {
                 setFoldedView(false)
                 setBizView(false)
               }}>
@@ -9221,7 +9198,7 @@ function ChatPage(props: ChatPageProps) {
               </div>
             )}
 
-            <div className={`message-content-wrapper ${hasInitialMessages ? 'loaded' : 'loading'} ${isSessionSwitching ? 'switching' : ''}`}>
+            <div aria-busy={isLoadingMessages} className={`message-content-wrapper ${hasInitialMessages ? 'loaded' : 'loading'} ${isSessionSwitching ? 'switching' : ''}`}>
               {standaloneSessionWindow && standaloneLoadStage !== 'ready' && (
                 <div className="standalone-phase-overlay" role="status" aria-live="polite">
                   <Loader2 size={22} className="spin" />
@@ -9229,8 +9206,8 @@ function ChatPage(props: ChatPageProps) {
                   {connectionError && <small>{connectionError}</small>}
                 </div>
               )}
-              {isLoadingMessages && (!hasInitialMessages || isSessionSwitching) && (
-                <div className="loading-messages loading-overlay">
+              {!hasInitialMessages && (
+                <div className="loading-messages loading-overlay" role="status">
                   <Loader2 size={24} />
                   <span>{isSessionSwitching ? '切换会话中...' : '加载消息中...'}</span>
                 </div>
@@ -9242,32 +9219,34 @@ function ChatPage(props: ChatPageProps) {
                 onScroll={markMessageListScrolling}
                 onWheel={handleMessageListWheel}
               >
-                {!isLoadingMessages && messages.length === 0 && !hasMoreMessages ? (
+                {!isLoadingMessages && messages.length === 0 && !hasMoreMessages && (
                   <div className="empty-chat-inline">
                     <MessageSquare size={32} />
                     <span>该联系人没有聊天记录</span>
                   </div>
-                ) : (
-                  <Virtuoso
-                    ref={messageVirtuosoRef}
-                    className="message-virtuoso"
-                    customScrollParent={messageListScrollParent ?? undefined}
-                    data={messages}
-                    overscan={MESSAGE_VIRTUAL_OVERSCAN_PX}
-                    followOutput={(atBottom) => (
-                      prependingHistoryRef.current
-                        ? false
-                        : (atBottom && isMessageListAtBottomRef.current ? 'auto' : false)
-                    )}
-                    atBottomThreshold={80}
-                    atBottomStateChange={handleMessageAtBottomStateChange}
-                    atTopStateChange={handleMessageAtTopStateChange}
-                    rangeChanged={handleMessageRangeChanged}
-                    computeItemKey={(_, msg) => getMessageKey(msg)}
-                    components={messageVirtuosoComponents}
-                    itemContent={renderMessageListItem}
-                  />
                 )}
+                {/* Keep the measured viewport across empty threads. An
+                    estimate avoids a one-row probe, actual heights stay dynamic. */}
+                <Virtuoso
+                  ref={messageVirtuosoRef}
+                  className="message-virtuoso"
+                  customScrollParent={messageListScrollParent ?? undefined}
+                  data={messages}
+                  defaultItemHeight={76}
+                  overscan={MESSAGE_VIRTUAL_OVERSCAN_PX}
+                  followOutput={(atBottom) => (
+                    prependingHistoryRef.current
+                      ? false
+                      : (atBottom && isMessageListAtBottomRef.current ? 'auto' : false)
+                  )}
+                  atBottomThreshold={80}
+                  atBottomStateChange={handleMessageAtBottomStateChange}
+                  atTopStateChange={handleMessageAtTopStateChange}
+                  rangeChanged={handleMessageRangeChanged}
+                  computeItemKey={(_, msg) => getMessageKey(msg)}
+                  components={messageVirtuosoComponents}
+                  itemContent={renderMessageListItem}
+                />
 
                 {/* 回到底部按钮 */}
                 <div className={`scroll-to-bottom ${showScrollToBottom ? 'show' : ''}`} onClick={scrollToBottom}>

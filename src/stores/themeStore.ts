@@ -1,3 +1,4 @@
+import type { NotificationStyle } from '../components/LiquidGlass/notificationMaterial'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { normalizeInterfaceStyle, type InterfaceStyle } from '../utils/interfaceStyle'
@@ -69,7 +70,9 @@ export const themes: ThemeInfo[] = [
   }
 ]
 
+
 interface ThemeState {
+  notificationStyle: NotificationStyle
   glassEffectEnabled: boolean
   glassBlurStrength: number
   setGlassEffectEnabled: (enabled:boolean) => void
@@ -86,6 +89,7 @@ interface ThemeState {
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set, get) => ({
+      notificationStyle: 'liquid',
       glassEffectEnabled:true,
       glassBlurStrength:50,
       setGlassEffectEnabled:enabled=>set({glassEffectEnabled:enabled}),

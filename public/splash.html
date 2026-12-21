@@ -21,40 +21,147 @@
     }
   </script>
   <style>
-    :root{color-scheme:dark;--sky:#060915;--text:#f0f5ff;--muted:#b5c6dc;--light:#badaff;--star:#d4eaff}
-    :root[data-mode=light]{--sky:#0f1b31;--muted:#dfebff;--light:#f6ddbb;--star:#fff2e3}
-    *{box-sizing:border-box}
-    html,body{height:100%;margin:0;overflow:hidden;background:transparent}
-    body{padding:clamp(9px,4vmin,22px);font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--text);user-select:none;-webkit-app-region:drag}
-    .splash{height:100%;position:relative;overflow:hidden;isolation:isolate;border-radius:32px;
-      background:var(--sky);border:1px solid #c5e2ff36;box-shadow:0 10px 18px #05081933}
-    .sky,.shade,canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
-    .sky{background:center / cover url("./andromeda.jpg");opacity:.9;animation:approach 14s cubic-bezier(.12,.52,.24,.99) both}
-    .shade{background:linear-gradient(0deg,var(--sky),transparent 43%,transparent 77%,#05091688),
-      radial-gradient(ellipse 50% 46% at 50% 50%,#070f26f7 0%,#0d173293 35%,transparent 80%)}
-    .hero{height:94%;display:grid;place-content:center;justify-items:center}
-    h1{margin:0;filter:drop-shadow(0 0 14px #a9cfff65);line-height:0}
-    h1 svg{width:clamp(90px,26vw,211px);height:auto}
-    .name{color:var(--text);font-weight:500;font-size:clamp(13px,2vw,18px);margin:3.5vmin 0 0;letter-spacing:.38em;padding-left:.38em}
-    .top,.status-line{display:flex;justify-content:space-between;align-items:center;gap:12px}
-    .top,.footer{position:absolute;inset-inline:5%}
-    .top{top:7%;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;letter-spacing:.15em}
-    .catalog{display:flex;align-items:center;gap:9px}
-    .catalog::before{content:'';width:22px;height:1px;background:var(--star)}
-    .version{letter-spacing:.04em}
-    .footer{bottom:8%}
-    .status-line{margin-bottom:13px;color:var(--muted);font-size:13px}
-    .status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .percent{font-variant-numeric:tabular-nums;color:var(--text)}
-    .progress{border-radius:4px;background:#d4e0ff29;height:3px}
-    .fill{height:100%;border-radius:3px;background:linear-gradient(90deg,#6087c6,var(--light));transform:scaleX(0);transform-origin:left;transition:transform .4s ease-out;box-shadow:0 0 8px #7cc0ff8a}
-    .progress[data-waiting]{overflow:hidden}
-    .progress[data-waiting] .fill{background:linear-gradient(90deg,transparent,var(--light),transparent);animation:glide 1.8s ease-in-out infinite}
-    @keyframes glide{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
-    @keyframes approach{from{transform:scale(1.04) rotate(-5deg)}to{transform:scale(2.35) rotate(9deg)}}
-    @media(prefers-reduced-motion:reduce){.sky,.fill,.progress[data-waiting] .fill{animation:none;transition:none}canvas{display:none}}
-    @media(max-width:410px),(max-height:310px){.top{font-size:10px;letter-spacing:.03em}.catalog::before{display:none}h1 svg{max-height:22vh}.splash{border-radius:18px}}
-    @media(forced-colors:active){.sky,.shade,canvas{display:none}.progress{outline:1px solid CanvasText}.fill{background:Highlight;forced-color-adjust:none}}
+    :root {
+      color-scheme: dark;
+      --sky: #030713;
+      --accent: #b7daff;
+      --type: #f3f7ff;
+      --quiet: #c0cde1;
+      --rim: #c1e8ff;
+      --air: #4988ec;
+      --track: #e1efff30;
+      --ocean: #040916;
+      --core: #fff;
+      --glass: #83a7d5;
+      --edge: #dceaff;
+    }
+    :root[data-mode=light] {
+      color-scheme: light;
+      --sky: #ccdef7;
+      --type: #102240;
+      --quiet: #384a66;
+      --accent: #2e527d;
+      --rim: #fff;
+      --air: #fff1df;
+      --track: #293c5c33;
+      --ocean: #f6f9ff;
+      --core: #172b46;
+      --glass: #5c79a1;
+      --edge: #203957;
+    }
+    * { box-sizing:border-box }
+    html,body { height:100%; margin:0; overflow:hidden; background:transparent }
+    body {
+      padding:clamp(8px,3.6vmin,20px);
+      font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;
+      color:var(--type); user-select:none; -webkit-app-region:drag;
+    }
+    .splash {
+      position:relative; height:100%; overflow:hidden; isolation:isolate;
+      border-radius:clamp(17px,6vmin,32px); background:var(--sky);
+      box-shadow:0 7px 16px #06102a30;
+    }
+    .splash::after {
+      content:''; position:absolute; inset:0; border-radius:inherit;
+      box-shadow:inset 0 0 0 1px #def0ff4d; pointer-events:none;
+    }
+    .sky,.light,canvas,.orbit { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+    canvas { mask-image: radial-gradient(ellipse 24% 27% at 50% 42%,transparent 28%,#0003 69%,black); }
+    .sky {
+      background:center 46% / cover url("./andromeda.jpg");
+      opacity:.69; animation:drift 20s ease-out both;
+    }
+    .light {
+      background:radial-gradient(ellipse 70% 49% at 50% 74%,#baddff 2%,#4281dd 19%,#2353ab9c 39%,#0c266131 70%,transparent),
+        radial-gradient(ellipse at 50% 34%,#091226a8 4%,#0f265633 45%,transparent 77%),
+        linear-gradient(#02051368,transparent 40%,#19368045);
+    }
+    [data-mode=light] .sky { opacity:.32; mix-blend-mode:screen }
+    [data-mode=light] .light {
+      background:radial-gradient(ellipse 50% 53% at 70% 76%,#fff9ee 10%,#ffdbbd83 42%,transparent 76%),
+        radial-gradient(ellipse at 42% 50%,#fafcffdb,transparent 62%),
+        linear-gradient(158deg,#6c9ad04f,transparent 45%,#f4def4);
+    }
+    .orbit { color:#e1f1ff; opacity:.52 }
+    [data-mode=light] .orbit { color:#4267a5; opacity:.44 }
+    .glint { animation:signal 4s ease-in-out infinite alternate }
+    .planet {
+      position:absolute; width:170%; height:122%; left:-35%; top:69%;
+      border-radius:50%; background:var(--ocean);
+      box-shadow:0 -1px 1px var(--rim),0 -3px 8px var(--air),0 -10px 40px #84bdff7a,
+        inset 0 2px 3px var(--rim),inset 0 5px 12px #719bda94,inset 0 17px 45px #0e3874b8;
+      animation:rise 1.5s cubic-bezier(.2,.62,.23,1) both;
+    }
+    .planet::before {
+      content:""; position:absolute; inset:0; border-radius:inherit;
+      background:linear-gradient(180deg,transparent 1%,var(--ocean) 21%),
+        center 63%/85% auto url("./andromeda.jpg");
+      mix-blend-mode:screen; opacity:.14;
+    }
+    [data-mode=light] .planet {
+      box-shadow:0 -1px 2px #fff,0 -9px 28px #fff8ec,inset 0 5px 16px #c5dcff,inset 0 15px 48px #b5cbed91;
+    }
+    .dawn {
+      position:absolute; width:55%; height:34%; left:40%; top:52.86%;
+      transform:rotate(5deg); mix-blend-mode:screen;
+      background:radial-gradient(ellipse 35% 1.1%,white,transparent),
+        radial-gradient(ellipse 6% 5%,#fff 6%,#ffe2b7 32%,#ff96532e 83%,transparent),
+        radial-gradient(ellipse 33% 25%,#ffce98a6,#f795744d 39%,transparent),
+        radial-gradient(ellipse 50% 48%,#ecaeb556,transparent);
+      animation:sunrise 1.5s cubic-bezier(.2,.62,.23,1) both;
+    }
+    .top,.footer { position:absolute; inset-inline:5.5% }
+    .top,.status-line { display:flex; justify-content:space-between; align-items:center; gap:12px }
+    .top { top:7.5%; color:var(--quiet); font-size:11px; font-variant-numeric:tabular-nums }
+    .edition { display:flex; gap:10px; align-items:center; letter-spacing:.21em; font-weight:500 }
+    .edition svg { width:16px; height:16px; color:var(--accent) }
+    .version { letter-spacing:.05em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:40% }
+    .hero {
+      position:absolute; inset:0 0 20%; display:grid; place-content:center; justify-items:center;
+      animation:focus .8s cubic-bezier(.16,.65,.35,1) both;
+    }
+    h1 { margin:0; line-height:0; filter:drop-shadow(0 4px 14px #0b1b4445) }
+    h1 svg { width:min(30vw,47vh); height:auto }
+    .name { font-size:clamp(13px,2.05vw,18px); margin:3vmin 0 0; font-weight:500; letter-spacing:.22em; padding-left:.22em }
+    .footer { bottom:8.3% }
+    .status-line { margin-bottom:13px; color:var(--quiet); font-size:13px }
+    .status { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    .percent { font-variant-numeric:tabular-nums; color:var(--type) }
+    .progress { border-radius:4px; background:var(--track); height:3px }
+    .fill {
+      height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--accent),var(--type));
+      transform:scaleX(0); transform-origin:left; transition:transform .28s ease-out;
+    }
+    .progress[data-waiting] { overflow:hidden }
+    .progress[data-waiting] .fill {
+      background:linear-gradient(90deg,transparent 20%,var(--accent),transparent 80%);
+      animation:glide 1.75s ease-in-out alternate infinite;
+    }
+    [data-mode=dark] .planet { background:linear-gradient(180deg,#122452 0%,var(--ocean) 11%); }
+    [data-mode=light] .dawn { opacity:.8 }
+    @keyframes glide { from{transform:translateX(-39%)} to{transform:translateX(39%)} }
+    @keyframes drift { from{transform:scale(1.01)} to{transform:scale(1.28) rotate(3deg)} }
+    @keyframes rise { from{transform:translateY(4%)} }
+    @keyframes sunrise { from{transform:translateY(14.35%) rotate(5deg);opacity:.4} }
+    @keyframes focus { from{transform:translateY(5px) scale(.96);opacity:.68} }
+    @keyframes signal { to{opacity:.36} }
+    @media(max-width:470px),(max-height:330px){
+      .edition { letter-spacing:.1em; gap:5px }
+      .top { font-size:9px }
+      .name { font-size:12px }
+      .footer { bottom:6% }
+      .status-line { font-size:11px; margin-bottom:6px }
+    }
+    @media(prefers-reduced-motion:reduce) {
+      *,*::before,*::after { animation:none!important; transition:none!important }
+      canvas { display:none }
+    }
+    @media(forced-colors:active) {
+      .sky,.light,.orbit,.planet,.dawn,canvas { display:none }
+      .progress { outline:1px solid CanvasText }
+      .fill { background:Highlight!important }
+      h1 use { stroke:CanvasText }
+    }
   </style>
 </head>
 <body>
@@ -62,14 +169,42 @@
     <!-- M31, ESA/Hubble & Digitized Sky Survey 2. Acknowledgment: Davide De Martin (ESA/Hubble).
          https://esahubble.org/images/heic1112f/ · CC BY 4.0 · reframed, overlay and motion -->
     <div class="sky" aria-hidden="true"></div>
+    <div class="light" aria-hidden="true"></div>
     <canvas aria-hidden="true"></canvas>
-    <div class="shade"></div>
-    <div class="top"><span class="catalog">M31 &nbsp; ANDROMEDA</span><span id="versionText" class="version" hidden></span></div>
+    <svg class="orbit" viewBox="0 0 764 464" preserveAspectRatio="none" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="trace"><stop stop-color="currentColor" stop-opacity=".09"/>
+          <stop offset=".18" stop-color="currentColor"/><stop offset=".36" stop-color="currentColor" stop-opacity="0"/>
+          <stop offset=".62" stop-color="currentColor" stop-opacity="0"/><stop offset=".81" stop-color="currentColor"/>
+          <stop offset="1" stop-color="currentColor" stop-opacity=".08"/></linearGradient>
+      </defs>
+      <g transform="rotate(-15 382 196)">
+        <ellipse cx="382" cy="196" rx="323" ry="62" stroke="url(#trace)" stroke-width=".75"/>
+        <circle cx="608" cy="151.7" r="3" fill="currentColor"/>
+        <circle cx="608" cy="151.7" r="8" stroke="currentColor" stroke-width=".7" class="glint"/>
+        <circle cx="151" cy="239.3" r="2.5" fill="currentColor"/>
+      </g>
+    </svg>
+    <div class="planet" aria-hidden="true"></div>
+    <div class="dawn" aria-hidden="true"></div>
+    <div class="top">
+      <span class="edition"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 0Q10.6 9.4 20 10Q10.6 10.6 10 20Q9.4 10.6 0 10Q9.4 9.4 10 0"/></svg>MEMORY STUDIO</span>
+      <span id="versionText" class="version" hidden></span>
+    </div>
     <div class="hero">
-      <h1 aria-label="oOo"><svg viewBox="0 0 200 90" fill="none" stroke="currentColor" stroke-width="10" aria-hidden="true">
-        <circle cx="30" cy="57" r="24"/><circle cx="100" cy="44" r="37"/><circle cx="170" cy="57" r="24"/>
+      <h1 aria-label="oOo"><svg viewBox="0 0 220 100" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="silver" x1=".2" x2=".8" y2="1">
+            <stop stop-color="var(--core)"/><stop offset=".35" stop-color="var(--edge)"/>
+            <stop offset=".58" stop-color="var(--glass)"/><stop offset=".85" stop-color="var(--core)"/>
+            <stop offset="1" stop-color="var(--edge)"/>
+          </linearGradient>
+          <g id="mark"><circle cx="33" cy="62" r="26"/><circle cx="110" cy="48" r="41"/><circle cx="187" cy="62" r="26"/></g>
+        </defs>
+        <use href="#mark" stroke="var(--edge)" stroke-width="11"/>
+        <use href="#mark" stroke="url(#silver)" stroke-width="9.5"/>
       </svg></h1>
-      <p class="name">个人记忆工作台</p>
+      <p class="name">对话不止于当下</p>
     </div>
     <div class="footer">
       <div class="status-line">
@@ -87,12 +222,13 @@
       const canvas = document.querySelector('canvas')
       const motion = matchMedia('(prefers-reduced-motion: reduce)')
       const ctx = canvas.getContext('2d')
-      const points = Array.from({length:440}, () => {
+      const points = Array.from({length:248}, () => {
         const a = Math.random()*2*Math.PI
         return [Math.cos(a),Math.sin(a),Math.random(),.6+Math.random()*.68]
       })
       let previous=0, frame=0, distance=0
       function animate(now) {
+        if (previous && now-previous < 30) { frame=requestAnimationFrame(animate); return }
         const step = Math.min(.06,(now-previous)/1000)
         previous = now
         const width=canvas.clientWidth, height=canvas.clientHeight
@@ -100,17 +236,17 @@
         if (canvas.width!==Math.floor(width*scale)||canvas.height!==Math.floor(height*scale)){
           canvas.width=Math.floor(width*scale);canvas.height=Math.floor(height*scale)
         }
-        ctx.setTransform(scale,0,0,scale,width*scale/2,height*scale*.47)
+        ctx.setTransform(scale,0,0,scale,width*scale/2,height*scale*.40)
         ctx.clearRect(-width,-height,width*2,height*2)
-        const progress=Number(document.getElementById('progress').getAttribute('aria-valuenow'))/100
-        const speed=.17+progress*.33
+        const progress=Number(document.getElementById('progress').getAttribute('aria-valuenow') ?? 70)/100
+        const speed=.059+progress*.13
         distance+=step*speed
         ctx.strokeStyle='#d4eaff'
         for (const [x,y,z,size] of points) {
           const t=(z+distance*size)%1
-          const r=width*(.035+.022/(1.04-t))
-          const length=1+Math.pow(t,7)*speed*65
-          ctx.globalAlpha=Math.min(1,t*1.6)*(size-.24)
+          const r=width*(.06+.047/(1.09-t))
+          const length=1+Math.pow(t,7)*speed*46
+          ctx.globalAlpha=Math.min(1,t*1.3)*(size-.24)*.85
           ctx.lineWidth=.4+size*t*.82
           const tip=r+length
           ctx.globalAlpha*=.42

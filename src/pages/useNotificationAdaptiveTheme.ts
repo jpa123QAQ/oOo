@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { notificationMaterial, type NotificationMaterial } from '../components/LiquidGlass/notificationMaterial'
 import type { LiquidGlassBackdropImage } from '../components/LiquidGlass'
 
 /**
@@ -44,8 +45,6 @@ const SAMPLE_H = 16
 const MIN_SAMPLE_GAP_MS = 33
 /** 兜底轮询间隔：桌面静止（视频不出帧）但通知自身布局变化时仍能刷新 */
 const FALLBACK_INTERVAL_MS = 250
-/** 与 NotificationToast 传给 LiquidGlass 的 saturation=140 保持一致 */
-const GLASS_SATURATION = 1.4
 /** WCAG AA 小字号文本的目标对比度 */
 const TARGET_CONTRAST = 4.5
 /** 极性切换所需的对比度优势（滞回），避免临界背景来回翻转 */
@@ -59,9 +58,6 @@ const RECT_BLEED = 4
 
 const WHITE_VEIL: RGB = [255, 255, 255]
 const DARK_VEIL: RGB = [22, 20, 18]
-/** 纱层 alpha 求解范围：下限保持玻璃通透，上限防止退化成实心色块 */
-const WHITE_VEIL_ALPHA: readonly [number, number] = [0.1, 0.38]
-const DARK_VEIL_ALPHA: readonly [number, number] = [0.35, 0.6]
 
 /**
  * 标题与正文共用同一组主文字锚点：灰色正文在蓝色等彩色背景上即使对比度达标，
@@ -187,7 +183,11 @@ export function getLayoutRect(el: HTMLElement): { left: number; top: number; wid
  * 自适应反色引擎：吃三个区域的原始背景统计，产出 --noti-* CSS 变量。
  * 平滑（EMA/突变跳变）、极性滞回等状态都在引擎内维护，与采样来源无关
  */
-export function createAdaptiveThemeEngine() {
+export function createAdaptiveThemeEngine(material: NotificationMaterial = notificationMaterial) {
+    // Match the transmitted color in the native, canvas and CSS renderers.
+    const GLASS_SATURATION = material.optics.saturation / 100
+    const WHITE_VEIL_ALPHA = [material.veil[0], Math.max(material.veil[0], .38)] as const
+    const DARK_VEIL_ALPHA = [material.veil[1], Math.max(material.veil[1], .6)] as const
     const ema: Partial<Record<'card' | 'title' | 'body', BandSample>> = {}
     const textPolarity: Partial<Record<'title' | 'body', 'dark' | 'light'>> = {}
     let veilPolarity: 'white' | 'dark' | null = null
@@ -303,7 +303,8 @@ export function createAdaptiveThemeEngine() {
  */
 export function useNotificationAdaptiveTheme(
     stream: MediaStream | null,
-    backdrop: LiquidGlassBackdropImage | undefined
+    backdrop: LiquidGlassBackdropImage | undefined,
+    material: NotificationMaterial = notificationMaterial
 ) {
     useEffect(() => {
         if (!stream || !backdrop) return
@@ -315,7 +316,7 @@ export function useNotificationAdaptiveTheme(
         canvas.width = SAMPLE_W
         canvas.height = SAMPLE_H
         const ctx = canvas.getContext('2d', { willReadFrequently: true })
-        const engine = createAdaptiveThemeEngine()
+        const engine = createAdaptiveThemeEngine(material)
 
         /** 窗口内 CSS 矩形 → 视频帧像素区域的均值色与明暗分位数（流分辨率与屏幕逻辑尺寸按比例映射） */
         const readBand = (left: number, top: number, width: number, height: number): BandSample | null => {
@@ -395,7 +396,7 @@ export function useNotificationAdaptiveTheme(
             video.cancelVideoFrameCallback(frameHandle)
             video.srcObject = null
         }
-    }, [stream, backdrop])
+    }, [stream, backdrop, material])
 }
 
 /** 原生玻璃面板的亮度带 id 约定（与主进程 notification:glassRect 的 bands 对应） */
@@ -406,10 +407,10 @@ export const NATIVE_BAND_IDS = { card: 0, title: 1, body: 2 } as const
  * 回读三区域统计，经主进程以 notification:luma 事件转发（上限 ~60Hz，
  * 桌面静止时不推送），反色判定与玻璃画面帧级同步
  */
-export function useNotificationNativeAdaptiveTheme(enabled: boolean) {
+export function useNotificationNativeAdaptiveTheme(enabled: boolean, material: NotificationMaterial = notificationMaterial) {
     useEffect(() => {
         if (!enabled || !window.electronAPI?.notification?.onLuma) return
-        const engine = createAdaptiveThemeEngine()
+        const engine = createAdaptiveThemeEngine(material)
         const toSample = (s?: { r: number; g: number; b: number; darkTail: number; lightTail: number }): BandSample | null =>
             s ? { mean: [s.r, s.g, s.b], darkTail: s.darkTail, lightTail: s.lightTail } : null
         return window.electronAPI.notification.onLuma(bands => {
@@ -419,5 +420,5 @@ export function useNotificationNativeAdaptiveTheme(enabled: boolean) {
                 body: toSample(bands[String(NATIVE_BAND_IDS.body)])
             })
         })
-    }, [enabled])
+    }, [enabled, material])
 }

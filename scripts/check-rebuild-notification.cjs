@@ -155,3 +155,30 @@ test('old glass exit callbacks cannot hide the current notification glass', asyn
   assert.deepEqual(t.panels[0].hides, [240])
   t.api.destroyNotificationWindow()
 })
+
+test('ink suppresses background sources and panels, switching back restores glass after idle', async () => {
+  for (const native of [false, true]) {
+    const t = fixture({glass:true, native})
+    t.config.notificationStyle = 'ink'
+    await t.api.registerNotificationHandlers()
+    t.timers.find(x => x.delay === 300).fn()
+    await t.api.showNotification(message('sample'))
+    const win = t.windows[0]
+    t.ready(win)
+    assert.equal(win.sent[0].data.backdrop.native, false)
+    assert.equal(win.sent[0].data.backdrop.sourceId, null)
+    assert.equal(t.panels.length, 0)
+    assert.equal(t.captures(), 0)
+    for (const skin of ['crystal','frost','ink','liquid']) {
+      t.config.notificationStyle = skin
+      t.api.syncNotificationMaterial()
+    }
+    const active = t.timers.filter(timer => !timer.cancelled && timer.delay === 350)
+    assert.equal(active.length, native ? 0 : 1)
+    for (const timer of active) timer.fn()
+    assert.equal(t.captures(), native ? 0 : 1)
+    await t.api.showNotification(message('another'))
+    assert.equal(win.sent.at(-1).data.backdrop.native, native)
+    t.api.destroyNotificationWindow()
+  }
+})

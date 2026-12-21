@@ -1,5 +1,5 @@
-// The displacement texture is shared across themes. Only the light projected
-// onto the curved rim moves. The text and its click targets stay in one plane.
+// Reflect a moving key light and a softer return light on the perimeter.
+// The existing lens texture stays fixed. These layers never cover text or hit targets.
 :root {
   --liquid-glass-tint: rgba(255,255,255,.42);
   --liquid-glass-shadow: 0 0 0 1px #0000000d,0 12px 40px #0000003d;
@@ -9,74 +9,168 @@
   --liquid-glass-tint: rgba(24,22,20,.4);
   --liquid-glass-shadow: 0 0 0 1px #ffffff12,0 12px 40px #00000073;
 }
-@property --specular-x { syntax: '<percentage>'; inherits: true; initial-value: 38%; }
-@property --specular-y { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
-@property --bounce-x { syntax: '<percentage>'; inherits: true; initial-value: 66%; }
-@property --bounce-y { syntax: '<percentage>'; inherits: true; initial-value: 100%; }
+@property --specular-x {syntax:'<percentage>';inherits:true;initial-value:38%}
+@property --specular-y {syntax:'<percentage>';inherits:true;initial-value:0%}
+@property --bounce-x {syntax:'<percentage>';inherits:true;initial-value:66%}
+@property --bounce-y {syntax:'<percentage>';inherits:true;initial-value:100%}
+@property --rim-strength {syntax:'<number>';inherits:true;initial-value:.64}
+@property --rim-angle {syntax:'<angle>';inherits:true;initial-value:135deg}
 
 .glass-optical-surface {
   --specular-x:var(--light-x,38%);
   --specular-y:var(--light-y,0%);
   --bounce-x:var(--counterlight-x,66%);
   --bounce-y:var(--counterlight-y,100%);
-  --glass-specular:.9;
-  --glass-depth:.53;
-  --prism:color-mix(in srgb, var(--primary,#b4ccea) 42%, white);
+  --rim-strength:var(--rim-energy,.64);
+  --rim-angle:var(--reflection-angle,135deg);
+  --prism:color-mix(in srgb,var(--primary,#a3bbdf) 31%,#e7f8ff);
+  --rim-white:.95;
+  --rim-depth:.65;
+  --rim-return:.8;
   overflow:hidden;
   z-index:0;
-  transition:--specular-x .13s ease-out,--specular-y .13s ease-out,--bounce-x .28s ease-out,--bounce-y .28s ease-out;
-  >i {
-    position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  contain:paint;
+  transition:--specular-x .11s ease-out,--specular-y .11s ease-out,
+             --bounce-x .22s ease-out,--bounce-y .22s ease-out,
+             --rim-angle .15s ease-out,--rim-strength .16s ease-out;
+  > i {
+    box-sizing:border-box;
+    position:absolute;
+    inset:0;
+    border-radius:inherit;
+    pointer-events:none;
   }
   .fluid-light {
     background:
-      radial-gradient(ellipse 43% 82% at var(--specular-x) var(--specular-y),#ffffff4a,transparent 82%),
-      radial-gradient(ellipse 52% 80% at var(--bounce-x) var(--bounce-y),color-mix(in srgb,var(--prism) 20%,transparent),transparent);
-    opacity:.44;transition:opacity .2s;
+      radial-gradient(ellipse 29% 54% at var(--specular-x) var(--specular-y),#fff4,transparent 86%),
+      radial-gradient(ellipse 35% 48% at var(--bounce-x) var(--bounce-y),color-mix(in srgb,var(--prism) 26%,transparent),transparent);
+    opacity:calc(.32 * var(--rim-strength) * var(--rim-depth));
   }
   .glass-edge-depth {
-    box-shadow:inset 0 2px 2px #fff9,inset 0 5px 10px #ffffff42,
-      inset 0 -2px 3px #fff9,inset 0 -6px 12px #14224230,inset 2px 0 4px #ffffff36;
-    opacity:var(--glass-depth);
+    opacity:var(--rim-depth);
+    box-shadow:
+      inset 0 1px 1px #ffffffe6,inset 0 4px 6px #ffffff31,
+      inset 0 -1px 1px #ffffffbd,inset 0 -3px 4px #2636522b,
+      inset 1px 0 3px #ffffff5c,inset -2px 0 5px #13274421;
   }
   .glass-edge-reflection,.glass-caustic {
-    padding:1.3px;
+    padding:1px;
     mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
     mask-composite:exclude;
   }
   .glass-edge-reflection {
     background:
-      radial-gradient(ellipse 33% 100% at var(--specular-x) var(--specular-y),white 6%,#ffffff3d 68%,transparent),
-      radial-gradient(ellipse 29% 75% at var(--bounce-x) var(--bounce-y),white,transparent),
-      linear-gradient(var(--reflection-angle,135deg),#fffe 0%,#ffffff59 20%,#98bfff24 41%,#ffffff10 60%,#fff9 88%,#fffe);
-    opacity:var(--glass-specular);
+      radial-gradient(ellipse 23% 82% at var(--specular-x) var(--specular-y),white 8%,#ffffffbd 31%,transparent 98%),
+      radial-gradient(ellipse 18% 64% at var(--bounce-x) var(--bounce-y),#fff,transparent),
+      linear-gradient(var(--rim-angle),#fff 1%,#fff6 15%,#dbeeff28 36%,#ffffff08 59%,#e7f6ff52 78%,#fff);
+    opacity:var(--rim-white);
   }
+  // Thin white crest and a wider, chromatic inner arc. Different easing on
+  // the opposite side makes the light settle without a permanent render loop.
   .glass-caustic {
-    padding:5px 3px;
+    inset:1px;
+    padding:3px;
     background:
-      radial-gradient(ellipse 24% 86% at var(--bounce-x) var(--bounce-y),#fff9 0%,var(--prism) 21%,transparent 89%),
-      radial-gradient(ellipse 29% 98% at var(--specular-x) var(--specular-y),#fff9 8%,#fffbf775 41%,transparent 87%);
-    opacity:.56;
+      radial-gradient(ellipse 14% 55% at var(--specular-x) var(--specular-y),#fff 0%,#fff6eeab 20%,#f3f8ff30 55%,transparent),
+      radial-gradient(ellipse 17% 60% at var(--bounce-x) var(--bounce-y),white,var(--prism) 16%,transparent 86%),
+      linear-gradient(var(--rim-angle),#fff9,transparent 10%,transparent 90%,#ffffffad);
+    opacity:calc(var(--rim-return) * var(--rim-strength));
   }
 }
-[data-mode=dark] .glass-optical-surface {--glass-specular:.59;--glass-depth:.32;
-  .fluid-light {opacity:.19}
-  .glass-caustic {opacity:.32}
+[data-mode=dark] .glass-optical-surface {
+  --rim-depth:.38;
+  --rim-return:.56;
+  --rim-white:.74;
 }
 .notification-toast-container {
   .notification-avatar {border-radius:14px;overflow:hidden;box-shadow:0 1px 4px #0b16351a}
   .notification-close:hover {box-shadow:inset 0 1px 1px #fff4}
 }
+
+/* Color stays in the scene. The middle transmits the backdrop, the curved
+   rim concentrates light over the last few pixels instead of a solid frame. */
+.notification-toast-container .liquid-glass:not(.liquid-glass-disabled) {
+  background:transparent;
+}
+.notification-toast-container .glass-optical-surface {
+  --rim-depth:.84;
+  --rim-white:1;
+}
+.notification-toast-container .glass-optical-surface .glass-edge-depth {
+  box-shadow:
+   inset 0 1px .85px #ffffff52,
+   inset 0 -1px 1px #f9ffff82,
+   inset 0 4px 6px -4px #fbffffc6,
+   inset 0 -5px 6px -5px #ecfaffda,
+   inset 0 -9px 10px -8px #1c335b6b,
+   inset 5px 0 6px -5px #c1d8ffc9,
+   inset -5px 0 7px -6px #fff6e9e6;
+}
+.notification-toast-container .glass-optical-surface .glass-edge-reflection {
+  padding:1px;
+  background:
+    radial-gradient(ellipse 17% 85% at var(--specular-x) var(--specular-y),white 0 20%,#ffffff8c 45%,transparent),
+    radial-gradient(ellipse 20% 70% at var(--bounce-x) var(--bounce-y),#fff,#fffb 22%,transparent),
+    linear-gradient(var(--rim-angle),#fff2,#fff 5%,#fff8 10%,#ffffff12 21%,#f7fffe00 44%,#ffffff28 62%,#fff4 79%,#fff 95%,#fff1);
+}
+.notification-toast-container .glass-optical-surface .fluid-light {
+  background:
+    radial-gradient(ellipse 23% 35% at var(--specular-x) var(--specular-y),#fff7,transparent 76%),
+    radial-gradient(ellipse 21% 17% at var(--bounce-x) var(--bounce-y),#fefffec9,transparent 87%),
+    radial-gradient(ellipse 15% 30% at 5% 99%,#e7efff66,transparent),
+    radial-gradient(ellipse 13% 29% at 98% 0,#e8efff55,transparent);
+  opacity:calc(.69 * var(--rim-strength));
+}
+.notification-toast-container .glass-optical-surface .glass-caustic {
+  inset:1.25px;
+  border-radius:calc(var(--optical-radius,24px) - 1.25px);
+  padding:2.5px;
+  background:
+   radial-gradient(ellipse 8% 22% at 4% 9%,#fff 9%,#e8f2ffc2 25%,#c9e3ff5c 47%,transparent),
+   radial-gradient(ellipse 10% 25% at 96% 91%,#fff 5%,#fff9f3a8 30%,#ffdff92b 58%,transparent),
+   radial-gradient(ellipse 12% 40% at var(--specular-x) var(--specular-y),#fffe,#f0faff59 17%,transparent 55%),
+   radial-gradient(ellipse 17% 34% at var(--bounce-x) var(--bounce-y),white,#dceef791 17%,transparent 51%);
+  opacity:calc(.3 + .49 * var(--rim-strength));
+}
+.notification-toast-container .glass-optical-surface .glass-edge-depth::before {
+  content:'';position:absolute;inset:3px;border-radius:calc(var(--optical-radius,24px) - 3px);
+  box-shadow:inset 0 1px 1px #16386b2e,0 1px 1px #fff6,inset 0 -1px 1px #e5eefe70;
+  mask:linear-gradient(110deg,#0006,transparent 14%,transparent 56%,#0004 80%,transparent 85%,#0008);
+}
+.notification-toast-container .glass-optical-surface::after {
+ content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+ background:
+   radial-gradient(ellipse 51% 20% at 50% 102%,#fff3,transparent 92%),
+   linear-gradient(177deg,#f6fbff1f,transparent 44%,transparent 80%,#f5fbff0c);
+}
+.notification-toast-container .glass-optical-surface .glass-edge-depth::after {
+ content:"";position:absolute;inset:1.5px;border-radius:calc(var(--optical-radius,24px) - 1.5px);
+ box-shadow:inset 0 -2px 3px -1px #fff6,inset 1px 2px 2px #cfe3ff80;
+ mask:linear-gradient(111deg, #000 3%,transparent 23%,transparent 71%,#000);
+}
+[data-mode=light] .notification-toast-container .glass-optical-surface .glass-edge-depth {
+ box-shadow:inset 0 1px 1px #fff,inset 0 5px 8px -3px #ffffffbd,inset 0 -6px 6px -4px #fff9,inset 4px -4px 8px -4px #8495ba80,inset -7px -3px 7px -7px #64679187;
+}
+
 @media(prefers-reduced-motion:no-preference) {
-  :is(.fluid-surface,.notification-toast-container):is(:hover,:focus-within) .glass-optical-surface .fluid-light {opacity:.62}
-  [data-mode=dark] :is(.fluid-surface,.notification-toast-container):is(:hover,:focus-within) .glass-optical-surface .fluid-light {opacity:.28}
-  .notification-toast-container.visible .glass-caustic {animation:glass-settle .6s ease-out}
-  @keyframes glass-settle {from {transform:scale(1.045,1.19);opacity:.03} 55% {transform:scale(.995,.985)} to {transform:none}}
+  .notification-toast-container.visible .glass-caustic {animation:glass-settle .5s cubic-bezier(.22,.7,.28,1)}
+  @keyframes glass-settle {
+    from {transform:scale(1.018,1.08);opacity:0}
+    62% {transform:scale(.996,.985)}
+    to {transform:none}
+  }
 }
 html[data-glass=off] .glass-optical-surface {display:none}
 @media (prefers-reduced-motion:reduce) {
-  .glass-optical-surface,.glass-optical-surface .fluid-light {transition:none}
+  .glass-optical-surface,.liquid-glass {transition:none!important}
 }
-@media (prefers-reduced-transparency:reduce) {
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
   .glass-optical-surface {display:none}
+  .liquid-glass {background:var(--card-bg,Canvas)!important}
+  .liquid-glass > span[style] {display:none}
+  .notification-toast-container {
+    --noti-title-color:var(--text-primary,CanvasText)!important;
+    --noti-body-color:var(--text-primary,CanvasText)!important;
+    --noti-title-tertiary:var(--text-secondary,CanvasText)!important;
+  }
 }

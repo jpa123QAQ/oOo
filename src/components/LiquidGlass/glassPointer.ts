@@ -33,6 +33,7 @@ export function bindGlassPointer(element: HTMLElement, deformation: GlassDeforma
         set('--light-x', '38%')
         set('--light-y', '0%')
         set('--reflection-angle', '135deg')
+        set('--rim-energy', '.64')
         set('--counterlight-x', '66%')
         set('--counterlight-y', '100%')
         invalidate()
@@ -54,6 +55,13 @@ export function bindGlassPointer(element: HTMLElement, deformation: GlassDeforma
             if (!bounds.width || !bounds.height) return
             const x = Math.max(0, Math.min(1, (pending.x - bounds.left) / bounds.width))
             const y = Math.max(0, Math.min(1, (pending.y - bounds.top) / bounds.height))
+            // The lit arc brightens at grazing angles, including at the rounded
+            // corners. Smooth the falloff without polling after the last event.
+            const u = Math.abs(x * 2 - 1)
+            const v = Math.abs(y * 2 - 1)
+            const edge = 1 - (1 - u * u) * (1 - v * v)
+            const energy = .24 + .76 * edge * edge * (3 - 2 * edge)
+            set('--rim-energy', energy.toFixed(2))
             set('--light-x', `${(x * 100).toFixed(2)}%`)
             set('--light-y', `${(y * 100).toFixed(2)}%`)
             set('--reflection-angle', `${(103 + x * 58 + y * 17).toFixed(1)}deg`)
@@ -86,6 +94,7 @@ export function bindGlassPointer(element: HTMLElement, deformation: GlassDeforma
     }
     const observer = new ResizeObserver(invalidate)
     observer.observe(element)
+    element.addEventListener('pointerenter', move)
     element.addEventListener('pointermove', move)
     element.addEventListener('pointerdown', down)
     element.addEventListener('pointerleave', reset)
@@ -97,6 +106,7 @@ export function bindGlassPointer(element: HTMLElement, deformation: GlassDeforma
     return () => {
         reset()
         observer.disconnect()
+        element.removeEventListener('pointerenter', move)
         element.removeEventListener('pointermove', move)
         element.removeEventListener('pointerdown', down)
         element.removeEventListener('pointerleave', reset)

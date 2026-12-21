@@ -1,29 +1,154 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell, Sparkles } from 'lucide-react'
+import { Bell, Check, RotateCcw } from 'lucide-react'
+import { useThemeStore } from '../stores/themeStore'
+import {
+  normalizeNotificationStyle, notificationMaterials, notificationStyles, type NotificationStyle
+} from './LiquidGlass/notificationMaterial'
 import { NotificationToast, type NotificationData } from './NotificationToast'
 import './NotificationPreview.scss'
 
+const scenes = ['流云', '远山', '霞光'] as const
+
+function PreviewBackdrop({ scene }: { scene: number }) {
+  if (scene === 0) return <>
+    <div className="notification-preview-orb one" />
+    <div className="notification-preview-orb two" />
+  </>
+  if (scene === 2) return <div className="notification-dusk" aria-hidden="true" />
+  return <svg className="notification-hills" viewBox="0 0 640 224" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="noti-sky" x2="0" y2="100%">
+        <stop stopColor="var(--sky)" />
+        <stop offset=".69" stopColor="var(--mist)" />
+        <stop offset="1" stopColor="var(--valley)" />
+      </linearGradient>
+      <radialGradient id="noti-halo">
+        <stop stopColor="#fffcec" stopOpacity=".8"/><stop offset="1" stopColor="#f5d7c9" stopOpacity="0"/>
+      </radialGradient>
+      <linearGradient id="noti-ridge" x2="0" y2="100%">
+        <stop stopColor="var(--ridge)"/><stop offset="1" stopColor="var(--valley)"/>
+      </linearGradient>
+      <path id="noti-fir" d="M0,0l-3,9 1,-1 -3,7 2,-1 -3,7h12l-3,-7 2,1 -3,-7 1,1Z" />
+    </defs>
+    <path fill="url(#noti-sky)" d="M0 0h640v224H0z"/>
+    <circle cx="452" cy="54" r="113" fill="url(#noti-halo)"/>
+    <circle cx="452" cy="54" r="18" fill="#fff8e9"/>
+    <path fill="var(--far)" d="M0 123l37 -13 36 1 29 -16 20 2 29 -21 18 7 29 -15 31 19 19 -2 44 32 43 -10 39 -23 22 13 12 -2 17 11 53 -18 34 -15 19 5 48 -23 68 35v144H0Z"/>
+    <path fill="url(#noti-ridge)" d="M0 82q50 -15 104 4l98 40 52 -8 40 9 44 25 69 -23 83 2 79 -33 71 -6v132H0Z"/>
+    <path fill="var(--near)" d="M0 146l75 -25 43 13 45 4 114 40 63 -6 133 -47 59 -8 69 -44 39 -14v165H0Z"/>
+    <g fill="var(--valley)">
+      <path d="M0 124Q120 146 201 190T460 190Q580 146 640 110v114H0Z"/>
+      {Array.from({length: 108}, (_, i) => {
+        const x = i * 6, s = .22 + (i * 37 % 17) / 28
+        const y = (x < 320 ? 124 + .20 * x + .0007 * x*x : 110 + .51 * (640-x) - .00043 * (640-x)**2)
+        return <use key={i} href="#noti-fir" transform={`translate(${x} ${y-18*s}) scale(${s})`} />
+      })}
+    </g>
+    <path fill="none" stroke="var(--valley)" strokeWidth="1.2" strokeLinecap="round" d="M179 37q6 -1 9 3 4 -6 11 -6M160 46q4 0 6 2 3 -4 7 -4"/>
+  </svg>
+}
+
 export default function NotificationPreview() {
-  const demo=useMemo<NotificationData>(()=>({id:'glass-demo',sessionId:'',title:'一条新的消息',content:'今天的故事，也值得好好收藏。',timestamp:Math.floor(Date.now()/1000)}),[])
-  const [floating,setFloating]=useState<NotificationData|null>(null)
-  const [opened,setOpened]=useState(false)
+  const glass = useThemeStore(state => state.glassEffectEnabled)
+  const selected = useThemeStore(state => normalizeNotificationStyle(state.notificationStyle))
+  const demo = useMemo<NotificationData>(() => ({
+    id: 'glass-demo', sessionId: '', title: '一条新的消息',
+    content: '今天的故事，也值得好好收藏。', timestamp: Math.floor(Date.now() / 1000)
+  }), [])
+  const [floating, setFloating] = useState<NotificationData | null>(null)
+  const [opened, setOpened] = useState(false)
   const [sampleVisible, setSampleVisible] = useState(true)
-  const preview=()=>{setOpened(false);setFloating({...demo,id:`preview-${Date.now()}`})}
-  return <section className="notification-design" aria-label="液态玻璃消息弹窗预览">
-    <div className="notification-design-heading"><div><span>LIQUID GLASS</span><h3>让消息，轻盈地出现。</h3><p>通透边缘、柔和折射与圆角浮层。悬停或聚焦可停留阅读。</p></div><Sparkles size={21}/></div>
-    <div className="notification-preview-scene"><div className="notification-preview-orb one"/><div className="notification-preview-orb two"/><span className="notification-preview-caption">A SMALL MOMENT / 一刻消息</span>
+  const [scene, setScene] = useState(0)
+  const [error, setError] = useState(false)
+  const request = useRef(0)
+  const options = useRef<(HTMLButtonElement | null)[]>([])
+
+  const select = async (next: NotificationStyle) => {
+    setSampleVisible(true)
+    setOpened(false)
+    if (selected === next && !error) return
+    const id = ++request.current
+    setError(false)
+    useThemeStore.setState({ notificationStyle: next })
+    try {
+      await window.electronAPI.config.set('notificationStyle', next)
+    } catch {
+      const saved = await window.electronAPI.config.get('notificationStyle').catch(() => selected)
+      if (request.current !== id) return
+      useThemeStore.setState({ notificationStyle: normalizeNotificationStyle(saved) })
+      setError(true)
+    }
+  }
+  const move = (e: KeyboardEvent, index: number) => {
+    const n = notificationStyles.length
+    const rows = options.current[0]?.offsetTop !== options.current[3]?.offsetTop
+    const step = rows ? 3 : 1
+    const positions: Record<string, number> = {
+      ArrowRight: index + 1, ArrowLeft: index - 1, ArrowDown: index + step,
+      ArrowUp: index - step, Home: 0, End: n - 1
+    }
+    if (!(e.key in positions)) return
+    e.preventDefault()
+    const target = (positions[e.key] + n) % n
+    options.current[target]?.focus()
+    void select(notificationStyles[target])
+  }
+  const preview = () => {
+    setOpened(false)
+    setFloating({ ...demo, id: `preview-${Date.now()}`, timestamp: Math.floor(Date.now() / 1000) })
+  }
+
+  return <section className="notification-design" aria-label="通知弹窗风格">
+    <div className="notification-design-heading">
+      <div>
+        <h3>弹窗风格</h3>
+        <p aria-live="polite">{!glass && selected !== 'ink'
+          ? '全局毛玻璃已关闭。可在「外观」开启透光效果。'
+          : notificationMaterials[selected].description}</p>
+      </div>
+      <div className="notification-preview-actions">
+        <button type="button" className="btn" onClick={preview} title="只播放示例消息">
+          <Bell size={14} aria-hidden="true" />试放通知
+        </button>
+      </div>
+    </div>
+    <div className="notification-preview-scene" data-scene={scene}>
+      <PreviewBackdrop scene={scene} />
       {sampleVisible ? (
         <div className="notification-demo-static">
-          <NotificationToast preview data={demo} duration={0} initialVisible
+          <NotificationToast preview scenePreview data={demo} duration={0} initialVisible
             onClose={() => setSampleVisible(false)} onClick={() => setOpened(true)} />
         </div>
       ) : (
-        <button className="notification-restore" type="button" onClick={() => setSampleVisible(true)}>重新显示示例</button>
+        <button className="notification-restore" type="button" onClick={() => setSampleVisible(true)}>
+          <RotateCcw size={14} />重新显示示例
+        </button>
       )}
+      <div className="notification-backgrounds" role="group" aria-label="预览背景">
+        {scenes.map((name, i) => <button key={name} type="button" title={name} aria-label={name}
+          aria-pressed={i === scene} onClick={() => setScene(i)} />)}
+      </div>
     </div>
-    <div className="notification-preview-actions"><span>预览只显示示例内容</span><button type="button" className="btn" onClick={preview}><Bell size={14}/>预览消息弹窗</button></div>
-    {opened&&<p className="notification-preview-opened" role="status">消息弹窗的点击交互已预览</p>}
-    {floating&&createPortal(<div className="notification-demo-floating" aria-label="示例消息弹窗"><NotificationToast preview data={floating} duration={6000} onClose={()=>setFloating(null)} onClick={()=>setOpened(true)}/></div>,document.body)}
+    <div className="notification-materials" role="radiogroup" aria-label="消息弹窗材质">
+      {notificationStyles.map((key, i) => {
+        const active = key === selected
+        const { name, description } = notificationMaterials[key]
+        return <button type="button" key={key} ref={el => { options.current[i] = el }}
+          role="radio" aria-checked={active} tabIndex={active ? 0 : -1}
+          onClick={() => void select(key)} onKeyDown={e => move(e, i)}
+          data-skin={key} className="material-option" title={description}>
+          <span className="material-specimen" aria-hidden="true">
+            <i />{active && <span className="material-mark"><Check size={11} strokeWidth={3.2} /></span>}
+          </span>
+          <span>{name}</span>
+        </button>
+      })}
+    </div>
+    {error && <p className="notification-preview-error" role="alert">风格未能保存，请重新选择。</p>}
+    {opened && <p className="notification-preview-opened" role="status">已打开示例通知</p>}
+    {floating && createPortal(<div className="notification-demo-floating" aria-label="示例消息弹窗">
+      <NotificationToast preview data={floating} duration={6000} onClose={() => setFloating(null)} onClick={() => setOpened(true)} />
+    </div>, document.body)}
   </section>
 }

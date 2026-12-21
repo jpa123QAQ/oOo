@@ -1755,6 +1755,77 @@ class ChatService {
     return { validIds, invalidRows }
   }
 
+  // The chat list and sender must include the same special accounts so that
+  // duplicate display names block submission even when one is an official account.
+  private appendMissingAccounts(
+    sessions: Pick<ChatSession, 'username' | 'displayName'>[],
+    contacts: Record<string, any>[],
+    myAccountId?: string
+  ) {
+    const existing = new Set(sessions.map(session => String(session.username || '').trim()).filter(Boolean))
+    const systemAccountIdPrefix = String(this.configService.get('systemAccountId') || '').trim().toLowerCase()
+    for (const row of contacts) {
+      const username = String(row.username || '').trim()
+      if (!username || existing.has(username)) continue
+      const lowered = username.toLowerCase()
+      const isOfficial = username.startsWith('gh_')
+      const isSpecialSystemAccount = Boolean(systemAccountIdPrefix) && lowered.startsWith(systemAccountIdPrefix) && lowered !== systemAccountIdPrefix
+      const isSpecialOpenim = this.isEnterpriseOpenimUsername(username) &&
+        this.isAllowedEnterpriseOpenimByLocalType(username, this.getSessionLocalType(row))
+      if (!isOfficial && !isSpecialSystemAccount && !isSpecialOpenim) continue
+
+      const extra: ChatSession = {
+        username,
+        type: 0,
+        unreadCount: 0,
+        summary: isOfficial ? '查看公众号历史消息' : '暂无会话记录',
+        sortTimestamp: 0,
+        lastTimestamp: 0,
+        lastMsgType: 0,
+        displayName: row.remark || row.nick_name || row.alias || username,
+        avatarUrl: undefined,
+        selfAccountId: myAccountId
+      }
+      sessions.push(extra)
+      existing.add(username)
+    }
+  }
+
+  async getSenderRecipients(): Promise<Pick<ChatSession, 'username' | 'displayName'>[]> {
+    const connected = await this.ensureConnected()
+    if (!connected.success) throw Error(connected.error || '聊天数据库未连接')
+    const scope = this.getCacheAccountScope(), epoch = this.accountCacheEpoch
+    const current = () => this.isAccountCacheContextCurrent(scope, epoch)
+    let result = await wcdbService.getSenderDirectory()
+    if (current() && !result.success && this.isMissingNativeContextError(result.error) &&
+        await this.recoverMissingNativeContext() && current()) {
+      result = await wcdbService.getSenderDirectory()
+    }
+    if (!current()) throw Error('账号已切换，请重新核对')
+    if (!result.success || !Array.isArray(result.sessions) || !Array.isArray(result.contacts) ||
+        result.sessions[0]?._error || result.sessions[0]?._info || result.contacts[0]?._error || result.contacts[0]?._info) {
+      throw Error('无法获取完整会话与联系人列表，未发送')
+    }
+    const enterpriseTypes = new Map<string, number>()
+    for (const row of result.contacts) {
+      const username = String(row.username || '').trim()
+      if (!username || !this.isEnterpriseOpenimUsername(username)) continue
+      const type = this.getSessionLocalType(row)
+      if (type !== undefined) enterpriseTypes.set(username, type)
+    }
+    const recipients: Pick<ChatSession, 'username' | 'displayName'>[] = []
+    const systemId = String(this.configService.get('systemAccountId') || '').trim().toLowerCase()
+    for (const row of result.sessions) {
+      const username = this.getSessionUsername(row)
+      const type = this.isEnterpriseOpenimUsername(username)
+        ? this.getSessionLocalType(row) ?? enterpriseTypes.get(username) : undefined
+      if (!this.shouldKeepSession(username, type, systemId)) continue
+      recipients.push({ username, displayName: this.avatarCache.get(username)?.displayName || username })
+    }
+    this.appendMissingAccounts(recipients, result.contacts)
+    return recipients
+  }
+
   private async addMissingOfficialSessions(
     sessions: ChatSession[],
     myAccountId: string | undefined,
@@ -1762,37 +1833,12 @@ class ChatService {
     accountCacheEpoch: number
   ): Promise<void> {
     if (!this.isAccountCacheContextCurrent(accountScope, accountCacheEpoch)) return
-    const existing = new Set(sessions.map((session) => String(session.username || '').trim()).filter(Boolean))
     try {
       const contactResult = await wcdbService.getContactsCompact()
       if (!this.isAccountCacheContextCurrent(accountScope, accountCacheEpoch)) return
       if (!contactResult.success || !Array.isArray(contactResult.contacts)) return
 
-      for (const row of contactResult.contacts as Record<string, any>[]) {
-        const username = String(row.username || '').trim()
-        if (!username || existing.has(username)) continue
-        const lowered = username.toLowerCase()
-        const localType = this.getRowInt(row, ['local_type', 'localType', 'WCDB_CT_local_type'], Number.NaN)
-        const isOfficial = username.startsWith('gh_')
-        const systemAccountIdPrefix = String(this.configService.get('systemAccountId') || '').trim().toLowerCase()
-        const isSpecialSystemAccount = Boolean(systemAccountIdPrefix) && lowered.startsWith(systemAccountIdPrefix) && lowered !== systemAccountIdPrefix
-        const isSpecialOpenim = this.isAllowedEnterpriseOpenimByLocalType(username, localType)
-        if (!isOfficial && !isSpecialSystemAccount && !isSpecialOpenim) continue
-
-        sessions.push({
-          username,
-          type: 0,
-          unreadCount: 0,
-          summary: isOfficial ? '查看公众号历史消息' : '暂无会话记录',
-          sortTimestamp: 0,
-          lastTimestamp: 0,
-          lastMsgType: 0,
-          displayName: row.remark || row.nick_name || row.alias || username,
-          avatarUrl: undefined,
-          selfAccountId: myAccountId
-        })
-        existing.add(username)
-      }
+      this.appendMissingAccounts(sessions, contactResult.contacts, myAccountId)
     } catch (error) {
       console.warn('[ChatService] 补充公众号会话失败:', error)
     }
@@ -3604,48 +3650,68 @@ class ChatService {
     } as Message
     const batchSize = Math.min(500, Math.max(120, limit + 32))
     const beginTimestamp = minTime > 10000000000 ? Math.floor(minTime / 1000) : Math.max(0, Math.floor(minTime || 0))
-    const cursorResult = await wcdbService.openMessageCursor(sessionId, batchSize, true, beginTimestamp, 0)
-    if (!cursorResult.success || !cursorResult.cursor) {
-      return { success: false, error: cursorResult.error || '打开增量消息游标失败' }
-    }
-
+    // Polling for recent messages must not copy the entire conversation
+    // database. Consume a complete, bounded read or fall back as a whole to
+    // the stable cursor, keeping one consistent view even on dense timelines.
+    const epoch = this.accountCacheEpoch
+    const scope = this.getCacheAccountScope()
+    const isCurrent = () => this.isAccountCacheContextCurrent(scope, epoch)
+    const accountChanged = { success: false, error: '账号已切换，已丢弃过期消息结果' }
+    const recent = await wcdbService.getRecentCursorBatch(sessionId, beginTimestamp, batchSize)
+    if (!isCurrent()) return accountChanged
+    if (!recent.success) return { success: false, error: recent.error || '增量消息读取失败' }
     const collected: Message[] = []
-    let emptyBatchStreak = 0
-    try {
-      while (collected.length < limit) {
-        const batch = await wcdbService.fetchMessageBatch(cursorResult.cursor)
-        if (!batch.success) {
-          return { success: false, error: batch.error || '获取增量消息失败' }
-        }
-
-        const rows = Array.isArray(batch.rows) ? batch.rows as Record<string, any>[] : []
-        if (rows.length === 0) {
-          if (batch.hasMore && emptyBatchStreak < 2) {
-            emptyBatchStreak += 1
-            continue
-          }
-          break
-        }
-        emptyBatchStreak = 0
-
-        const messages = this.normalizeMessageOrder(this.mapRowsToMessages(rows, sessionId))
-        for (const message of messages) {
-          if (this.compareMessagesByTimeline(message, cursorMessage) <= 0) continue
-          collected.push(message)
-          if (collected.length >= limit) break
-        }
-
-        if (!batch.hasMore) break
+    const collect = (rows: Record<string, unknown>[]) => {
+      const ordered = this.normalizeMessageOrder(this.mapRowsToMessages(rows, sessionId))
+      for (const message of ordered) {
+        if (this.compareMessagesByTimeline(message, cursorMessage) <= 0) continue
+        collected.push(message)
+        if (collected.length >= limit) break
       }
-    } finally {
-      await wcdbService.closeMessageCursor(cursorResult.cursor).catch(() => {})
+    }
+    if (!recent.useCursor) {
+      if (!Array.isArray(recent.rows)) return { success: false, error: '增量消息格式错误' }
+      collect(recent.rows)
+    } else {
+      const cursorResult = await wcdbService.openMessageCursor(sessionId, batchSize, true, beginTimestamp, 0)
+      if (!cursorResult.success || !cursorResult.cursor) {
+        return { success: false, error: cursorResult.error || '打开增量消息游标失败' }
+      }
+
+      let emptyBatchStreak = 0
+      try {
+        while (collected.length < limit) {
+          if (!isCurrent()) return accountChanged
+          const batch = await wcdbService.fetchMessageBatch(cursorResult.cursor)
+          if (!isCurrent()) return accountChanged
+          if (!batch.success) {
+            return { success: false, error: batch.error || '获取增量消息失败' }
+          }
+
+          const rows = Array.isArray(batch.rows) ? batch.rows as Record<string, any>[] : []
+          if (rows.length === 0) {
+            if (batch.hasMore && emptyBatchStreak < 2) {
+              emptyBatchStreak += 1
+              continue
+            }
+            break
+          }
+          emptyBatchStreak = 0
+
+          collect(rows)
+          if (!batch.hasMore) break
+        }
+      } finally {
+        await wcdbService.closeMessageCursor(cursorResult.cursor).catch(() => {})
+      }
     }
 
+    if (!isCurrent()) return accountChanged
     if (collected.length > 0) {
       await this.repairEmojiMessages(collected)
       await this.enrichGroupMessageSenderProfiles(collected, sessionId)
     }
-    return { success: true, messages: collected }
+    return isCurrent() ? { success: true, messages: collected } : accountChanged
   }
 
   private compareMessagesByTimeline(a: Message, b: Message): number {
@@ -8724,14 +8790,13 @@ class ChatService {
     return Number.isFinite(localType) && Math.floor(localType as number) === 5
   }
 
-  private shouldKeepSession(username: string, localType?: number): boolean {
+  private shouldKeepSession(username: string, localType?: number, systemAccountId = String(this.configService.get('systemAccountId') || '').trim().toLowerCase()): boolean {
     if (!username) return false
     const lowered = username.toLowerCase()
     // 排除所有 placeholder 会话（包括折叠群）
     if (lowered.includes('@placeholder')) return false
     if (username.startsWith('gh_')) return false
 
-    const systemAccountId = String(this.configService.get('systemAccountId') || '').trim().toLowerCase()
     if (systemAccountId && lowered === systemAccountId) return false
 
     const excludeList = [
@@ -10106,11 +10171,13 @@ class ChatService {
     }
     const lookupPath: string[] = []
     const logLookupPath = (status: 'success' | 'fail', error?: string): void => {
+      if (!verboseVoiceTrace) {
+        if (status === 'fail') console.warn('[Voice] 本地语音不可用')
+        return
+      }
       const timeline = lookupPath.map((step, idx) => `${idx + 1}.${step}`).join(' -> ')
       if (status === 'success') {
-        if (verboseVoiceTrace) {
-          console.info(`[Voice] 定位流程成功: ${timeline}`)
-        }
+        console.info(`[Voice] 定位流程成功: ${timeline}`)
       } else {
         console.warn(`[Voice] 定位流程失败${error ? `(${error})` : ''}: ${timeline}`)
       }
@@ -10265,6 +10332,10 @@ class ChatService {
       lookupPath.push(`DB定位耗时=${t4 - t3}ms`)
 
 
+      if (silkData === undefined) {
+        logLookupPath('fail', '当前会话没有可唯一匹配的本地语音')
+        return { success: false, error: '未找到可唯一匹配的本地语音，请先在微信中播放后刷新。' }
+      }
       if (!silkData) {
         lookupPath.push('native未找到语音数据，尝试media.db直查fallback')
         const fallbackStart = Date.now()
@@ -10360,7 +10431,7 @@ class ChatService {
     candidates: string[],
     lookupPath?: string[],
     myAccountId?: string
-  ): Promise<Buffer | null> {
+  ): Promise<Buffer | null | undefined> {
     try {
       const candidatesList = Array.isArray(candidates)
         ? candidates.filter((value, index, arr) => {
@@ -10408,6 +10479,9 @@ class ChatService {
           lookupPath?.push(`单条查询(${plan.label})解码为空`)
         }
 
+        // An empty snapshot result includes ambiguous matches. A global
+        // timestamp search could otherwise select audio from another chat.
+        if (single.snapshot) return undefined
         const batchResult = await wcdbService.getVoiceDataBatch([{
           session_id: sessionId,
           create_time: createTimeInt,
@@ -10684,6 +10758,9 @@ class ChatService {
             }
           }
 
+          // A missing match for a known identity must not fall through to
+          // another conversation with the same timestamp.
+          if (chatNameIdColumn || (svrIdColumn && svrIdToken && svrIdToken !== '0')) continue
           // C. 仅 create_time 兜底。
           if (timeColumn) {
             const sql = `SELECT ${dataExpr} FROM ${voiceTableSql} WHERE ${this.quoteSqlIdentifier(timeColumn)} = ${createTimeInt} ORDER BY rowid ASC`

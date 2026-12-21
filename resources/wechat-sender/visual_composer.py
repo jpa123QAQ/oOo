@@ -583,6 +583,9 @@ class CanvasComposer:
         self.check_window = check_window
         self.scale = (user32.GetDpiForWindow(hwnd) or 96) / 96
         self.frame = None
+        # A composer exists for one request only. Store just the last verified
+        # heading and button, never a draft or the entire chat window.
+        self._heading = self._button = None
 
     def capture(self):
         self.check_window()
@@ -666,9 +669,17 @@ class CanvasComposer:
         frame = detect_frame(image, self.scale)
         if self.frame and self.frame != frame:
             raise VisualUnavailable('微信输入区位置已改变，请重新核对草稿。')
-        verify_title(image, frame, self.name)
-        if check_button and not matches_text(frame.button(image), '发送', self.scale):
-            raise VisualUnavailable('微信发送按钮无法核实，草稿已保留。')
+        heading = (self.name, frame, frame.title(image).tobytes())
+        if self._heading != heading:
+            verify_title(image, frame, self.name)
+            self._heading = heading
+        if check_button:
+            button = frame.button(image)
+            proof = (frame, button.tobytes())
+            if self._button != proof:
+                if not matches_text(button, '发送', self.scale):
+                    raise VisualUnavailable('微信发送按钮无法核实，草稿已保留。')
+                self._button = proof
         self.frame = frame
         return image
 
@@ -726,10 +737,12 @@ class CanvasComposer:
             signature.update(area.tobytes())
         return signature.digest()
 
-    def prepare(self, text):
+    def prepare(self, text, *, initial=None):
         if not text or len(text) > 160 or any(not ch.isprintable() or ord(ch) > 0xffff for ch in text):
             raise VisualUnavailable('当前微信兼容模式仅能核对 160 字以内的单行普通文字。')
-        image = self.inspect()
+        # The caller has just inspected this exact frame to reject existing
+        # drafts. Re-read after focusing and again before pressing Send.
+        image = initial if initial is not None else self.inspect()
         self.require_empty(image)
         self.click(self.frame.input_point)
         time.sleep(.10)
@@ -739,11 +752,20 @@ class CanvasComposer:
             self.post(0x0102, ord(ch), 1)  # WM_CHAR, never a submit key
         self.typed = True
         deadline = time.monotonic() + 1.2
+        delay = .024
         while True:
-            time.sleep(.075)
+            time.sleep(delay)
             new = self.inspect(check_button=False)
-            if enabled(self.frame.button(new)) or time.monotonic() >= deadline:
+            button = self.frame.button(new)
+            if enabled(button):
+                # Verify the enabled button on this frame. submit_verified
+                # still requires matching draft, heading and a fresh capture.
+                if not matches_text(button, '发送', self.scale):
+                    raise VisualUnavailable('微信发送按钮无法核实，草稿已保留。')
                 return new
+            if time.monotonic() >= deadline:
+                raise VisualUnavailable('微信发送按钮尚未启用，请检查草稿。')
+            delay = min(.075, delay * 1.6)
 
 
     def submit_verified(self, text, *, verified_image=None):
@@ -792,8 +814,10 @@ class CanvasComposer:
             self.submission_started = True
             self.click(frame.send_point)
             deadline = time.monotonic() + 4.5
+            delay = .036
             while time.monotonic() < deadline:
-                time.sleep(.12)
+                time.sleep(delay)
+                delay = min(.12, delay * 1.8)
                 latest = self.capture()
                 if detect_frame(latest, self.scale) != frame:
                     break

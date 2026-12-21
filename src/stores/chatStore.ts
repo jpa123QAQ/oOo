@@ -18,7 +18,6 @@ function buildMessageAliasKeys(message: Message): string[] {
   const createTime = Math.max(0, Number(message.createTime || 0))
   const localType = Math.floor(Number(message.localType || 0))
   const sender = String(message.senderUsername || '')
-  const isSend = Number(message.isSend ?? -1)
 
   if (localId > 0) {
     // 跨 message_*.db 时 local_id 可能重复，必须带分库上下文避免误去重。
@@ -42,11 +41,12 @@ function buildMessageAliasKeys(message: Message): string[] {
 
 function rebuildMessageAliasIndex(messages: Message[]): void {
   messageAliasIndex.clear()
-  for (const message of messages) {
-    const aliasKeys = buildMessageAliasKeys(message)
-    for (const key of aliasKeys) {
-      messageAliasIndex.add(key)
-    }
+  addAliases(messages, 0)
+}
+
+function addAliases(messages: Message[], from: number): void {
+  for (let i = from; i < messages.length; i++) {
+    for (const key of buildMessageAliasKeys(messages[i])) messageAliasIndex.add(key)
   }
 }
 
@@ -136,7 +136,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   setMessages: (messages) => set(state => {
     if (messages === state.messages) return state
-    rebuildMessageAliasIndex(messages || [])
+    // An identical prefix preserves every alias, including database scope.
+    // For an edit, deletion, prepend or reorder rebuild from the actual rows.
+    const previous = state.messages
+    if (messages && previous.length && messages.length > previous.length &&
+        messageAliasIndex.size && previous.every((row, index) => messages[index] === row)) {
+      addAliases(messages, previous.length)
+    } else rebuildMessageAliasIndex(messages || [])
     return { messages }
   }),
 

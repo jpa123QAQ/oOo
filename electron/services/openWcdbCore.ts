@@ -21,6 +21,7 @@ import { WECHAT_PINNED_CONTACT_FLAG } from '../../shared/chatSessionOrder'
 type Row = Record<string, any>
 type Entry = { source: string; relative: string; cached: string; db?: DatabaseSync; detached?: boolean; readers?: number; senderTable?: string | null; senderNames?: Map<string, string | null> }
 type Table = { entry: Entry; name: string }
+type MessageCatalog = Map<Entry, { db: DatabaseSync; names: Map<string, string> }>
 type Cursor = { sources: Array<{ iterator: Iterator<Row>; next: IteratorResult<Row>; table: Table }>; ascending: boolean; batch: number; projection: string }
 const quote = (name: string) => '"' + name.replace(/"/g, '""') + '"'
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -303,17 +304,74 @@ export class OpenWcdbCore {
     if (!found) throw new Error('数据库表结构尚未适配')
     return found
   }
-  private messageTables(session: string): Table[] {
+  // Table names are scoped to one SQLite handle. Never keep a message or an
+  // open database alive via this index. A refreshed shard gets a new handle.
+  private readonly messageIndexes = new WeakMap<DatabaseSync, { schema: number; names: Map<string, string> }>()
+
+  private messageCatalog(): MessageCatalog {
     this.guard()
+    const catalog: MessageCatalog = new Map()
+    for (const entry of this.entries) {
+      if (!/^message_\d+\.db$/i.test(basename(entry.source))) continue
+      const db = this.database(entry)
+      const schema = Number(db.prepare('PRAGMA schema_version').get()?.schema_version)
+      let index = this.messageIndexes.get(db)
+      if (!index || index.schema !== schema) {
+        const names = new Map<string, string>()
+        const senders: string[] = []
+        for (const row of db.prepare("SELECT name FROM sqlite_master WHERE type='table'").iterate()) {
+          const name = String(row.name)
+          if (/^msg_/i.test(name)) names.set(name.toLowerCase(), name)
+          if (/^Name2Id(?:_|$)/i.test(name)) senders.push(name)
+        }
+        entry.senderTable = senders.find(name => name.toLowerCase() === 'name2id') || senders.sort().pop() || null
+        entry.senderNames = undefined
+        index = { schema, names }
+        this.messageIndexes.set(db, index)
+      }
+      catalog.set(entry, { db, names: index.names })
+    }
+    return catalog
+  }
+
+  private messageTables(session: string, catalog?: MessageCatalog): Table[] {
     if (!session || typeof session !== 'string') throw new Error('会话标识不能为空')
     const expected = 'msg_' + md5(session)
     const result: Table[] = []
-    for (const entry of this.entries.filter(entry => /^message_\d+\.db$/i.test(basename(entry.source)))) {
-      const name = this.query(entry, "SELECT name FROM sqlite_master WHERE type='table' AND name=? COLLATE NOCASE LIMIT 1", [expected])[0]?.name
+    for (const [entry, shard] of catalog ?? this.messageCatalog()) {
+      const name = shard.names.get(expected)
       if (name) result.push({ entry, name })
     }
     return result
   }
+
+  // Resolve only senders appearing on the requested page, grouped by source.
+  // Row IDs are shard-local, including when one conversation spans many files.
+  private primeSenders(db: DatabaseSync, entry: Entry, rows: Row[]): void {
+    const table = entry.senderTable
+    if (!table) return
+    const cache = entry.senderNames ??= new Map()
+    const missing = new Set<string>()
+    for (const row of rows) {
+      if (typeof row.sender_username === 'string' && row.sender_username.trim()) continue
+      const id = String(row.real_sender_id ?? '').trim()
+      if (!cache.has(id) && /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 0x7fffffffffffffffn) missing.add(id)
+    }
+    const ids = Array.from(missing)
+    for (let i=0; i<ids.length; i+=400) {
+      const keys = ids.slice(i,i+400)
+      const statement = db.prepare('SELECT rowid AS sender_id,user_name FROM ' + quote(table) +
+        ' WHERE rowid IN (' + keys.map(() => '?').join(',') + ')')
+      statement.setReadBigInts(true)
+      const senders = statement.all(...keys)
+      for (const id of keys) cache.set(id,null)
+      for (const row of senders) {
+        const name = typeof row.user_name === 'string' ? row.user_name.trim() : ''
+        cache.set(String(row.sender_id),name || null)
+      }
+    }
+  }
+
   private messageRow(row: Row, table: Table): Row {
     const result: Row = { ...cleanRow(row), _db_path: table.entry.source, _table_name: table.name }
     if (result.server_id !== null && result.server_id !== undefined && /^-\d+$/.test(String(result.server_id))) result.server_id = BigInt.asUintN(64, BigInt(result.server_id)).toString()
@@ -420,6 +478,25 @@ export class OpenWcdbCore {
   }
   shutdown(): void { this.close() }
 
+  // Fresh recipient lookup for the sender. Do not read chat previews, blobs,
+  // pinned flags or message counts on a keystroke. Never cache names across sends.
+  async getSenderDirectory() {
+    const read = (kind: 'session' | 'contact', tables: string[]) => {
+      const entry = this.pick(kind)
+      const table = this.tableFor(entry, tables)
+      const names = kind === 'session'
+        ? ['username', 'user_name', 'usrname', 'talker', 'talker_id', 'talkerid']
+        : ['username', 'user_name']
+      const fields = new Set([...names, 'local_type', 'localtype', 'wcdb_ct_local_type', '_error', '_info'])
+      if (kind === 'contact') for (const field of ['remark', 'nick_name', 'alias']) fields.add(field)
+      const columns = this.query(entry, `PRAGMA table_info(${quote(table)})`)
+        .map(row => String(row.name)).filter(name => fields.has(name.toLowerCase()))
+      if (!columns.some(name => names.includes(name.toLowerCase()))) throw Error('无法核对收件人字段')
+      return this.query(entry, `SELECT ${columns.map(quote).join(',')} FROM ${quote(table)}`)
+    }
+    return { success: true, sessions: read('session', ['SessionTable', 'session']), contacts: read('contact', ['contact']) }
+  }
+
   async getSessions() {
     const entry = this.pick('session')
     const table = this.tableFor(entry, ['SessionTable', 'session'])
@@ -476,15 +553,17 @@ export class OpenWcdbCore {
   async getMessageTableTimeRange(file: string, table: string) { return { success: true, data: { ...this.query(this.pick('message', file), `SELECT MIN(create_time) AS first_ts,MAX(create_time) AS last_ts FROM ${quote(table)}`)[0], column: 'create_time' } } }
   async getAvailableYears(sessions: string[]) {
     const years = new Set<number>()
-    for (const session of new Set(sessions)) for (const table of this.messageTables(session)) for (const row of this.query(table.entry, `SELECT DISTINCT CAST(strftime('%Y',create_time,'unixepoch','localtime') AS INTEGER) AS year FROM ${quote(table.name)} WHERE create_time>0`)) if (row.year) years.add(Number(row.year))
+    const catalog = sessions.length ? this.messageCatalog() : new Map()
+    for (const session of new Set(sessions)) for (const table of this.messageTables(session, catalog)) for (const row of this.query(table.entry, `SELECT DISTINCT CAST(strftime('%Y',create_time,'unixepoch','localtime') AS INTEGER) AS year FROM ${quote(table.name)} WHERE create_time>0`)) if (row.year) years.add(Number(row.year))
     return { success: true, data: [...years].sort((a, b) => b - a) }
   }
   async getAggregateStats(sessions: string[], begin = 0, end = 0) {
     integer(begin); integer(end)
     const data = { total: 0, sent: 0, received: 0, unknown: 0, firstTime: 0, lastTime: 0, typeCounts: Object.create(null) as Record<string, number>, hourly: Object.create(null) as Record<string, number>, weekday: Object.create(null) as Record<string, number>, monthly: Object.create(null) as Record<string, number>, sentDaily: Object.create(null) as Record<string, number>, idMap: {}, sessions: Object.create(null) as Record<string, { total: number; lastTime: number; sent: number; received: number; unknown: number; monthly: Record<string, number>; senders: Record<string, number> }>, daily: Object.create(null) as Record<string, number> }
+    const catalog = sessions.length ? this.messageCatalog() : new Map()
     for (const session of new Set(sessions)) {
       const stats = data.sessions[session] = { total: 0, lastTime: 0, sent: 0, received: 0, unknown: 0, monthly: Object.create(null), senders: Object.create(null) }
-      for (const table of this.messageTables(session)) {
+      for (const table of this.messageTables(session, catalog)) {
         const columns = this.query(table.entry, `PRAGMA table_info(${quote(table.name)})`).map(row => String(row.name)).filter(name => ['local_id', 'local_type', 'create_time', 'real_sender_id', 'is_send', 'sender_username'].includes(name))
         const statement = this.database(table.entry).prepare(`SELECT ${columns.map(quote).join(',')} FROM ${quote(table.name)} WHERE create_time>=?${end ? ' AND create_time<=?' : ''}`); statement.setReadBigInts(true)
         table.entry.readers = (table.entry.readers || 0) + 1
@@ -545,7 +624,8 @@ export class OpenWcdbCore {
     const sessions = options.sessionId ? [options.sessionId] : (await this.getSessions()).sessions.map(row => String(row.username || row.user_name || '')).filter(Boolean)
     const sources: Array<{ session: string; table: Table; iterator: Iterator<Row>; next: IteratorResult<Row> }> = [], items: Row[] = []
     try {
-      for (const session of new Set(sessions)) for (const table of this.messageTables(session)) {
+      const catalog = sessions.length ? this.messageCatalog() : new Map()
+      for (const session of new Set(sessions)) for (const table of this.messageTables(session, catalog)) {
         const type = options.mediaType === 'image' ? '=3' : options.mediaType === 'video' ? '=43' : 'IN (3,43)'
         const statement = this.database(table.entry).prepare(`SELECT * FROM ${quote(table.name)} WHERE (local_type & 4294967295) ${type} AND create_time>=?${end ? ' AND create_time<=?' : ''} ORDER BY create_time DESC,local_id DESC`); statement.setReadBigInts(true)
         const iterator = statement.iterate(...(end ? [begin, end] : [begin]))
@@ -569,6 +649,64 @@ export class OpenWcdbCore {
     } finally { for (const source of sources) { source.iterator.return?.(); source.table.entry.readers!-- } }
   }
   async listMessageDbs() { this.guard(); return { success: true, data: this.entries.filter(entry => /^message_\d+\.db$/i.test(basename(entry.source))).map(entry => entry.source) } }
+  // A materialized media snapshot has no native voice API. Use the exact
+  // conversation and an unrounded server id, or a unique time within that chat.
+  async getVoiceData(sessionId: string, createTime: number, _candidates: string[], localId = 0, svrId: string | number = 0) {
+    const result = await this.getVoiceDataBatch([{ session_id: sessionId, create_time: createTime, local_id: localId, svr_id: svrId }])
+    return { success: true, snapshot: true, hex: result.rows[0]?.hex }
+  }
+
+  async getVoiceDataBatch(requests: Array<{session_id: string; create_time: number; local_id?: number; svr_id?: string | number}>) {
+    this.guard()
+    if (!Array.isArray(requests) || requests.length > 128) throw Error('语音批次超出范围')
+    const rows: Array<{index: number; hex: string}> = []
+    const found = new Map<number, string | null>()
+    let remaining = 32 * 1024 * 1024 // cap the serialized audio payload per preload batch
+    const sources = this.entries.filter(e => /^media(?:_\d+)?\.db$/i.test(basename(e.source)))
+    if (!requests.length || !sources.length) return { success: true, rows }
+    for (const entry of sources) {
+      const names = this.query(entry, "SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'VoiceInfo%' OR name LIKE 'Name2Id%') ORDER BY name")
+        .map(row => String(row.name))
+      const contacts = names.find(name => /^Name2Id$/i.test(name)) || names.find(name => /^Name2Id/i.test(name))
+      if (!contacts || !this.query(entry, 'PRAGMA table_info(' + quote(contacts) + ')').some(row => /^user_name$/i.test(row.name))) continue
+      for (const name of names.filter(n => /^VoiceInfo/i.test(n))) {
+        const columns = new Set(this.query(entry, 'PRAGMA table_info(' + quote(name) + ')').map(row => String(row.name).toLowerCase()))
+        const field = (...aliases: string[]) => aliases.find(c => columns.has(c))
+        const data = field('voice_data', 'buf', 'voicebuf', 'data')
+        const chat = field('chat_name_id', 'chatnameid', 'chat_nameid')
+        const time = field('create_time', 'createtime', 'time')
+        const id = field('msg_svr_id', 'msgsvrid', 'svr_id', 'svrid', 'server_id', 'serverid')
+        if (!data || !chat || (!time && !id)) continue
+        const table = quote(name)
+        // All identifiers except table names come from the fixed lists above.
+        const select = 'SELECT hex(' + data + ') AS hex FROM ' + table + ' WHERE ' + chat +
+          ' IN (SELECT rowid FROM ' + quote(contacts) + ' WHERE user_name=?) AND length(' + data + ') BETWEEN 1 AND 2097152 AND '
+        const db = this.database(entry)
+        const byId = id && db.prepare(select + id + '=? LIMIT 2')
+        const byTime = time && db.prepare(select + time + '=? LIMIT 2')
+        for (const [index, req] of requests.entries()) {
+          if (!req.session_id || found.get(index) === null) continue
+          const sid = String(req.svr_id ?? '0')
+          if (!/^\d{1,20}$/.test(sid) || (typeof req.svr_id === 'number' && !Number.isSafeInteger(req.svr_id))) continue
+          let matches: Row[]
+          if (byId && sid !== '0') {
+            const n = BigInt(sid)
+            if (n >= (1n << 64n)) continue
+            matches = byId.all(req.session_id, BigInt.asIntN(64,n))
+          } else if (byTime && Number.isSafeInteger(req.create_time) && req.create_time > 0) {
+            matches = byTime.all(req.session_id, req.create_time)
+          } else continue
+          if (!matches.length) continue
+          const hex = String(matches[0].hex)
+          if (!found.has(index)) remaining -= hex.length
+          found.set(index, remaining < 0 || matches.length > 1 || (found.has(index) && found.get(index) !== hex) ? null : hex)
+        }
+      }
+    }
+    for (const [index, hex] of found) if (hex) rows.push({index, hex})
+    return { success: true, rows }
+  }
+
   async listMediaDbs() { this.guard(); return { success: true, data: this.entries.filter(entry => /media|resource|hardlink/i.test(entry.relative)).map(entry => entry.source) } }
   async resolveImageHardlink(identifier: string, accountDir?: string) {
     this.guard()
@@ -646,10 +784,7 @@ export class OpenWcdbCore {
   async getSessionMessageDateCountsBatch(sessions: string[]) { const data: Record<string, Record<string, number>> = {}; for (const session of sessions) data[session] = (await this.getSessionMessageDateCounts(session)).counts; return { success: true, data } }
   async getMessagesByType(session: string, type: number, ascending = false, limit = 0, offset = 0) {
     integer(type); integer(limit, 0, 5000); integer(offset)
-    const direction = ascending ? 'ASC' : 'DESC'
-    const rows = this.messageTables(session).flatMap(table => this.query(table.entry, `SELECT * FROM ${quote(table.name)} WHERE local_type=? ORDER BY create_time ${direction},local_id ${direction}${limit ? ' LIMIT ?' : ''}`, limit ? [type, limit + offset] : [type]).map(row => this.messageRow(row, table)))
-    rows.sort((a, b) => (ascending ? 1 : -1) * this.compare(a, b))
-    return { success: true, rows: limit ? rows.slice(offset, offset + limit) : rows.slice(offset) }
+    return { success: true, rows: this.readMessagePage(session, ascending, limit, offset, { type }) }
   }
   async getMessageCount(session: string) { return { success: true, count: this.messageTables(session).reduce((count, table) => count + Number(this.query(table.entry, `SELECT COUNT(*) AS n FROM ${quote(table.name)}`)[0].n), 0) } }
   async getMessageCounts(sessions: string[]) { const counts: Record<string, number> = {}; for (const session of sessions) counts[session] = (await this.getMessageCount(session)).count; return { success: true, counts } }
@@ -740,17 +875,87 @@ export class OpenWcdbCore {
     const result=await this.getMessages(session,limit,0)
     return {...result,revision,unchanged:false}
   }
+  // A page is a contiguous slice of each ordered shard. For deep pages merge
+  // only the ordering keys, then let SQLite skip to the selected slice. Neither
+  // message bodies nor sender profiles are decoded for skipped history.
+  private readMessagePage(session: string, ascending: boolean, limit: number, offset: number,
+    filter: {type?: number; minimum?: number} = {}): Row[] {
+    if (!session || typeof session !== 'string') throw Error('会话标识不能为空')
+    const catalog = this.messageCatalog()
+    const tables = this.messageTables(session, catalog)
+    if (!tables.length) return []
+    const where = filter.type !== undefined ? ' WHERE local_type=?' : filter.minimum !== undefined ? ' WHERE create_time>=?' : ''
+    const params = where ? [filter.type ?? filter.minimum!] : []
+    const direction = ascending ? 'ASC' : 'DESC'
+    const order = ' ORDER BY create_time ' + direction + ',local_id ' + direction
+    const count = limit === 0 ? -1 : limit
+    const sources = tables.map(table => ({
+      db: catalog.get(table.entry)!.db, table,
+      clause: ' FROM ' + quote(table.name) + where + order,
+      skip: 0, take: 0, rows: [] as Row[]
+    }))
+    const fetch = (source: typeof sources[number], take: number, skip: number) => {
+      const statement = source.db.prepare('SELECT *' + source.clause + ' LIMIT ? OFFSET ?')
+      statement.setReadBigInts(true)
+      source.rows = statement.all(...params, take, skip)
+    }
+    if (sources.length === 1) {
+      fetch(sources[0], count, offset)
+    } else {
+      // Walk a bounded set of live SQLite cursors. All of them are released in
+      // this synchronous call, including on errors and early end of a page.
+      type Reader = { source: typeof sources[number]; iterator: Iterator<Row>; next: IteratorResult<Row> }
+      const readers: Reader[] = []
+      const deep = offset > 0
+      const stop = limit ? Math.min(Number.MAX_SAFE_INTEGER, offset + limit) : Number.MAX_SAFE_INTEGER
+      try {
+        for (const source of sources) {
+          const query = (deep ? 'SELECT create_time,local_id' : 'SELECT *') + source.clause + ' LIMIT ?'
+          const stmt = source.db.prepare(query)
+          stmt.setReadBigInts(true)
+          const iterator = stmt.iterate(...params, limit ? stop : -1)
+          const reader: Reader = {source,iterator,next:{done:true,value:undefined}}
+          readers.push(reader)
+          reader.next = iterator.next()
+        }
+        for (let pos=0; pos<stop; pos++) {
+          let first: Reader | undefined
+          for (const candidate of readers) {
+            if (candidate.next.done) continue
+            if (!first) { first=candidate; continue }
+            const left = candidate.next.value, right = first.next.value as Row
+            const diff = Number(left.create_time) - Number(right.create_time) ||
+              this.compareLocalIds(left,right) ||
+              candidate.source.table.entry.source.localeCompare(first.source.table.entry.source)
+            if (ascending ? diff < 0 : diff > 0) first=candidate
+          }
+          if (!first) break
+          if (pos < offset) first.source.skip++
+          else if (deep) first.source.take++
+          else first.source.rows.push(first.next.value as Row)
+          if (pos + 1 < stop) first.next=first.iterator.next()
+        }
+      } finally {
+        for (const reader of readers) reader.iterator.return?.()
+      }
+      if (deep) for (const source of sources) if (source.take) fetch(source,source.take,source.skip)
+    }
+    const messages: Row[] = []
+    for (const {db,table,rows} of sources) {
+      this.primeSenders(db,table.entry,rows)
+      for (const row of rows) messages.push(this.messageRow(row,table))
+    }
+    if (sources.length > 1) messages.sort((a,b) => ascending ? this.compare(a,b) : this.compare(b,a))
+    return messages
+  }
+
   async getMessages(session: string, limit = 100, offset = 0) {
     integer(limit, 1, 5000); integer(offset)
-    const messages = this.messageTables(session).flatMap(table => this.query(table.entry, `SELECT * FROM ${quote(table.name)} ORDER BY create_time DESC,local_id DESC LIMIT ?`, [limit + offset]).map(row => this.messageRow(row, table)))
-    messages.sort((a, b) => this.compare(b, a))
-    return { success: true, messages: messages.slice(offset, offset + limit) }
+    return { success: true, messages: this.readMessagePage(session, false, limit, offset) }
   }
   async getNewMessages(session: string, minimum: number, limit = 100) {
     integer(minimum); integer(limit, 1, 5000)
-    const messages = this.messageTables(session).flatMap(table => this.query(table.entry, `SELECT * FROM ${quote(table.name)} WHERE create_time>=? ORDER BY create_time ASC,local_id ASC LIMIT ?`, [minimum, limit]).map(row => this.messageRow(row, table)))
-    messages.sort((a, b) => this.compare(a, b))
-    return { success: true, messages: messages.slice(0, limit) }
+    return { success: true, messages: this.readMessagePage(session, true, limit, 0, { minimum }) }
   }
   async getMessageById(session: string, localId: number) { return this.findMessage(session, 'local_id', localId) }
   async getMessageByServerId(session: string, serverId: string) { return this.findMessage(session, 'server_id', serverId) }
@@ -769,7 +974,8 @@ export class OpenWcdbCore {
     integer(limit, 1, 5000); integer(offset); integer(begin); integer(end)
     const sessions = session ? [session] : (await this.getSessions()).sessions.map(row => String(row.username || row.user_name || '')).filter(Boolean)
     const messages: Row[] = []
-    for (const id of sessions) for (const table of this.messageTables(id)) {
+    const catalog = sessions.length ? this.messageCatalog() : new Map()
+    for (const id of sessions) for (const table of this.messageTables(id, catalog)) {
       const clauses = ['instr(CAST(message_content AS TEXT),?)>0'], values: any[] = [keyword]
       if (begin) { clauses.push('create_time>=?'); values.push(begin) }
       if (end) { clauses.push('create_time<=?'); values.push(end) }

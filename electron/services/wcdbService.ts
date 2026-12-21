@@ -313,6 +313,10 @@ export class WcdbService {
   /**
    * 获取会话列表
    */
+  async getSenderDirectory(): Promise<{ success: boolean; sessions?: any[]; contacts?: any[]; error?: string }> {
+    return this.callWorker('getSenderDirectory')
+  }
+
   async getSessions(): Promise<{ success: boolean; sessions?: any[]; error?: string }> {
     return this.callWorker('getSessions')
   }
@@ -347,6 +351,12 @@ export class WcdbService {
   /**
    * 获取新消息（增量刷新）
    */
+  async getRecentCursorBatch(sessionId: string, minTime: number, batchSize: number): Promise<{
+    success: boolean; useCursor?: boolean; rows?: Record<string, unknown>[]; error?: string
+  }> {
+    return this.callWorker('getRecentCursorBatch', { sessionId, minTime, batchSize })
+  }
+
   async getNewMessages(sessionId: string, minTime: number, limit: number = 1000): Promise<{ success: boolean; messages?: any[]; error?: string }> {
     return this.callWorker('getNewMessages', { sessionId, minTime, limit })
   }
@@ -733,7 +743,7 @@ export class WcdbService {
   /**
    * 获取语音数据
    */
-  async getVoiceData(sessionId: string, createTime: number, candidates: string[], localId: number = 0, svrId: string | number = 0): Promise<{ success: boolean; hex?: string; error?: string }> {
+  async getVoiceData(sessionId: string, createTime: number, candidates: string[], localId: number = 0, svrId: string | number = 0): Promise<{ success: boolean; hex?: string; snapshot?: boolean; error?: string }> {
     return this.callWorker('getVoiceData', { sessionId, createTime, candidates, localId, svrId })
   }
 

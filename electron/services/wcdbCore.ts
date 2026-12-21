@@ -1978,6 +1978,14 @@ export class WcdbCore {
     return this.initialized && this.handle !== null
   }
 
+  async getSenderDirectory() {
+    const sessions = await this.getSessions()
+    if (!sessions.success || !sessions.sessions) return { success: false, error: sessions.error }
+    const contacts = await this.getContactsCompact()
+    if (!contacts.success || !contacts.contacts) return { success: false, error: contacts.error }
+    return { success: true, sessions: sessions.sessions, contacts: contacts.contacts }
+  }
+
   async getSessions(): Promise<{ success: boolean; sessions?: any[]; error?: string }> {
     if (!this.ensureReady()) {
       this.writeLog('getSessions skipped: not connected')

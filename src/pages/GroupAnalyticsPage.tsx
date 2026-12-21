@@ -1093,7 +1093,7 @@ function GroupAnalyticsPage() {
               </button>
             )}
           </div>
-          <button className="refresh-btn" onClick={loadGroups} disabled={isLoading}>
+          <button className="refresh-btn" aria-label="刷新群聊列表" title="刷新群聊列表" onClick={loadGroups} disabled={isLoading}>
             <RefreshCw size={16} className={isLoading ? 'spin' : ''} />
           </button>
         </div>
@@ -1231,7 +1231,7 @@ function GroupAnalyticsPage() {
               <span>打开群聊</span>
             </button>
           )}
-          <button className="refresh-btn" onClick={handleRefresh} disabled={functionLoading}>
+          <button className="refresh-btn" aria-label="刷新群聊分析" title="刷新群聊分析" onClick={handleRefresh} disabled={functionLoading}>
             <RefreshCw size={16} className={functionLoading ? 'spin' : ''} />
           </button>
         </div>

@@ -40,17 +40,42 @@ export function liveTailContainsAnchor(tail: Message[], anchor: Message): boolea
   return tail.some(message=>liveMessageIdentity(message)===identity)
 }
 
+// The store publishes immutable arrays. Move an index forward only on a
+// chronological append. Old snapshots and edited/sorted rows never share it.
+type TailIndex = { positions: Map<string, number>; sorted: boolean }
+const tailIndexes = new WeakMap<Message[], TailIndex>()
+function indexHistory(rows: Message[]): TailIndex {
+  const cached = tailIndexes.get(rows)
+  if (cached) return cached
+  const positions = new Map<string, number>()
+  let sorted = true
+  for (let i = 0; i < rows.length; i++) {
+    positions.set(liveMessageIdentity(rows[i]), i)
+    if (i && compareTimeline(rows[i - 1], rows[i]) > 0) sorted = false
+  }
+  const entry = { positions, sorted }
+  tailIndexes.set(rows, entry)
+  return entry
+}
+
 /** Update existing messages too: a recall/edit can leave count and timestamp unchanged. */
 export function reconcileLiveMessages(current: Message[], incoming: Message[], includeNew = true): Message[] {
   if (current === incoming || incoming.length === 0) return current
-  const indexes = new Map<string, number>()
-  for (let index = 0; index < current.length; index++) indexes.set(liveMessageIdentity(current[index]), index)
+  const entry = indexHistory(current)
+  const indexes = entry.positions
+  let appendOnly = entry.sorted
   let result = current
   const writable = () => { if (result === current) result = current.slice(); return result }
   for (const message of incoming) {
     const identity = liveMessageIdentity(message), index = indexes.get(identity)
     if (index === undefined) {
-      if (includeNew) { indexes.set(identity, result.length); writable().push(message) }
+      if (includeNew) {
+        // Remove ownership before modifying the map, including on exceptions.
+        if (result === current) tailIndexes.delete(current)
+        if (result.length && compareTimeline(result[result.length - 1], message) > 0) appendOnly = false
+        indexes.set(identity, result.length)
+        writable().push(message)
+      }
       continue
     }
     const original = result[index]
@@ -61,8 +86,16 @@ export function reconcileLiveMessages(current: Message[], incoming: Message[], i
     if (!changed && contentChanged) {
       changed = Object.keys(original).some(key => key !== 'messageKey' && !Object.prototype.hasOwnProperty.call(message, key) && original[key as keyof Message] !== undefined)
     }
-    if (changed) writable()[index] = { ...(contentChanged ? {} : original), ...message, messageKey: original.messageKey || message.messageKey } as Message
+    if (changed) {
+      if (result === current) tailIndexes.delete(current)
+      appendOnly = false
+      writable()[index] = { ...(contentChanged ? {} : original), ...message, messageKey: original.messageKey || message.messageKey } as Message
+    }
   }
   if (result === current) return current
+  if (appendOnly) {
+    tailIndexes.set(result, entry)
+    return result
+  }
   return result.sort(compareTimeline)
 }

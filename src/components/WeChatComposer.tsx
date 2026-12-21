@@ -85,26 +85,44 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
   useEffect(() => {
     if (!visible || busy || connection || uncertain || matchingDraft || !hasDraft) return
     const current = generation.current
-    let disposed = false, attempts = 0
+    let disposed = false, attempts = 0, probing = false
     let timer: number
+    // An obscured window can miss the entire warm-up. Resume only after
+    // returning, with at most one outstanding read per draft.
+    const wake = () => {
+      window.clearTimeout(timer)
+      if (!document.hidden && !probing && !disposed) {
+        attempts = 0
+        timer = window.setTimeout(probe, 175)
+      }
+    }
     const probe = async () => {
       const valid = () => !disposed && current === generation.current && !inFlight.current
-      if (!valid() || document.hidden) return
+      if (!valid() || document.hidden || probing) return
+      probing = true
       try {
         const r = await window.electronAPI.wechatSender.connect(session, false)
         if (!valid()) return
         if (r.success && r.mode === 'direct' && r.token) {
           setConnection({token:r.token,mode:'direct'})
-          setError(false); setRecovering(false); setReason(undefined); setNotice('')
+          setRecovering(false); setReason(undefined)
+          // A successful passive connection does not mean a failed send succeeded.
+          if (!error && !file) setNotice('')
           return
         }
         if (r.reason === 'conversation-mismatch') return
       } catch { /* Only a user action can submit. */ }
-      if (valid() && attempts < 3) timer = window.setTimeout(probe, [700,2100,5200][attempts++])
+      finally { probing = false }
+      if (valid() && !document.hidden && attempts < 3) timer = window.setTimeout(probe, [700,2100,5200][attempts++])
     }
-    timer = window.setTimeout(probe, 175)
-    return () => { disposed = true; window.clearTimeout(timer) }
-  }, [session, visible, hasDraft, connection, busy, uncertain, matchingDraft])
+    document.addEventListener('visibilitychange', wake)
+    wake()
+    return () => {
+      disposed = true
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', wake)
+    }
+  }, [session, visible, hasDraft, connection, busy, uncertain, matchingDraft, error, file])
   const bytes = useMemo(() => encoder.encode(text).length, [text])
   useEffect(() => () => {
     if (file) void window.electronAPI.wechatSender.clearAttachment(file.id).catch(() => {})

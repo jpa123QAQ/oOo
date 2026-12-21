@@ -14,7 +14,7 @@
     "welive/win32/x64/resources/win32/x64/wcdb_api.dll": "b7f1b97bd3931cee789f559eb7db545ad604eb67057f7c54489cb5915bc7028c",
     "keyscan/alpha-keyscan.exe": "5768893c4c967ccceb67205f55e21606136333a0e9efd095da13cb1b43d5c0c5",
     "sqlcipher/win32/x64/sqlite3mc_x64.dll": "683927db7e16cca301c5f2a236830de28c26b47f01d948f6abf2f0d60776ce4d",
-    "wechat-sender/alpha-wechat-sender.exe": "573dfbf7caa5636c13f3b948f1d8bc7be2e5f3fadb5e8de7a8fadcdfcf0e1e1a",
+    "wechat-sender/alpha-wechat-sender.exe": "4a0aebc21da818a301e787d7c9d07f96e31593e079d6e46b98538f698a18d76d",
     "wechat-sender/_internal/_asyncio.pyd": "1901997bb8feb93af24f883100a9c0ff5e618da5ed1f4cad2a57c507c3e93108",
     "wechat-sender/_internal/_bz2.pyd": "0a3fde0a080a517eda131e07d66d0408b3ea836a50c79bff69a555ecebae5e10",
     "wechat-sender/_internal/_ctypes.pyd": "f86271e94eb3e2c83f4ad6042c0ad0de0134cbae4814b7e617ed27248754c669",
@@ -74,7 +74,7 @@
     "wechat-sender/_internal/api-ms-win-crt-string-l1-1-0.dll": "fcf12466cc12fd3b73611fc0763a5a1f9d44e90349513c34a0c83b0f36421793",
     "wechat-sender/_internal/api-ms-win-crt-time-l1-1-0.dll": "886e57c4a6adb299b38f02945369f590a67da4e79a798359fc60aaa067212d7c",
     "wechat-sender/_internal/api-ms-win-crt-utility-l1-1-0.dll": "5f8f26b216ade615b67a41f6fbbb910972fc6153315a65bb8f09912be50215b1",
-    "wechat-sender/_internal/base_library.zip": "82e644c6911f753ad2d4327eefa64d085ddc1d9b890961451688642860a40649",
+    "wechat-sender/_internal/base_library.zip": "a91496c8447589a17e5d9478769f2f81d1e67f62abf2d63f14a91bbd1e90d635",
     "wechat-sender/_internal/libcrypto-3-x64.dll": "8d5a1636754a9529030166f34480f74f5347ba9a57d39d2f4420493140e25b14",
     "wechat-sender/_internal/libffi-8.dll": "65955c185141a8a54f73cf617fd51e738661151985069f15516300e24008d706",
     "wechat-sender/_internal/libssl-3-x64.dll": "bf3563978fc87d07f62cd5e4820c09dba18b0a4f4f3c783c6dde5893edfebc7d",
@@ -387,12 +387,12 @@
     "license": "GPL-3.0-or-later"
   },
   "sender_source": {
-    "visual_sha256": "15b9df686510cf9db38d3ba4e2730a6e72d449e6c5e5f6b1ffef83c3f329c242",
-    "sha256": "c63a9bca25029c0fa251cd902b81983739b52aea73feb4d3a9b4e7351b4db655",
-    "revision": "verified-qt-45",
-    "clipboard_sha256": "b44c37269de47a558dc2b021dddaccd4118ce1d4517fa61ea27ec583a0863551",
-    "attachments_sha256": "181263fa7968064b902248a092b9230aeb19772cba6320e344814f4d498c4da3",
+    "scope": "Use UIA or a verified local Weixin canvas, confirm the draft and a new outgoing bubble.",
+    "visual_sha256": "8a5e942522d6f4bd0af88f6ae77fcd092d86d0fdef5d972de0d68d0136df6dec",
     "path": "wechat-sender/windows_sender.py",
-    "scope": "Use UIA or a verified local Weixin canvas, confirm the draft and a new outgoing bubble."
+    "revision": "verified-qt-46",
+    "sha256": "a86a6dd00330c55afb743890ad154ef49fb2e6200539645288a85bf4e7b044c0",
+    "clipboard_sha256": "b44c37269de47a558dc2b021dddaccd4118ce1d4517fa61ea27ec583a0863551",
+    "attachments_sha256": "181263fa7968064b902248a092b9230aeb19772cba6320e344814f4d498c4da3"
   }
 }

@@ -5,7 +5,9 @@ import { Avatar } from './Avatar'
 import LiquidGlass, { type LiquidGlassBackdropImage } from './LiquidGlass'
 import { useGlassPointer } from './LiquidGlass/useGlassPointer'
 import { renderTextWithEmoji } from '../utils/renderTextWithEmoji'
+import { notificationMaterials, normalizeNotificationStyle } from './LiquidGlass/notificationMaterial'
 import './NotificationToast.scss'
+import './NotificationMaterials.scss'
 
 export interface NotificationData {
     id: string
@@ -25,6 +27,7 @@ interface NotificationToastProps {
     onClose: () => void
     onClick: (data: NotificationData) => void
     preview?: boolean
+    scenePreview?: boolean
     duration?: number
     initialVisible?: boolean
     /** 回退管线的屏幕几何信息（含可选桌面快照），玻璃用它对齐折射采样 */
@@ -49,13 +52,14 @@ export function NotificationToast({
     duration = 5000,
     initialVisible = false,
     preview = false,
+    scenePreview = false,
     backdropImage,
     backdropStream,
     nativeBackdrop = false,
     onHideStart
 }: NotificationToastProps) {
     const [isVisible, setIsVisible] = useState(initialVisible)
-    const [currentData, setCurrentData] = useState<NotificationData | null>(null)
+    const [currentData, setCurrentData] = useState<NotificationData | null>(data)
     const onHideStartRef = useRef(onHideStart)
     onHideStartRef.current = onHideStart
 
@@ -93,9 +97,14 @@ export function NotificationToast({
     }, [data, hovered, duration])
 
 
-    const fluid=useThemeStore(state=>state.glassEffectEnabled)
+    const skin = useThemeStore(state => normalizeNotificationStyle(state.notificationStyle))
+    const material = notificationMaterials[skin]
+    const { optics } = material
+    const fluid = useThemeStore(state => state.glassEffectEnabled) && skin !== 'ink'
+    const source = preview ? 'preview' : nativeBackdrop ? 'native' :
+        backdropStream || backdropImage?.dataUrl ? 'desktop' : 'fallback'
     // Scaling a native panel would detach it from its fixed screen backdrop.
-    const glassRef = useGlassPointer(fluid, nativeBackdrop ? 'none' : 'press')
+    const glassRef = useGlassPointer(fluid && skin !== 'frost', nativeBackdrop ? 'none' : 'press')
     if (!currentData) return null
 
     const handleClose = (e: React.MouseEvent) => {
@@ -113,14 +122,16 @@ export function NotificationToast({
     }
 
     return (
-        <div ref={glassRef} className={`notification-toast-container ${nativeBackdrop ? 'native-material' : ''} ${isVisible ? 'visible' : ''}`} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onFocusCapture={() => setHovered(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHovered(false) }}>
+        <div ref={glassRef} data-notification-style={skin} data-source={source} className={`notification-toast-container ${nativeBackdrop ? 'native-material' : ''} ${isVisible ? 'visible' : ''}`} onMouseEnter={() => setHovered(true)} onMouseLeave={event => { if (!event.currentTarget.matches(':focus-within')) setHovered(false) }} onFocusCapture={() => setHovered(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) setHovered(false) }}>
             <LiquidGlass
-                cornerRadius={24}
+                cornerRadius={optics.cornerRadius}
+                opaque={skin === 'ink'}
                 padding="14px 16px"
-                blurAmount={preview ? 0 : 0.12}
-                saturation={140}
-                displacementScale={70}
-                aberrationIntensity={1}
+                lensProfile="lens"
+                blurRadius={scenePreview ? material.sceneBlur : preview ? Math.max(7, material.sceneBlur) : optics.blurSigma * 2}
+                saturation={optics.saturation}
+                displacementScale={optics.displacementScale}
+                aberrationIntensity={optics.aberrationIntensity}
                 backdropImage={backdropImage}
                 backdropStream={backdropStream}
                 nativeBackdrop={nativeBackdrop}

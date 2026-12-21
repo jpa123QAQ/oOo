@@ -1,7 +1,7 @@
 import { ConfigService } from './config'
 import { wcdbService } from './wcdbService'
-import { join } from 'path'
-import { readFile, writeFile, rename, rm } from 'fs/promises'
+import { dirname, join } from 'path'
+import { mkdir, readFile, writeFile, rename, rm } from 'fs/promises'
 import { app } from 'electron'
 import { createHash } from 'crypto'
 import { buildStableAccountCacheScope } from './contactCacheService'
@@ -47,6 +47,11 @@ export interface ContactRanking {
   sentCount: number
   receivedCount: number
   lastMessageTime: number | null
+}
+
+function freshStats(updatedAt: number): boolean {
+  const age = Date.now() - updatedAt
+  return Number.isFinite(updatedAt) && age >= 0 && age < 5 * 60 * 1000
 }
 
 class AnalyticsService {
@@ -484,7 +489,7 @@ class AnalyticsService {
     }
 
     if (!force && this.aggregateCache && this.aggregateCache.key === cacheKey) {
-      if (Date.now() - this.aggregateCache.updatedAt < 5 * 60 * 1000) {
+      if (freshStats(this.aggregateCache.updatedAt)) {
         return { success: true, data: this.aggregateCache.data, source: 'cache' }
       }
     }
@@ -495,7 +500,7 @@ class AnalyticsService {
       if (!this.isCacheEpochCurrent(expectedEpoch)) {
         return { success: false, error: '账号或统计缓存已变化，请重试' }
       }
-      if (fileCache && fileCache.key === cacheKey) {
+      if (fileCache?.key === cacheKey && fileCache.data && freshStats(fileCache.updatedAt)) {
         this.aggregateCache = fileCache
         return { success: true, data: fileCache.data, source: 'file-cache' }
       }
@@ -520,7 +525,7 @@ class AnalyticsService {
       }
 
       if (this.fallbackAggregateCache && this.fallbackAggregateCache.key === cacheKey) {
-        if (Date.now() - this.fallbackAggregateCache.updatedAt < 5 * 60 * 1000) {
+        if (freshStats(this.fallbackAggregateCache.updatedAt)) {
           return { success: true, data: this.fallbackAggregateCache.data, source: 'cursor-cache' }
         }
       }
@@ -544,10 +549,11 @@ class AnalyticsService {
       if (!this.isCacheEpochCurrent(expectedEpoch)) {
         return { success: false, error: '账号或统计缓存已变化，请重试' }
       }
-      // 如果计算成功，同时写入此文件缓存
+      // Concurrent ranges can change aggregateCache between await and write.
+      // Persist the result that belongs to this request's key.
       if (result.success && result.data && result.source !== 'cache') {
         await this.saveCacheToFile(
-          { key: cacheKey, data: this.aggregateCache?.data, updatedAt: Date.now() },
+          { key: cacheKey, data: result.data, updatedAt: Date.now() },
           expectedEpoch
         )
       }
@@ -560,7 +566,7 @@ class AnalyticsService {
   }
 
   private getCacheFilePath(): string {
-    return join(app.getPath('documents'), 'WeFlow', 'analytics_cache.json')
+    return join(app.getPath('userData'), 'cache', 'analytics_cache.json')
   }
 
   private runCacheFileMutation<T>(operation: () => Promise<T>): Promise<T> {
@@ -588,7 +594,9 @@ class AnalyticsService {
       const cachePath = this.getCacheFilePath()
       const temporaryPath = `${cachePath}.${process.pid}.${++this.cacheFileMutationSequence}.tmp`
       try {
-        await writeFile(temporaryPath, JSON.stringify(data))
+        await mkdir(dirname(cachePath), { recursive: true })
+        if (!this.isCacheEpochCurrent(expectedEpoch)) return
+        await writeFile(temporaryPath, JSON.stringify(data), { mode: 0o600 })
         if (!this.isCacheEpochCurrent(expectedEpoch)) {
           await rm(temporaryPath, { force: true })
           return
@@ -880,7 +888,7 @@ class AnalyticsService {
       if (force) this.selfSentDailyCache = null
 
       if (!force && this.selfSentDailyCache && this.selfSentDailyCache.key === cacheKey) {
-        if (Date.now() - this.selfSentDailyCache.updatedAt < 5 * 60 * 1000) {
+        if (freshStats(this.selfSentDailyCache.updatedAt)) {
           return { success: true, data: this.selfSentDailyCache.data }
         }
       }
@@ -914,6 +922,8 @@ class AnalyticsService {
       await this.runCacheFileMutation(async () => {
         if (!this.isCacheEpochCurrent(clearEpoch)) return
         await rm(this.getCacheFilePath(), { force: true })
+        // Keep the previous clear-cache behavior for pre-RC36 installations.
+        await rm(join(app.getPath('documents'), 'WeFlow', 'analytics_cache.json'), { force: true })
       })
       return { success: true }
     } catch (e) {

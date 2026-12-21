@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { NotificationToast, type NotificationData } from '../components/NotificationToast'
+import { notificationMaterials, normalizeNotificationStyle } from '../components/LiquidGlass/notificationMaterial'
 import type { LiquidGlassBackdropImage } from '../components/LiquidGlass'
 import {
     useNotificationAdaptiveTheme,
@@ -11,15 +12,14 @@ import '../components/NotificationToast.scss'
 import './NotificationWindow.scss'
 import { useThemeStore } from '../stores/themeStore'
 
-/** 与 NotificationToast 传给 LiquidGlass 的参数保持一致（原生面板需要同一套值） */
-const GLASS_PARAMS = { cornerRadius: 24, blurSigma: 2, displacementScale: 70, aberrationIntensity: 1, saturation: 140 }
-
 // 同一份 renderer 文档内保持稳定，用于过滤 React StrictMode 的重复 ready；
 // 页面全量重载会重新生成，使主进程能够恢复仍在展示的 active 通知。
 const notificationRendererSessionId = `${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
 
 export default function NotificationWindow() {
-    const glassEnabled=useThemeStore(state=>state.glassEffectEnabled)
+    const skin = useThemeStore(state => normalizeNotificationStyle(state.notificationStyle))
+    const material = notificationMaterials[skin]
+    const glassEnabled = useThemeStore(state => state.glassEffectEnabled) && skin !== 'ink'
     const glassStrength=useThemeStore(state=>state.glassBlurStrength)
     const [notification, setNotification] = useState<NotificationData | null>(null)
     const [prevNotification, setPrevNotification] = useState<NotificationData | null>(null)
@@ -107,8 +107,8 @@ export default function NotificationWindow() {
     // 分区无级自适应：整卡驱动玻璃纱层方向与浓度，标题行/正文按各自背后区域
     // 的实际对比度连续取色（算法详见 useNotificationAdaptiveTheme）。
     // 流模式从视频帧采样；原生模式吃原生面板回读的亮度带事件
-    useNotificationAdaptiveTheme(stream, backdrop)
-    useNotificationNativeAdaptiveTheme(nativeBackdrop)
+    useNotificationAdaptiveTheme(glassEnabled ? stream : null, backdrop, material)
+    useNotificationNativeAdaptiveTheme(glassEnabled && nativeBackdrop, material)
 
     const stopStream = () => {
         if (streamRef.current) {
@@ -160,13 +160,13 @@ export default function NotificationWindow() {
             }
         }
 
-        if (!active || !glassEnabled) stopStream()
+        if (!active || !glassEnabled || nativeBackdrop) stopStream()
     }, [notification, prevNotification, nativeBackdrop, glassEnabled])
 
     // 原生玻璃模式：卡片挂载后上报实测几何（窗口本地 CSS 像素 + 卡片本地亮度带），
     // 主进程据此创建/复用窗口下方的原生面板；参数与 LiquidGlass 的视觉参数一致
     useEffect(() => {
-        if (!glassEnabled) { window.electronAPI?.notification?.glassHide?.(); return }
+        if (!glassEnabled) { if (notification?.deliveryId) window.electronAPI?.notification?.glassHide?.(notification.deliveryId); return }
         if (!nativeBackdrop || !notification) return
         // 同一条通知内的重复上报去重（双 rAF 首测 + 120ms 复测几何通常一致）：
         // 跳过后主进程不会白做 setBounds/setLumaBands/anchor 原生调用，
@@ -198,8 +198,8 @@ export default function NotificationWindow() {
                 // 主进程不能只用显示器 scaleFactor：缩放会随 file:// 域持久化）
                 dpr: window.devicePixelRatio || 1,
                 deliveryId: notification.deliveryId,
-                ...GLASS_PARAMS,
-                blurSigma: GLASS_PARAMS.blurSigma*glassStrength/50
+                ...material.optics,
+                blurSigma: material.optics.blurSigma * glassStrength / 50
             }
             const key = JSON.stringify(payload)
             if (key === lastSent) return
@@ -215,7 +215,7 @@ export default function NotificationWindow() {
             cancelAnimationFrame(raf2)
             clearTimeout(timer)
         }
-    }, [nativeBackdrop, notification, position, glassEnabled, glassStrength, backdrop?.screenY, backdrop?.screenX])
+    }, [nativeBackdrop, notification, position, glassEnabled, glassStrength, material, backdrop?.screenY, backdrop?.screenX])
 
     // 兜底释放：窗口被主进程隐藏或组件卸载时，无论上层状态如何都立即停止采集，
     // 确保任何路径下都不会在后台持续占用采集管线
@@ -275,7 +275,7 @@ export default function NotificationWindow() {
         }, 50)
 
         return () => clearTimeout(timer)
-    }, [notification, prevNotification, position])
+    }, [notification, prevNotification, position, material, glassEnabled])
 
     if (!notification && !prevNotification) return null
 

@@ -1,0 +1,195 @@
+// The shell, text layout and all hit targets are shared. These finishes sit
+// between the backdrop and the text, including in the separate toast window.
+.notification-toast-container[data-notification-style] {
+  --material-base: 248 249 253;
+  --material-ink: #182034;
+  --material-secondary: #4f5b72;
+  --material-sheen: 255 255 255;
+  --material-shade: 19 26 46;
+
+  [data-mode=dark] & {
+    --material-base: 30 34 48;
+    --material-ink: #fff;
+    --material-secondary: #d1d9e9;
+    --material-sheen: 223 235 255;
+    --material-shade: 3 7 21;
+  }
+
+  // The first cold notification may arrive before a desktop source is ready.
+  // Keep it legible on both white and black desktops.
+  &[data-source=fallback] {
+    --noti-title-color: var(--material-ink);
+    --noti-body-color: var(--material-ink);
+    --noti-title-tertiary: var(--material-secondary);
+    --noti-title-halo: none;
+    --noti-body-halo: none;
+    --liquid-glass-tint: rgb(var(--material-base) / .9);
+  }
+
+  .notification-open:focus-visible, .notification-close:focus-visible {
+    outline-offset: -2px;
+  }
+  .notification-close {
+    right: 6px;
+    top: 6px;
+  }
+  .notification-text .notification-header {
+    min-width: 0;
+    gap: 10px;
+    .notification-title { margin-right: 0; }
+    .notification-time {
+      position: static;
+      flex: none;
+      font-size: 11.5px;
+      white-space: nowrap;
+      padding-right: 4px;
+    }
+  }
+  .notification-text, .notification-open { min-width: 0; }
+  .notification-body { overflow-wrap: anywhere; }
+  .notification-time { text-shadow: var(--noti-title-halo, none); }
+  .liquid-glass-disabled {
+    --noti-title-color: var(--material-ink);
+    --noti-body-color: var(--material-ink);
+    --noti-title-tertiary: var(--material-secondary);
+    --noti-title-halo: none;
+    --noti-body-halo: none;
+  }
+  .notification-content { align-items: center; padding-right: 26px; }
+  .notification-avatar { align-self: center; line-height: 0; }
+  .notification-avatar img { display: block; }
+  .glass-optical-surface::before, .glass-optical-surface::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+  }
+  .glass-optical-surface .glass-edge-depth::before,
+  .glass-optical-surface .glass-edge-depth::after { pointer-events: none; }
+}
+
+// Soft diffusion, with one fine edge instead of the clear lens highlights.
+.notification-toast-container[data-notification-style=frost] {
+  .glass-optical-surface {
+    > i { display: none; }
+    &::after {
+      background: linear-gradient(158deg, #ffffff18, transparent 60%);
+      box-shadow: inset 0 1px 1px #ffffff70, inset 0 0 0 1px #ffffff24;
+    }
+  }
+  .notification-avatar { border-radius: 12px; }
+  &[data-source=preview] .liquid-glass:not(.liquid-glass-disabled) {
+    --liquid-glass-tint: rgb(var(--material-base) / .57);
+    --liquid-glass-shadow: 0 15px 24px -10px rgb(var(--material-shade) / .28), 0 1px 4px #1119360a;
+    --noti-title-halo: none;
+    --noti-body-halo: none;
+  }
+}
+
+// A thin prism around a clear center. Only the perimeter receives facets.
+.notification-toast-container[data-notification-style=crystal] {
+  .notification-avatar { border-radius: 11px; }
+  .glass-optical-surface {
+    .glass-caustic, .glass-edge-depth { display: none; }
+    .glass-edge-reflection {
+      background: linear-gradient(var(--rim-angle), #fff 4%, #b1e5ff 12%, #ffffff38 23%, #f6eaffaf 46%, #fff 51%, #fff5 62%, #badeff 80%, #fff);
+    }
+    &::before {
+      padding: 6px;
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      background:
+        radial-gradient(ellipse 14% 48% at var(--specular-x) var(--specular-y),white,#d1f7ffb5 16%,transparent 75%),
+        radial-gradient(ellipse 16% 54% at var(--bounce-x) var(--bounce-y),#fff,#efdeff99 26%,transparent 83%),
+        conic-gradient(from -36deg at 12% 23%,#fff6 0 11%,#fff1 11% 37%,#0f346228 37% 43%,#a5e4ff57 43% 50%,#ffffff12 50% 75%,#e4f9ffad 75% 79%,#c6bbff66 79% 92%,#fff4 92%),
+        linear-gradient(120deg,#effcff6e,transparent 11% 83%,#feecff 87%,#adc6f467 91%,#c6e9ffbf 95%,#5143a333 95%);
+      opacity: .84;
+    }
+    &::after {
+      background:
+        linear-gradient(133deg, #cef5ff50,transparent 18% 76%,#cff2ff18 76.3%,transparent 89%,#c7b1ff47),
+        linear-gradient(38deg,transparent 70%,#b7deff1a 70.3%,#fff2 80%,#fff0 80.2%);
+      box-shadow: inset 0 0 0 1px #fff7, inset 0 -3px 5px -3px #5e93b796;
+    }
+  }
+}
+
+// A soft, opalescent highlight with a warm porcelain body.
+.notification-toast-container[data-notification-style=pearl] {
+  --pearl: 255 247 236;
+  --pearl-rim: #dbaf8169;
+  [data-mode=dark] & { --pearl: 48 39 57; --pearl-rim: #ffe2b555; }
+  .notification-avatar { border-radius: 50%; box-shadow: 0 0 0 1px #fff8,0 2px 4px #30122b20; }
+  .glass-optical-surface {
+    > i { display: none; }
+    &::before {
+      background:
+        radial-gradient(ellipse 40% 80% at var(--specular-x) var(--specular-y),#fff4cc52,transparent 72%),
+        radial-gradient(ellipse 46% 160% at 102% 98%,#f6b5c44d,transparent),
+        linear-gradient(122deg,#ffdfa328,#fff1 30%,#efbeff13 58%,#b1edff36);
+    }
+    &::after {
+      background: transparent;
+      box-shadow: inset 0 1px 1px #fff9, inset 0 -1.5px 2px var(--pearl-rim), inset 4px 4px 14px -6px #fffc;
+    }
+  }
+  &[data-source=preview] .liquid-glass:not(.liquid-glass-disabled) {
+    --liquid-glass-tint: rgb(var(--pearl) / .85);
+    --liquid-glass-shadow: 0 10px 20px -7px #41243845,0 1px 3px #61341d18;
+    --noti-title-halo: none;
+    --noti-body-halo: none;
+  }
+}
+
+.notification-toast-container[data-notification-style=aurora] {
+  .glass-optical-surface {
+    .glass-caustic, .glass-edge-depth { display: none; }
+    .glass-edge-reflection {
+      padding: 1.35px;
+      background: linear-gradient(var(--rim-angle),#fff,#a7fbff,#93b8ff38 36%,#d5caff7f 55%,#ffc6ef 83%,#fff);
+    }
+    &::before {
+      background:
+        radial-gradient(ellipse 36% 110% at var(--specular-x) var(--specular-y),#71eaff59,transparent 86%),
+        radial-gradient(ellipse 28% 116% at var(--bounce-x) var(--bounce-y),#efb7ff6b,transparent),
+        linear-gradient(124deg,#9cfbff30,#7780ef22 32%,#9959d321 68%,#ffa8d944);
+    }
+    &::after {
+      background: transparent;
+      box-shadow: inset 3px 3px 12px -4px #8efcfeaa,inset -3px -4px 13px -4px #f4a7ffa1;
+    }
+  }
+  &[data-source=preview] .liquid-glass:not(.liquid-glass-disabled) {
+    --liquid-glass-tint: rgb(var(--material-base) / .41);
+    --liquid-glass-shadow: 0 12px 24px -9px #2a1e754a,-5px 2px 16px -6px #81e7ff8f,5px 4px 17px -5px #f9c2ff80;
+  }
+}
+
+// The capsule has no backdrop surface, SVG filter, stream or pointer tracker.
+html[data-mode] .notification-toast-container[data-notification-style=ink] {
+  --noti-title-color: #fafaff !important;
+  --noti-body-color: #e5e6ee !important;
+  --noti-title-tertiary: #b6b7c0 !important;
+  --noti-title-halo: none;
+  --noti-body-halo: none;
+  --noti-close-hover-bg: #ffffff25;
+  .liquid-glass.liquid-glass-disabled {
+    --material-ink: #fafaff;
+    --material-secondary: #b6b7c0;
+    background: linear-gradient(168deg,#15151b,#060607 60%) !important;
+    border: 0;
+    --liquid-glass-shadow: inset 0 1px 1px #ffffff3d,0 8px 18px -7px #05051477;
+  }
+  .notification-avatar { border-radius: 50%; box-shadow: 0 0 0 1px #ffffff2e; }
+  .notification-text .notification-title { font-weight: 600; }
+  .notification-close { top: 9px; right: 8px; }
+  .notification-content { padding-right: 28px; }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors:active) {
+  .notification-toast-container[data-notification-style] {
+    --noti-title-halo: none !important;
+    --noti-body-halo: none !important;
+  }
+}

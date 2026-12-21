@@ -939,7 +939,7 @@ function ContactsPage() {
                         >
                             <Download size={18} />
                         </button>
-                        <button className="icon-btn" onClick={() => void loadContacts()} disabled={isLoading}>
+                        <button className="icon-btn" aria-label="刷新通讯录" title="刷新通讯录" onClick={() => void loadContacts()} disabled={isLoading}>
                             <RefreshCw size={18} className={isLoading ? 'spin' : ''} />
                         </button>
                     </div>

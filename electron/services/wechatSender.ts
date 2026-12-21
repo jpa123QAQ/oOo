@@ -20,6 +20,10 @@ type Dependencies = {
   sessions(): Promise<Array<{ username: string; displayName?: string }>>
   open(): SenderTransport
 }
+type ConnectionAttempt = {
+  owner: number; scope: string; session: string; passive: boolean; helper?: SenderTransport
+  probe?: { chat: string; result: Promise<Result> }
+}
 type IdleSender = { owner: number; scope: string; helper: SenderTransport; timer: ReturnType<typeof setTimeout> }
 const isDraft = (text: unknown): text is string =>
   typeof text === 'string' && Boolean(text.trim()) && !text.includes('\0') && Buffer.byteLength(text, 'utf8') <= 10000
@@ -48,7 +52,7 @@ export class WeChatSendCoordinator {
   }
   private connections = new Map<number, { session: string; scope: string; token: string; chat: string; verifiedAt: number; helper: SenderTransport; mode: ConnectionMode; busy: boolean; lastFailure?: Result; requests: Set<string>; checking?: Promise<Result> }>()
   private submitting = false
-  private connecting?: { owner: number; passive?: boolean; helper?: SenderTransport }
+  private connecting?: ConnectionAttempt
   private idle?: IdleSender
   constructor(private deps: Dependencies) {}
 
@@ -127,22 +131,32 @@ export class WeChatSendCoordinator {
     }
   }
   async connect(owner: number, session: unknown, options?: ConnectOptions): Promise<Result> {
-    // A foreground user action supersedes a passive reconnect in this renderer.
-    if (options?.allowSelection && this.connecting?.owner === owner && this.connecting.passive) this.disconnect(owner)
-    if (this.submitting || this.connecting) return { success: false, error: '正在连接微信或提交消息，请稍候' }
+    const running = this.connecting
+    const supersede = options?.allowSelection && running?.owner === owner && running.passive
+    if (this.submitting || (running && !supersede)) return { success: false, error: '正在连接微信或提交消息，请稍候' }
     const scope = this.deps.scope()
     if (!scope) return { success: false, error: '请先连接并解锁聊天数据库' }
     if (typeof session !== 'string' || !session || session.length > 256) return { success: false, error: '会话无效' }
     const previous = this.connections.get(owner)
     const same = previous && previous.scope === scope && previous.session === session && previous.mode === 'direct'
-    const attempt: { owner: number; passive: boolean; helper?: SenderTransport } = { owner, passive: options?.allowSelection === false }
+    const attempt: ConnectionAttempt = { owner, scope, session, passive: options?.allowSelection === false }
+    // Enter can race the read-only warmup while Python/UIA is initializing.
+    // Transfer the process, not an old recipient lookup or a submission.
+    const takeover = supersede && running.scope === scope && running.session === session &&
+      running.helper && running.probe && running.helper.alive?.() !== false
+      ? { helper: running.helper, probe: running.probe } : undefined
+    if (supersede) {
+      if (takeover) running.helper = undefined
+      this.disconnect(owner)
+    }
     // Do not kill a healthy worker just because focus started a concurrent status read.
     // Its serialized pipe will finish that read before accepting the new connection.
     const pendingCheck = same && previous.checking
     if (pendingCheck) {
       this.connections.delete(owner)
       attempt.helper = previous.helper
-    } else this.disconnect(owner, true)
+    } else if (takeover) attempt.helper = takeover.helper
+    else this.disconnect(owner, true)
     this.connecting = attempt
     try {
       const sessions = await this.deps.sessions(), selected = sessions.find(item => item.username === session)
@@ -151,7 +165,7 @@ export class WeChatSendCoordinator {
       const chat = (selected.displayName || selected.username).trim()
       if (sessions.filter(item => (item.displayName || item.username).trim() === chat).length !== 1) throw Error('存在同名会话，无法唯一核对微信接收对象')
 
-      const idle = pendingCheck ? {owner, scope, helper:previous.helper} : this.removeIdle()
+      const idle = attempt.helper ? {owner, scope, helper:attempt.helper} : this.removeIdle()
       const canReuse = idle?.owner === owner && idle.scope === scope && idle.helper.alive?.() !== false
       if (!canReuse) idle?.helper.close()
       let helper = canReuse ? idle.helper : this.deps.open()
@@ -161,7 +175,26 @@ export class WeChatSendCoordinator {
       const warm = same && !pendingCheck && options?.allowSelection && previous.token === options.warmToken &&
         previous.chat === chat && previous.requests.size < 1000 && !previous.lastFailure && canReuse && previous.helper === helper &&
         performance.now() - previous.verifiedAt < 12_000
-      let result: Result = warm ? {success:true, mode:'direct'} : await helper.request('connect', chat, options)
+      let ready = Boolean(warm)
+      if (takeover && helper === takeover.helper) {
+        // Never queue an explicit operation behind a stalled passive probe.
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const probe = await Promise.race([
+          takeover.probe.result.catch(() => undefined),
+          new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 400) })
+        ]).finally(() => clearTimeout(timer))
+        if (scope !== this.deps.scope() || this.connecting !== attempt) return { success: false, error: '会话已切换，请重新连接' }
+        if (!probe || probe.disconnected || helper.alive?.() === false) {
+          helper.close()
+          helper = this.deps.open()
+          attempt.helper = helper
+        } else {
+          ready = takeover.probe.chat === chat && probe.success && probe.mode === 'direct' && !probe.uncertain
+        }
+      }
+      const discovery: Promise<Result> = ready ? Promise.resolve({success:true, mode:'direct'}) : helper.request('connect', chat, options)
+      if (attempt.passive) attempt.probe = { chat, result: discovery }
+      let result = await discovery
       // An idle process can exit between messages. Only reconnect before the
       // draft is transferred, and only for the same live account and owner.
       if (!result.success && result.disconnected && !result.uncertain && (canReuse || !result.reason) &&

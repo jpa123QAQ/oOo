@@ -1,5 +1,6 @@
 .session-table-container {
-  --session-table-min-width: 980px;
+  --session-table-min-width: 0px;
+  container: sessions / inline-size;
 
   display: flex;
   flex-direction: column;
@@ -660,4 +661,54 @@
 
 @keyframes stRefreshStatsSpin {
   to { transform: rotate(360deg); }
+}
+
+
+// Keep search and actions within the pane while the list is virtualized.
+.session-table-container {
+  .st-top-filter {
+    position:sticky;left:0;z-index:2;flex-wrap:wrap;
+    height:auto;min-height:64px;padding:12px 20px;gap:10px;
+    .st-tabs {flex-wrap:wrap}
+    button {white-space:nowrap}
+    .st-search {min-width:0;flex:1 1 164px;max-width:280px;input {width:0;min-width:0;flex:1}}
+  }
+  .st-top-filter .st-selection-actions {min-width:max-content}
+  .checkbox-btn {width:28px;height:28px;margin-left:-5px}
+  .checkbox-btn:disabled {opacity:.5;cursor:default}
+  .checkbox-btn[aria-checked=mixed] {color:var(--primary);position:relative;
+    &::after {content:'';position:absolute;width:8px;height:2px;background:currentColor}
+  }
+  .sortable {white-space:nowrap;border-radius:6px;min-height:26px}
+  .sortable:focus-visible {outline:2px solid var(--primary);outline-offset:2px}
+  .st-row .col-action .st-action-btn {min-height:30px;white-space:nowrap}
+  .st-row :is(.col-stat,.col-count) {min-width:0;font-variant-numeric:tabular-nums}
+  @container sessions (max-width: 970px) {
+    .st-top-filter {padding:10px 14px;gap:8px;
+      .st-tabs {gap:4px;.tab-btn {padding:6px 10px}}
+      .st-selection-actions {order:2;flex-basis:100%;justify-content:flex-start}
+    }
+    .st-header-row, .st-row, .st-skeleton-body .st-skeleton-header, .st-skeleton-body .st-skeleton-row {
+      grid-template-columns:28px minmax(134px,1fr) 76px 104px repeat(5,minmax(44px,6.4%)) 56px;
+      padding-inline:14px;gap:5px;min-width:0;
+    }
+    .st-skeleton-body {padding:0}
+    .st-row .col-info {gap:7px;.st-avatar {width:32px;height:32px}}
+    .st-header-row,.st-row :is(.col-stat,.col-count,.col-time) {font-size:12px}
+    .st-header-row .col-time,.st-row .col-time {justify-content:center}
+  }
+  @container sessions (max-width: 715px) {
+    .st-header-row, .st-row {
+      grid-template-columns:repeat(20, minmax(0,1fr));
+      grid-template-rows:auto auto;column-gap:0;
+      .col-info {grid-column:span 7}
+      .col-count {grid-column:span 4}
+      .col-time {grid-column:span 5;justify-content:center}
+      .col-action {grid-column:18 / 21;grid-row:1}
+      .col-stat {grid-column:span 4;font-size:11px;justify-content:center}
+    }
+    .st-header-row {height:62px;padding-block:6px;flex-shrink:0}
+    .st-row {height:auto;min-height:76px;padding-block:6px}
+    .st-top-filter .st-search {max-width:none}
+  }
 }

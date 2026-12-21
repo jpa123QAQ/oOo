@@ -65,6 +65,7 @@ interface ConfigSchema {
   interfaceStyle: 'default' | 'rhine-lab' | 'silicon' | 'gravity' | 'lens' | 'lattice' | 'overture' | 'internal-beyond' | 'orbital' | 'nocturne' | 'monograph' | 'liquid-glass'
   glassEffectEnabled: boolean
   glassBlurStrength: number
+  notificationStyle: string
   language: string
   logEnabled: boolean
   launchAtStartup?: boolean
@@ -245,6 +246,7 @@ export class ConfigService {
       aiInterfaceStyle: 'follow',
       glassEffectEnabled:true,
       glassBlurStrength:50,
+      notificationStyle: 'liquid',
       language: 'zh-CN',
       logEnabled: false,
       silentStartup: false,

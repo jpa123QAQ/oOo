@@ -2080,7 +2080,7 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
         <NotificationPreview/>
         <div className="form-group">
           <label>新消息通知</label>
-          <span className="form-hint">开启后，收到新消息时将显示圆角液态玻璃消息通知</span>
+          <span className="form-hint">收到新消息时，使用上方选定的风格显示通知。</span>
           <div className="log-toggle-line">
             <span className="log-status">{notificationEnabled ? '已开启' : '已关闭'}</span>
             <label className="switch" htmlFor="notification-enabled-toggle">
@@ -2552,7 +2552,7 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
               }
             }}
           />
-          <button type="button" className="toggle-visibility" onClick={() => setShowDecryptKey(!showDecryptKey)}>
+          <button type="button" className="toggle-visibility" aria-label={showDecryptKey ? "隐藏密钥" : "显示密钥"} onClick={() => setShowDecryptKey(!showDecryptKey)}>
             {showDecryptKey ? <EyeOff size={14} /> : <Eye size={14} />}
           </button>
         </div>

@@ -342,8 +342,8 @@ class WeChatConnection:
                 return composer.submit_verified(text, verified_image=snapshot)
             if self.confirming:
                 raise SubmissionNotAttempted('微信草稿已消失或发送按钮未启用，未重复写入。')
-            composer.prepare(text)
-            return composer.submit_verified(text)
+            typed = composer.prepare(text, initial=snapshot)
+            return composer.submit_verified(text, verified_image=typed)
         except PendingSubmission as error:
             self.chat = ''
             self.mode = None

@@ -57,7 +57,7 @@ module.exports = async ({app, profile}) => {
     report.checks.push('实际通知窗口首次及八次连续弹出正常，已记录页面可见延迟')
 
     trace('notification appearance parity with the original route')
-    // Twenty-four visual comparisons can exceed a toast's normal five-second
+    // Theme and material comparisons can exceed a toast's normal five-second
     // lifetime. Extend only that timer for this comparison, then restore it
     // before the close/reload tests; rendering and animation timers stay native.
     const extendLifetime = "window.__nativeSetTimeout=window.setTimeout;void(window.setTimeout=(callback,delay,...args)=>window.__nativeSetTimeout(callback,delay===5000?60000:delay,...args))"
@@ -100,6 +100,21 @@ module.exports = async ({app, profile}) => {
         }
       } finally { api.detach() }
     }
+    // A fixed 80 ms delay could sample a color transition one frame early
+    // on either renderer. Flush layout and wait for finite transitions only.
+    const settle = `(async () => {
+      const root = document.querySelector('#notification-current')
+      root.getBoundingClientRect()
+      const active = root.getAnimations({subtree:true}).filter(animation =>
+        animation instanceof CSSTransition && animation.playState === 'running')
+      await Promise.allSettled(active.map(animation => animation.finished))
+      return true
+    })()`
+    async function settledAppearance() {
+      await pause(50)
+      await Promise.all([pjs(settle), rjs(settle)])
+      return Promise.all([pjs(appearance), rjs(appearance)])
+    }
     let comparisons = 0
     for (const style of styles) for (const mode of ['light', 'dark']) {
       trace('notification appearance ' + style + ' ' + mode)
@@ -110,8 +125,8 @@ module.exports = async ({app, profile}) => {
         report.appearanceMismatch = {style, mode, current: await pjs('({...document.documentElement.dataset})'), original: await rjs('({...document.documentElement.dataset})')}
         throw error
       }
-      await pause(80)
-      assert.deepEqual(await pjs(appearance), await rjs(appearance), style + ' ' + mode + ' notification appearance')
+      const [actual, expected] = await settledAppearance()
+      assert.deepEqual(actual, expected, style + ' ' + mode + ' notification appearance')
       assert.equal(await pjs("!!document.querySelector('#notification-current .glass-caustic')"),true)
       const hit = await pjs(closeTarget)
       assert.ok(hit.center && hit.edge, 'unreachable close button ' + style + ' ' + mode)
@@ -120,6 +135,22 @@ module.exports = async ({app, profile}) => {
     report.notificationStyleParity = {comparedWith: 'original main application notification route', styleAndModeCases: comparisons, exactOpticalMapAndStrength: true, matchedTextColorAndTypography: true, matchedSurfaceAndShadow: true}
     report.themeWrites = await js("(()=>{window.__removeThemeCounter();return window.__themeWrites})()")
     assert.equal(report.themeWrites, styles.length * 2, 'remote appearance changes must not be echoed back as extra configuration writes')
+    const materials = ['frost', 'crystal', 'pearl', 'aurora', 'ink', 'liquid']
+    for (const skin of materials) {
+      trace('notification material ' + skin)
+      await js("window.electronAPI.config.set('notificationStyle'," + JSON.stringify(skin) + ")")
+      const agree = "document.querySelector('#notification-current .notification-toast-container')?.dataset.notificationStyle === " + JSON.stringify(skin)
+      await until(() => pjs(agree))
+      await until(() => rjs(agree))
+      const [current, original] = await settledAppearance()
+      assert.deepEqual(current, original, 'notification material mismatch ' + skin)
+      assert.equal(!!current.map, !['frost','ink'].includes(skin), 'lens map ' + skin)
+      assert.equal(await pjs("!!document.querySelector('#notification-current .glass-optical-surface')"), skin !== 'ink')
+      const hit = await pjs(closeTarget)
+      assert.ok(hit.center && hit.edge, 'close button blocked ' + skin)
+    }
+    report.materialParity = materials
+    report.checks.push('六种弹窗材质与主窗口渲染一致，关闭区域可用')
     await pjs("void(window.setTimeout=window.__nativeSetTimeout)")
     await rjs("void(window.setTimeout=window.__nativeSetTimeout)")
     report.comparisonLifetime = {visualComparisonOnlyMs: 60000, restoredToNativeTimers: true}
@@ -161,9 +192,17 @@ module.exports = async ({app, profile}) => {
     report.checks.push('关闭途中收到新通知仍可显示；页面重载恢复当前通知，已关闭通知不会复活')
 
     trace('explicit connection and uncertain delivery')
-    let connects = 0, sends = 0, firstMismatch = true
+    let connects = 0, probes = 0, statuses = 0, sends = 0, firstMismatch = true
     for (const name of ['wechatSender:connect', 'wechatSender:status', 'wechatSender:send', 'wechatSender:disconnect']) ipcMain.removeHandler(name)
-    ipcMain.handle('wechatSender:connect', async () => {
+    ipcMain.handle('wechatSender:status', async (_event, request) => {
+      statuses++
+      return {success: request.session === 'friend' && request.token === 'synthetic-token-' + connects, mode: 'direct'}
+    })
+    ipcMain.handle('wechatSender:connect', async (_event, _session, allowSelection) => {
+      if (!allowSelection) {
+        probes++
+        return {success:false, reason:'conversation-mismatch'}
+      }
       if (firstMismatch) {
         firstMismatch = false
         return {success: false, reason: 'conversation-mismatch', error: '合成标题不匹配'}
@@ -198,6 +237,7 @@ module.exports = async ({app, profile}) => {
     await until(() => js("document.querySelector('.composer-bottom p')?.textContent.includes('合成队列')"))
     await js("window.dispatchEvent(new Event('focus'))")
     await pause(550)
+    assert.ok(statuses >= 1, "focus must verify the active token")
     assert.equal(connects, 2)
     assert.equal(sends, 1)
     assert.equal(await js("document.querySelector('.composer-surface textarea').value"), '保留的合成草稿')
@@ -208,7 +248,7 @@ module.exports = async ({app, profile}) => {
     await js("document.querySelector('.composer-connect').click()")
     await until(() => connects === 4)
     assert.equal(sends, 2)
-    report.composer = {connections: connects, syntheticSubmissions: sends, realSubmissions: 0}
+    report.composer = {connections: connects, passiveProbes: probes, statusChecks: statuses, syntheticSubmissions: sends, realSubmissions: 0}
     report.checks.push('显式发送触发会话核对，失败后保留草稿，手动重连不重发')
     report.passed = true
   } catch (error) {

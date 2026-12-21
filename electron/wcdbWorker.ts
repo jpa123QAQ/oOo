@@ -70,6 +70,9 @@ if (parentPort) {
                 case 'isConnected':
                     result = core.isConnected()
                     break
+                case 'getSenderDirectory':
+                    result = await core.getSenderDirectory()
+                    break
                 case 'getSessions':
                     result = await core.getSessions()
                     break
@@ -85,6 +88,25 @@ if (parentPort) {
                 case 'getLiveMessages': {
                     const read=(core as any).getLiveMessages
                     result=typeof read==='function'?await read(payload.sessionId,payload.limit,payload.revision):await core.getMessages(payload.sessionId,payload.limit,0)
+                    break
+                }
+                case 'getRecentCursorBatch': {
+                    // Only the snapshot provider guarantees an inclusive,
+                    // ascending read with the exact full-history tie breakers.
+                    if ((core as any).getStatus?.().backend !== 'open-snapshot') {
+                        result = { success: true, useCursor: true }
+                        break
+                    }
+                    const size = payload.batchSize
+                    if (!Number.isInteger(size) || size < 1 || size > 500) throw Error('消息读取批次过大')
+                    const page = await core.getNewMessages(payload.sessionId, payload.minTime, size + 1)
+                    if (!page.success || !Array.isArray(page.messages)) {
+                        result = { success: false, error: page.error || '增量消息读取失败' }
+                    } else {
+                        result = page.messages.length > size
+                            ? { success: true, useCursor: true }
+                            : { success: true, rows: page.messages }
+                    }
                     break
                 }
                 case 'getNewMessages':

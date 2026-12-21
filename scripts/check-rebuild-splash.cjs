@@ -104,3 +104,16 @@ test('splash opens only after a successful navigation, even if it can paint earl
     }
   }
 })
+
+test('first use shows the privacy terms and keeps the agreement reachable in About', () => {
+  const ui = file => fs.readFileSync(path.join(__dirname, '../src', file), 'utf8')
+  const app = ui('App.tsx')
+  const firstRun = app.slice(app.indexOf('{showAgreement && !agreementLoading && ('), app.indexOf('<UpdateDialog'))
+  const intro = ui('components/ProductIntroduction.tsx')
+  for (const html of [splashSource,firstRun,intro,ui('pages/AgreementPage.tsx')]) {
+    assert.doesNotMatch(html, /weflow|上游项目|改编自|开源致谢/i)
+  }
+  assert.match(firstRun, /用户协议与隐私政策/)
+  assert.match(firstRun, /disabled=\{!agreementChecked\}/)
+  assert.match(intro, /openAgreementWindow\(\)/)
+})

@@ -8,7 +8,6 @@ import HomePage from './pages/HomePage'
 import { useAppStore } from './stores/appStore'
 import { themes, useThemeStore, type ThemeId, type ThemeMode } from './stores/themeStore'
 import * as configService from './services/config'
-import { Shield } from 'lucide-react'
 import './App.scss'
 import { normalizeInterfaceStyle } from './utils/interfaceStyle'
 
@@ -665,27 +664,17 @@ function App() {
       {/* 用户协议弹窗 */}
       {showAgreement && !agreementLoading && (
         <div className="agreement-overlay">
-          <div className="agreement-modal">
+          <div className="agreement-modal" role="dialog" aria-modal="true" aria-labelledby="agreement-heading">
             <div className="agreement-header">
-              <Shield size={32} />
-              <h2>用户协议与隐私政策</h2>
+              <img src="./ooo-mark.svg" width="44" height="44" alt="" />
+              <div>
+                <span>欢迎使用 oOo</span>
+                <h2 id="agreement-heading">用户协议与隐私政策</h2>
+              </div>
             </div>
             <div className="agreement-content">
-              <p>欢迎使用 oOo！在使用本软件前，请仔细阅读以下条款：</p>
-              <div className="agreement-notice">
-                <strong>本软件为免费学习研究项目，代码归属与使用条件见开源致谢及许可证。</strong>
-                <span className="agreement-notice-link">
-                  上游项目参考：
-                  <a href="https://weflow.top" target="_blank" rel="noreferrer">
-                    https://weflow.top
-                  </a>
-                  &nbsp;·&nbsp;
-                  <a href="https://github.com/hicccc77/WeFlow" target="_blank" rel="noreferrer">
-                    GitHub 仓库
-                  </a>
-                </span>
-              </div>
-              <div className="agreement-text">
+              <p>开始前，请阅读以下条款。请仅使用你拥有或已获授权的聊天记录。</p>
+              <div className="agreement-text" tabIndex={0} role="region" aria-label="协议内容">
                 <h4>1. 数据安全</h4>
                 <p>聊天数据库、学习索引和分析记录默认保存在本地。仅当你主动使用并授权 AI 功能时，任务所需的可读聊天文本、派生记忆、深聊问题和既有 AI 结论会直接发送给你自行配置的模型服务商；oOo 开发者服务器不会接收这些内容。</p>
 

@@ -89,6 +89,13 @@ const SessionTable: React.FC<SessionTableProps> = ({
     }
   }
 
+  const onSortKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault()
+      event.currentTarget.click()
+    }
+  }
+
   const handleSelectAll = () => {
     if (selectedSessionIds.size === sessions.length && sessions.length > 0) {
       onSelectionChange(new Set())
@@ -146,12 +153,12 @@ const SessionTable: React.FC<SessionTableProps> = ({
           <Search size={16} className="search-icon" />
           <input
             type="text"
-            placeholder="搜索联系人、群组、账号号或备注..."
+            placeholder="搜索联系人、群组或备注"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
           />
           {searchQuery && (
-            <button className="clear-search-btn" onClick={handleSearchClear}>
+            <button className="clear-search-btn" aria-label="清空搜索" onClick={handleSearchClear}>
               <X size={16} />
             </button>
           )}
@@ -174,7 +181,7 @@ const SessionTable: React.FC<SessionTableProps> = ({
       {/* ─── Table Columns Header ─────────────────────────────────────── */}
       <div className="st-header-row">
         <div className="col-checkbox">
-          <button className="checkbox-btn" onClick={handleSelectAll}>
+          <button className="checkbox-btn" role="checkbox" aria-label="全选当前列表" aria-checked={selectedSessionIds.size === 0 ? false : selectedSessionIds.size === sessions.length ? true : "mixed"} disabled={!sessions.length} onClick={handleSelectAll}>
             {selectedSessionIds.size === sessions.length && sessions.length > 0 ? (
               <CheckSquare size={18} className="checked" />
             ) : (
@@ -183,13 +190,13 @@ const SessionTable: React.FC<SessionTableProps> = ({
           </button>
         </div>
         <div className="col-info">会话 / 联系人</div>
-        <div className="col-count sortable" onClick={() => handleSortClick('messageCount')} style={{ cursor: 'pointer', display: 'flex', gap: '4px', userSelect: 'none' }}>
+        <div className="col-count sortable" role="button" tabIndex={0} onKeyDown={onSortKey} onClick={() => handleSortClick('messageCount')} style={{ cursor: 'pointer', display: 'flex', gap: '4px', userSelect: 'none' }}>
           总消息数
           {sortConfig.key === 'messageCount' && (
             <span className="sort-icon">{sortConfig.order === 'desc' ? '↓' : '↑'}</span>
           )}
         </div>
-        <div className="col-time sortable" onClick={() => handleSortClick('latestMessageTime')} style={{ cursor: 'pointer', display: 'flex', gap: '4px', userSelect: 'none' }}>
+        <div className="col-time sortable" role="button" tabIndex={0} onKeyDown={onSortKey} onClick={() => handleSortClick('latestMessageTime')} style={{ cursor: 'pointer', display: 'flex', gap: '4px', userSelect: 'none' }}>
           最新消息时间
           {sortConfig.key === 'latestMessageTime' && (
             <span className="sort-icon">{sortConfig.order === 'desc' ? '↓' : '↑'}</span>
@@ -256,7 +263,7 @@ const SessionTable: React.FC<SessionTableProps> = ({
               return (
                 <div className="st-row" key={session.username}>
                   <div className="col-checkbox">
-                    <button className="checkbox-btn" onClick={() => toggleSelection(session.username)}>
+                    <button className="checkbox-btn" role="checkbox" aria-label={"选择 " + sessionDisplayName} aria-checked={selectedSessionIds.has(session.username)} onClick={() => toggleSelection(session.username)}>
                       {selectedSessionIds.has(session.username) ? (
                         <CheckSquare size={18} className="checked" />
                       ) : (
@@ -324,7 +331,7 @@ const SessionTable: React.FC<SessionTableProps> = ({
                   </div>
                   <div className="col-action">
                     <button
-                      className="st-action-btn"
+                      className="st-action-btn" aria-label={"导出 " + sessionDisplayName}
                       onClick={(e) => {
                         e.stopPropagation()
                         onSingleExport?.(session.username)

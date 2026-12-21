@@ -26,7 +26,7 @@ import { snsService, isVideoUrl } from './services/snsService'
 import { windowsHelloService } from './services/windowsHelloService'
 import { exportCardDiagnosticsService } from './services/exportCardDiagnosticsService'
 
-import { destroyNotificationWindow, registerNotificationHandlers, showNotification, setNotificationNavigateHandler } from './windows/notificationWindow'
+import { destroyNotificationWindow, registerNotificationHandlers, showNotification, setNotificationNavigateHandler, syncNotificationMaterial } from './windows/notificationWindow'
 import { httpService } from './services/httpService'
 import { messagePushService } from './services/messagePushService'
 import { insightService } from './services/insightService'
@@ -104,11 +104,7 @@ const wechatSender = new WeChatSendCoordinator({
     const db = configService.get('dbPath'), account = configService.get('myAccountId'), key = configService.get('decryptKey')
     return db && account && key ? createHash('sha256').update(JSON.stringify([db, account, key])).digest('hex') : null
   },
-  sessions: async () => {
-    const result = await chatService.getSessions()
-    if (!result.success) throw Error(result.error || '聊天数据库未连接')
-    return result.sessions || []
-  },
+  sessions: () => chatService.getSenderRecipients(),
   open: createWeChatSenderTransport
 })
 app.on('before-quit', () => wechatSender.close())
@@ -2234,6 +2230,9 @@ function registerIpcHandlers() {
       result = applyLaunchAtStartupPreference(value === true)
     } else {
       result = configService?.set(key as any, value)
+    }
+    if (key === 'notificationStyle' || key === 'glassEffectEnabled' || key === 'notificationEnabled') {
+      syncNotificationMaterial()
     }
     // Compare the normalized/decrypted value. Saving unchanged settings must
     // preserve the worker handle and its account-bound sender connection.

@@ -215,11 +215,17 @@ export function createGlassStreamRenderer(options: GlassStreamRendererOptions): 
         desynchronized: true,
         powerPreference: 'low-power'
     }) as WebGL2RenderingContext | null
-    if (!gl) return null
+    if (!gl) {
+        // The caller handed us a clone. Release it before switching to CSS.
+        track.stop()
+        return null
+    }
 
     const blurProgram = link(gl, BLUR_FRAG)
     const lensProgram = link(gl, LENS_FRAG)
     if (!blurProgram || !lensProgram) {
+        if (blurProgram) gl.deleteProgram(blurProgram)
+        if (lensProgram) gl.deleteProgram(lensProgram)
         track.stop()
         return null
     }
@@ -452,10 +458,17 @@ export function createGlassStreamRenderer(options: GlassStreamRendererOptions): 
     }).MediaStreamTrackProcessor
     let stopPump = () => { /* MSTP 不可用时仅有 video 后备 */ }
 
-    if (ProcessorCtor) {
+    const startPump = () => {
+        if (!ProcessorCtor) return
         // MSTP 会独占消费传入轨道，供 video 后备的轨道需要单独 clone
         const pumpTrack = track.clone()
-        const reader = new ProcessorCtor({ track: pumpTrack }).readable.getReader()
+        let reader: ReadableStreamDefaultReader<VideoFrame>
+        try {
+            reader = new ProcessorCtor({ track: pumpTrack }).readable.getReader()
+        } catch {
+            pumpTrack.stop()
+            return // video remains the sole source
+        }
         const pump = async () => {
             try {
                 for (;;) {
@@ -465,8 +478,7 @@ export function createGlassStreamRenderer(options: GlassStreamRendererOptions): 
                         return
                     }
                     lastPumpRender = performance.now()
-                    render(value)
-                    value.close()
+                    try { render(value) } finally { value.close() }
                 }
             } catch { /* 轨道停止时 read 抛错，正常退出 */ }
         }
@@ -477,6 +489,7 @@ export function createGlassStreamRenderer(options: GlassStreamRendererOptions): 
         }
     }
 
+    startPump()
     return {
         dispose: () => {
             if (disposed) return

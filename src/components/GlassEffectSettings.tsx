@@ -1,15 +1,33 @@
 import { useEffect, useState } from 'react'
 import { useThemeStore } from '../stores/themeStore'
 import { normalizeGlassStrength } from '../utils/glassSettings'
+import { normalizeNotificationStyle } from './LiquidGlass/notificationMaterial'
 import './GlassEffectSettings.scss'
 
 export function GlobalGlassController() {
   const {glassEffectEnabled,glassBlurStrength,setGlassEffectEnabled,setGlassBlurStrength}=useThemeStore()
   useEffect(()=>{
     let live=true
+    let materialRequest = 0
+    const loadMaterial = async () => {
+      const id = ++materialRequest
+      try {
+        const raw = await window.electronAPI.config.get('notificationStyle')
+        if (live && id === materialRequest) {
+          const notificationStyle = normalizeNotificationStyle(raw)
+          if (notificationStyle !== useThemeStore.getState().notificationStyle) {
+            useThemeStore.setState({ notificationStyle })
+          }
+        }
+      } catch { /* The theme store keeps the last local preference offline. */ }
+    }
+    void loadMaterial()
     const load=async()=>{try{const [enabled,strength]=await Promise.all([window.electronAPI.config.get('glassEffectEnabled'),window.electronAPI.config.get('glassBlurStrength')]);if(live){setGlassEffectEnabled(enabled!==false);setGlassBlurStrength(normalizeGlassStrength(strength))}}catch{/* Existing local appearance remains available offline. */}}
     void load()
-    const remove=window.electronAPI?.config?.onChanged(({key})=>{if(key==='glassEffectEnabled'||key==='glassBlurStrength')void load()})
+    const remove=window.electronAPI?.config?.onChanged(({key})=>{
+      if (key === 'notificationStyle') void loadMaterial()
+      if (key === 'glassEffectEnabled' || key === 'glassBlurStrength') void load()
+    })
     return()=>{live=false;remove?.()}
   },[setGlassEffectEnabled,setGlassBlurStrength])
   useEffect(()=>{

@@ -83,3 +83,88 @@ test('layout invalidation remeasures once and cleanup removes listeners and queu
   assert.equal(t.observed(), 0); assert.equal(t.frames.size, 0)
   assert.equal(t.view.count() + t.doc.count() + t.media.count() + t.element.count(), 0)
 })
+
+test('rim energy peaks near the glass edge, resets on leave and never moves content', () => {
+  const t = fixture('none')
+  t.element.emit('pointerenter', { clientX:60, clientY:35 }); t.flush()
+  const centre = Number(t.values.get('--rim-energy'))
+  t.element.emit('pointermove', { clientX:10, clientY:35 }); t.flush()
+  const edge = Number(t.values.get('--rim-energy'))
+  assert.ok(centre > 0 && centre < edge && edge <= 1)
+  t.element.emit('pointermove', { clientX:60, clientY:10 }); t.flush()
+  assert.equal(Number(t.values.get('--rim-energy')),edge)
+  assert.equal(t.values.has('--fluid-tx'),false)
+  t.element.emit('pointerleave')
+  assert.equal(Number(t.values.get('--rim-energy')),.64)
+  assert.equal(t.frames.size,0)
+  t.cleanup()
+})
+
+test('WebGL fallback stops its disposable track when a GPU context is unavailable', () => {
+  const code=buildSync({entryPoints:[path.resolve(__dirname,'../src/components/LiquidGlass/glassStreamRenderer.ts')],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text
+  const module={exports:{}}
+  vm.runInNewContext(code, {module,exports:module.exports,window:{devicePixelRatio:1}})
+  let stops=0
+  const track={stop(){stops++}}
+  const canvas={getContext(type){assert.equal(type,'webgl2');return null}}
+  assert.equal(module.exports.createGlassStreamRenderer({canvas,track}),null)
+  assert.equal(stops,1)
+})
+
+
+// Exercise the same color engine as the native and WebGL popup, without
+// accessing the desktop. A uniform field makes the optical density measurable.
+function glassMaterial() {
+  const src = buildSync({
+    entryPoints:[path.join(__dirname,'../src/pages/useNotificationAdaptiveTheme.ts')],
+    bundle:true, platform:'node', format:'cjs', external:['react'], write:false
+  }).outputFiles[0].text
+  const vars = new Map(), writes = []
+  const module = { exports:{} }
+  const style = { setProperty(k,v) { vars.set(k,v); writes.push(k) } }
+  vm.runInNewContext(src, { module, require(){return {}}, document:{documentElement:{style}} })
+  const apply = (engine, v) => engine.apply({ card:{ mean:[v,v,v],darkTail:v,lightTail:v } })
+  return {make:module.exports.createAdaptiveThemeEngine,apply,vars,writes}
+}
+test('clear glass: readable backdrops transmit most of their color without redundant updates',()=>{
+  const {make,apply,vars,writes}=glassMaterial()
+  const e=make()
+  for (const v of [24,235,20]) {
+    apply(e,v)
+    const alpha=Number(vars.get('--noti-tint').match(/[\d.]+/g)[3])
+    assert.ok(alpha>0 && alpha<=0.06)
+    const n=writes.length
+    apply(e,v)
+    assert.equal(writes.length,n)
+  }
+})
+const catalogSource = buildSync({
+  entryPoints: [path.resolve(__dirname, '../src/components/LiquidGlass/notificationMaterial.ts')],
+  bundle: true, platform: 'node', format: 'cjs', write: false
+}).outputFiles[0].text
+const catalog = {exports:{}}
+vm.runInNewContext(catalogSource, {module: catalog})
+const {notificationStyles, notificationMaterials, normalizeNotificationStyle} = catalog.exports
+test('notification material choices are unique, reversible, and tolerate existing configurations',()=>{
+  assert.equal(new Set(notificationStyles).size, 6)
+  assert.deepEqual([...notificationStyles].sort(), Object.keys(notificationMaterials).sort())
+  for (const id of notificationStyles) assert.equal(normalizeNotificationStyle(id), id)
+  for (const value of [null,undefined,'unknown','__proto__',{},0]) assert.equal(normalizeNotificationStyle(value),'liquid')
+})
+for (const id of notificationStyles.filter(id=>id!=='ink')) test(id+': foreground contrast survives the full grayscale ramp after CSS rounding',()=>{
+  const {make,apply,vars}=glassMaterial()
+  const lin=v=>v/255<=.04045?v/3294.6:((v/255+.055)/1.055)**2.4
+  const light=([r,g,b])=>lin(r)*.2126+lin(g)*.7152+lin(b)*.0722
+  const color=key=>vars.get(key).match(/[\d.]+/g).map(Number)
+  for(let i=0;i<256;i++){
+    apply(make(notificationMaterials[id]),i)
+    const tint=color('--noti-tint')
+    const base=light(tint.slice(0,3).map(c=>c*tint[3]+i*(1-tint[3])))
+    for(const key of ['--noti-title-color','--noti-body-color']){
+      const ink=light(color(key))
+      const ratio=(.05+Math.max(base,ink))/(.05+Math.min(base,ink))
+      // The output is rounded to integer RGB channels and a 2-digit alpha.
+      assert.ok(ratio>=4.4,'gray '+i+' ratio '+ratio)
+    }
+  }
+})

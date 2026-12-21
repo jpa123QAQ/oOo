@@ -14,6 +14,6 @@ export default function ProductIntroduction(){
   <section className="product-intro-principles"><div><HardDrive size={18}/><strong>你的记录，留在本机。</strong><p>聊天数据与本地分析默认在这台电脑处理。备份、导出和删除由你决定。</p></div><div><SlidersHorizontal size={18}/><strong>你的空间，由你选择。</strong><p>{interfaceStyles.length} 种风格、空间任务与独立助手界面；玻璃、明暗与动态适应你的偏好。</p></div></section>
   <div className="product-intro-styles" aria-label="可选风格">{interfaceStyles.map(style=><span key={style.id}>{style.name}</span>)}</div>
   <p className="product-intro-privacy">AI 功能由你启用。使用时，相关文本会直接发送给你配置的模型服务商。</p>
-  <details className="product-intro-credits"><summary>开源致谢与许可证</summary><p>oOo 基于 WeFlow，由上游作者 cc 创作的代码与原许可证继续保留。向 ThreeUI、Liquid Glass 及相关开源组件的创作者致谢。</p><button type="button" onClick={()=>void window.electronAPI.shell.openExternal('https://github.com/hicccc77/WeFlow')}>查看上游项目<ArrowUpRight size={12}/></button><button type="button" onClick={()=>void window.electronAPI.window.openAgreementWindow()}>使用说明与协议<ArrowUpRight size={12}/></button></details>
+  <button className="product-intro-agreement" type="button" onClick={()=>void window.electronAPI.window.openAgreementWindow()}>使用说明与协议<ArrowUpRight size={14} aria-hidden="true" /></button>
  </div>
 }

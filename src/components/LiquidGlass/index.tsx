@@ -63,6 +63,10 @@ export interface LiquidGlassProps {
     displacementScale?: number
     /** 磨砂程度（0~1，映射为额外的 backdrop blur 像素） */
     blurAmount?: number
+    /** Base CSS blur at the default strength; allows clear surfaces below 4px. */
+    blurRadius?: number
+    /** Override the theme profile for a physically consistent notification rim. */
+    lensProfile?: 'liquid' | 'lens'
     /** 背景饱和度百分比 */
     saturation?: number
     /** 边缘色散强度 */
@@ -89,6 +93,7 @@ export interface LiquidGlassProps {
     nativeBackdrop?: boolean
     /** Full-size highlight below content, clipped by the glass radius. */
     surfaceHighlight?: boolean
+    opaque?: boolean
     onClick?: () => void
 }
 
@@ -109,6 +114,8 @@ export default function LiquidGlass({
     children,
     displacementScale = 70,
     blurAmount = 0.0625,
+    blurRadius,
+    lensProfile,
     saturation = 140,
     aberrationIntensity = 2,
     elasticity = 0,
@@ -120,12 +127,14 @@ export default function LiquidGlass({
     backdropStream,
     nativeBackdrop = false,
     surfaceHighlight = false,
+    opaque = false,
     onClick
 }: LiquidGlassProps) {
-    const glassEnabled=useThemeStore(state=>state.glassEffectEnabled)
+    const glassEnabled = useThemeStore(state => state.glassEffectEnabled) && !opaque
     const glassStrength=useThemeStore(state=>state.glassBlurStrength)
-    const liquidProfile=useThemeStore(state=>state.interfaceStyle==='liquid-glass')
-    const effectiveBlur=glassEnabled?(4+blurAmount*32)*glassStrength/50:0
+    const profile = useThemeStore(state => lensProfile ?? (state.interfaceStyle === 'liquid-glass' ? 'liquid' : 'lens'))
+    const baseBlur = Math.max(0, blurRadius ?? (4 + blurAmount * 32))
+    const effectiveBlur = glassEnabled ? baseBlur * glassStrength / 50 : 0
     const rootRef = useRef<HTMLDivElement>(null)
     const rawId = useId()
     // useId 可能包含 ':' 等 CSS url() 不接受的字符，需要清洗后才能用作滤镜 id
@@ -142,13 +151,13 @@ export default function LiquidGlass({
     const [streamLive, setStreamLive] = useState(false)
     // WebGL 渲染器初始化失败时回退 <video> + SVG 滤镜管线
     const [glFailed, setGlFailed] = useState(false)
-    const useGlPipeline = glassEnabled && Boolean(backdropStream) && !glFailed && !nativeBackdrop
+    const useGlPipeline = glassEnabled && Boolean(backdropStream && backdropImage) && !glFailed && !nativeBackdrop
 
     // 透镜位移贴图按实际尺寸生成（中心零位移、边缘弯曲）；
     // WebGL 流管线在着色器内解析求值同一几何，无需贴图；原生模式折射在原生面板完成
     const lensMap = useMemo(
-        () => (!glassEnabled || useGlPipeline || nativeBackdrop ? null : generateLensDisplacementMap(glassSize.width, glassSize.height, cornerRadius,liquidProfile?'liquid':'lens')),
-        [glassEnabled, useGlPipeline, nativeBackdrop, glassSize.width, glassSize.height, cornerRadius,liquidProfile]
+        () => (!glassEnabled || useGlPipeline || nativeBackdrop || displacementScale === 0 ? null : generateLensDisplacementMap(glassSize.width, glassSize.height, cornerRadius, profile)),
+        [glassEnabled, useGlPipeline, nativeBackdrop, glassSize.width, glassSize.height, cornerRadius, profile, displacementScale]
     )
     // 贴图生成失败时跳过位移滤镜（模糊和材质层仍然生效）
     const refractionFilter = lensMap?.url ? `url(#${filterId})` : undefined
@@ -159,7 +168,10 @@ export default function LiquidGlass({
         if (!useGlPipeline || !backdropImage) return
         const canvas = canvasRef.current
         const track = backdropStream?.getVideoTracks()[0]
-        if (!canvas || !track) return
+        if (!canvas || !track || track.readyState === 'ended') {
+            setGlFailed(true)
+            return
+        }
 
         // clone：同一流可能有多个玻璃实例（新旧通知过渡）与亮度采样共同消费
         const renderer = createGlassStreamRenderer({
@@ -175,7 +187,7 @@ export default function LiquidGlass({
             displacementScale,
             aberrationIntensity,
             saturation,
-            // 与回退管线的 blur(${(4 + blurAmount * 32) / 2}px) 一致
+            // Match the SVG fallback for desktop captures.
             blurSigma: effectiveBlur / 2,
             onFirstFrame: () => setStreamLive(true)
         })
@@ -183,7 +195,12 @@ export default function LiquidGlass({
             setGlFailed(true)
             return
         }
+        const fallback = () => setGlFailed(true)
+        canvas.addEventListener('webglcontextlost', fallback)
+        track.addEventListener('ended', fallback)
         return () => {
+            canvas.removeEventListener('webglcontextlost', fallback)
+            track.removeEventListener('ended', fallback)
             renderer.dispose()
             setStreamLive(false)
         }
@@ -202,12 +219,13 @@ export default function LiquidGlass({
         let cancelled = false
         video.srcObject = backdropStream
         // 用首帧回调而非 playing 事件：真正出帧的一刻立即显示，最小化感知延迟
-        video.requestVideoFrameCallback(() => {
+        const frameId = video.requestVideoFrameCallback(() => {
             if (!cancelled) setStreamLive(true)
         })
         video.play().catch(() => { /* 流启动失败时保持静态快照/材质层 */ })
         return () => {
             cancelled = true
+            video.cancelVideoFrameCallback(frameId)
             video.srcObject = null
             setStreamLive(false)
         }
@@ -223,6 +241,7 @@ export default function LiquidGlass({
             const width = el.offsetWidth
             const height = el.offsetHeight
             setGlassSize(prev => (prev.width === width && prev.height === height ? prev : { width, height }))
+            if (!backdropImage || nativeBackdrop) return
             const offset = getLayoutOffset(el)
             setAnchor(prev => (prev.x === offset.x && prev.y === offset.y ? prev : offset))
         }
@@ -232,11 +251,11 @@ export default function LiquidGlass({
         })
         observer.observe(el)
         return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame) }
-    }, [glassEnabled])
+    }, [glassEnabled, nativeBackdrop, Boolean(backdropImage)])
 
     // 鼠标接近时的弹性形变（rAF 节流；远离激活区时不重复 setState）
     useEffect(() => {
-        if (elasticity <= 0 || !glassEnabled) return
+        if (elasticity <= 0 || !glassEnabled || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
         let rafHandle = 0
         let lastEvent: MouseEvent | null = null
@@ -382,6 +401,14 @@ export default function LiquidGlass({
                 提供快照时先显示、视频流出帧后无缝接管；无快照时流首帧淡入 */}
             {nativeBackdrop ? null : useGlPipeline && backdropImage ? (
                 <span style={{ ...overlayBase, overflow: 'hidden' }}>
+                    {/* Keep the already supplied, blurred still until the first
+                        rendered frame. Never expose an unfiltered desktop frame. */}
+                    {!streamLive && backdropImage.dataUrl && (
+                        <span style={{ position: 'absolute', inset: -PIXEL_SOURCE_BLEED, overflow: 'hidden',
+                            filter: 'blur(' + Math.max(4, effectiveBlur / 2) + 'px) saturate(' + saturation + '%)' }}>
+                            <img src={backdropImage.dataUrl} alt="" style={backdropPixelSourceStyle} />
+                        </span>
+                    )}
                     <canvas
                         ref={canvasRef}
                         style={{
@@ -445,7 +472,8 @@ export default function LiquidGlass({
             <span style={{ ...overlayBase, background: 'var(--liquid-glass-tint)', transition: 'background 0.08s linear' }} />
 
             {/* 内容层保持清晰 */}
-            {surfaceHighlight && <span className="glass-optical-surface" aria-hidden="true" style={overlayBase}>
+            {surfaceHighlight && <span className="glass-optical-surface" aria-hidden="true"
+                style={{ ...overlayBase, '--optical-radius': cornerRadius + 'px' } as CSSProperties}>
                 <i className="fluid-light" />
                 <i className="glass-edge-depth" />
                 <i className="glass-caustic" />

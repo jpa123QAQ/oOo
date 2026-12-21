@@ -107,6 +107,8 @@ html[data-mode] {
     border-radius:var(--curve-panel);
     :is([role=menuitem],.menu-item,.context-menu-item,.chat-analysis-menu-item,.option) {border-radius:var(--curve-small)}
   }
+  // Menus with an inset list need space for the first and last selected items.
+  .agent-style-popover {border-radius:var(--custom-radius, max(22px,var(--curve-panel)))}
   :is(.modal-content,.batch-modal-content,.settings-inline-modal,.contact-sns-dialog,.agent-memory-dialog,
       .member-modal,.message-info-modal,.resource-dialog,.insight-log-dialog,.jump-date-modal,.debug-dialog,
       .export-dialog,.export-date-range-dialog,.agreement-modal,.sns-confirm-dialog,.sns-protect-dialog,
@@ -117,5 +119,66 @@ html[data-mode] {
   html[data-mode] #app .export-top-bar .top-bar-left {
     gap:8px;min-width:0;
     .layout-selector,.layout-pills {flex-wrap:wrap;gap:3px}
+  }
+}
+
+
+html[data-mode] #app {
+  .settings-page {
+    .settings-close-btn, .filter-panel-action, .input-with-toggle .toggle-visibility {border-radius:var(--curve-small)}
+    .settings-close-btn {background:color-mix(in srgb,var(--text-secondary) 7%,transparent)}
+    .settings-close-btn:hover {background:var(--bg-hover);color:var(--text-primary)}
+    .input-with-toggle .toggle-visibility {height:30px}
+    .btn-row .btn-danger {
+      background:color-mix(in srgb,#df4652 10%,var(--card-bg));
+      border:1px solid color-mix(in srgb,#cf394b 24%,transparent);
+      color:var(--danger-ink,#ac233a);
+      &:hover:not(:disabled) {background:color-mix(in srgb,#df4652 18%,var(--card-bg))}
+    }
+    .ce-head .ce-title, .studio-actions .glass-switch {min-height:24px}
+  }
+  .backup-page .resource-options label {
+    border-radius:var(--curve-control);min-height:36px;
+    input {appearance:none;margin:0;display:grid;place-content:center;width:17px;height:17px;border:1px solid var(--text-secondary);border-radius:6px;background:transparent;cursor:inherit}
+    input:checked {border-color:var(--primary);background:var(--primary)}
+    input:checked::after {content:'';width:5px;height:9px;border:solid var(--on-primary,var(--bg-primary));border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+    &:has(:checked) {background:color-mix(in srgb,var(--primary) 10%,var(--card-bg));border-color:color-mix(in srgb,var(--primary) 35%,transparent)}
+    &:has(:disabled) {cursor:default;opacity:.62}
+    &:has(:focus-visible) {outline:2px solid var(--primary);outline-offset:2px}
+    @media (forced-colors:active) {input {appearance:auto} input:checked::after {content:none}}
+  }
+  :is(.search-comments-toggle-btn,.feed-my-timeline-entry,.author-name-trigger) {min-height:24px}
+  :is(.settings-page,.export-v2-page,.backup-page,.composer-surface,.sns-page-layout) button:focus-visible {
+    outline:2px solid var(--primary);outline-offset:2px;
+  }
+}
+html[data-mode=dark] #app .settings-page {--danger-ink:#ffabb2}
+
+
+// Compact sidebars keep their index in the gutter, never over the text.
+html[data-mode] #app .main-layout .sidebar .sidebar-user-card .user-accountId {
+  font-size:11px;color:var(--text-secondary);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+html[data-interface-style=rhine-lab] #app .main-layout .sidebar {
+  .nav-item.active {
+    color:var(--text-primary);
+    background:color-mix(in srgb,var(--text-primary) 12%,transparent);
+    :is(.nav-label,.nav-icon),&::after {color:inherit}
+  }
+  &:not(.collapsed) {
+    padding-right:8px;
+    .nav-menu {padding-inline:6px}
+    .nav-item {gap:7px;padding-inline:9px}
+    .nav-item .nav-label {min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+    .sidebar-footer {padding-inline:6px}
+    .sidebar-user-card {padding-inline:6px;gap:7px}
+  }
+}
+html[data-mode] #app .settings-page {
+  .settings-tabs .tab-btn.active {color:color-mix(in srgb,var(--primary) 54%,var(--text-primary))}
+  // Leave room for the fixed close target when the body scrollbar is hidden.
+  @media (min-width:961px) {
+    .settings-body {padding-right:clamp(48px,4vw,52px)}
+    .settings-header {right:11px;top:14px}
   }
 }

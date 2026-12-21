@@ -1,6 +1,8 @@
 .settings-modal-overlay {
   position: fixed;
-  inset: 0;
+  inset: 40px 0 0;
+  padding: 14px;
+  box-sizing: border-box;
   z-index: 2050;
   display: flex;
   align-items: center;
@@ -27,7 +29,7 @@
   position: relative;
   display: flex;
   width: min(1000px, calc(100vw - 40px));
-  height: min(760px, calc(100vh - 40px));
+  height: min(760px, 100%);
   max-height: 100%;
   background: var(--bg-primary);
   border-radius: 12px;

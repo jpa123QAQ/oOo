@@ -48,13 +48,24 @@ function sameSession(previous: ChatSession, next: ChatSession): boolean {
 /** Keep unchanged rows and arrays stable across IPC refreshes, in incoming order. */
 export function reconcileLiveSessions(current: ChatSession[], incoming: ChatSession[]): ChatSession[] {
   if (current === incoming) return current
-  const previous = new Map(current.map(session => [session.username, session]))
-  let unchanged = current.length === incoming.length
-  const result = incoming.map((session, index) => {
-    const old = previous.get(session.username)
+  if (!current.length) return incoming.length ? incoming : current
+  // Most refreshes keep the order. Allocate the lookup only after a move,
+  // and copy the output only from the first changed row onwards.
+  let previous: Map<string, ChatSession> | undefined
+  let result: ChatSession[] | undefined
+  for (let i = 0; i < incoming.length; i++) {
+    const session = incoming[i]
+    let old: ChatSession | undefined = current[i]
+    if (old?.username !== session.username) {
+      if (!previous) {
+        previous = new Map()
+        for (const row of current) previous.set(row.username, row)
+      }
+      old = previous.get(session.username)
+    }
     const row = old && sameSession(old, session) ? old : session
-    if (row !== current[index]) unchanged = false
-    return row
-  })
-  return unchanged ? current : result
+    if (!result && row !== current[i]) result = current.slice(0, i)
+    if (result) result.push(row)
+  }
+  return result ?? (current.length === incoming.length ? current : current.slice(0, incoming.length))
 }
