@@ -168,3 +168,21 @@ for (const id of notificationStyles.filter(id=>id!=='ink')) test(id+': foregroun
     }
   }
 })
+
+test('only complex backgrounds need the local text cushion, reflections use the existing scene sample', () => {
+  const {make,vars,writes}=glassMaterial()
+  for (const skin of ['liquid','crystal']) {
+    const engine = make(notificationMaterials[skin])
+    const uniform = {mean:[25,28,50],darkTail:20,lightTail:45}
+    const mixed = {mean:[25,28,50],darkTail:10,lightTail:240}
+    engine.apply({card:uniform,title:uniform,body:uniform})
+    assert.equal(vars.get('--noti-body-soften'),'transparent')
+    assert.match(vars.get('--noti-environment'),/^rgb\(/)
+    const count=writes.length
+    engine.apply({card:uniform,title:uniform,body:uniform})
+    assert.equal(writes.length,count)
+    for (let pass=0; pass<3;pass++) engine.apply({card:uniform,title:uniform,body:mixed})
+    assert.equal(vars.get('--noti-header-soften'),'transparent')
+    assert.match(vars.get('--noti-body-soften'),/^rgba\(/)
+  }
+})

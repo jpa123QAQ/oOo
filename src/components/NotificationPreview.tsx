@@ -8,13 +8,42 @@ import {
 import { NotificationToast, type NotificationData } from './NotificationToast'
 import './NotificationPreview.scss'
 
-const scenes = ['流云', '远山', '霞光'] as const
+const scenes = ['流云', '远山', '霞光', '流光'] as const
 
 function PreviewBackdrop({ scene }: { scene: number }) {
   if (scene === 0) return <>
     <div className="notification-preview-orb one" />
     <div className="notification-preview-orb two" />
   </>
+  if (scene === 3) return <svg className="notification-silk" viewBox="0 0 640 224"
+    preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="ribbon-sky" x2=".85" y2=".6">
+        <stop stopColor="var(--silk-blue)"/><stop offset=".61" stopColor="var(--silk-night)"/>
+        <stop offset="1" stopColor="var(--silk-violet)"/>
+      </linearGradient>
+      <linearGradient id="ribbon-crest" x1="0" y1=".2" x2=".94" y2=".52">
+        <stop stopColor="#94feff"/><stop offset=".28" stopColor="#629cff"/>
+        <stop offset=".56" stopColor="#b2aaff"/><stop offset=".85" stopColor="#ffb19d"/>
+        <stop offset="1" stopColor="#fff4c6"/>
+      </linearGradient>
+      <linearGradient id="ribbon-light" x2=".04" y2=".8">
+        <stop stopColor="#fff5d0" stopOpacity=".9" /><stop offset=".5" stopColor="#f595a9" stopOpacity=".38" />
+        <stop offset="1" stopColor="#9c9eff" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+    <path fill="url(#ribbon-sky)" d="M0 0h640v224H0z"/>
+    <path d="M-6 198C159 232 306 -27 650 73V240H-6Z" fill="url(#ribbon-light)" opacity=".54"/>
+    <g fill="none" stroke="url(#ribbon-crest)">
+      {Array.from({length: 44}, (_, i) => {
+        const n = i / 43
+        return <path key={i} strokeWidth={i === 0 ? 1.6 : .8} opacity={.92 - .8 * Math.sqrt(n)}
+          d={`M-10 ${198 - 179*n} C159 ${232 - 116*n} 306 ${-27 + 360*n} 650 ${73 - 68*n}`} />
+      })}
+    </g>
+    <path d="M-4 206C220 216 456 -101 657 112V238H-4Z" fill="url(#ribbon-sky)" opacity=".42"/>
+    <path d="M-4 206C220 216 456 -101 657 112" stroke="#fff8ef" fill="none" opacity=".48" />
+  </svg>
   if (scene === 2) return <div className="notification-dusk" aria-hidden="true" />
   return <svg className="notification-hills" viewBox="0 0 640 224" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>

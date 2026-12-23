@@ -267,6 +267,8 @@ class WeChatConnection:
         import uiautomation as auto
         if not isinstance(chat, str) or not chat.strip() or len(chat) > 256:
             raise ValueError('会话名称无效。')
+        canvas_hint = ((self.client_pid, self.client_hwnd)
+                       if allow_select and self.canvas and self.mode == 'direct' and self.chat == chat else None)
         self.chat, self.client_pid, self.client_hwnd, self.mode = chat, None, None, None
         self.canvas = False
         window = self.window(auto)
@@ -276,6 +278,18 @@ class WeChatConnection:
             if restored:
                 window = self.window(auto)
             require_client_window(window)
+            # A prior match only selects the first verification method. Still
+            # inspect a new frame and never search, type or click in this probe.
+            if (canvas_hint == (window.ProcessId, window.NativeWindowHandle) and not restored
+                    and re.fullmatch(r'Qt[0-9]+QWindowIcon', str(window.ClassName))):
+                try:
+                    self.visual_action(window, foreground, allow_switch=False)
+                except ClientUnavailable:
+                    pass  # fall back to normal discovery without a draft
+                else:
+                    assert_foreground(foreground)
+                    self.canvas, self.mode = True, 'direct'
+                    return '已核对微信当前聊天，可后台发送。'
             try:
                 _, button = self.locate(window, chat, foreground, allow_select)
                 direct = button_action(button) is not None
@@ -391,7 +405,8 @@ class WeChatConnection:
                 if text and matches >= 2:
                     raise SubmissionNotAttempted('微信发送按钮未就绪，未提交。请核对微信中的草稿。')
                 raise ValueError('微信输入框未能确认当前草稿状态。')
-            time.sleep(DRAFT_CHECK_INTERVAL)
+            # Keep both independent reads, poll sooner after a first match.
+            time.sleep(.014 if matches == 1 else DRAFT_CHECK_INTERVAL)
 
     def send(self, text, attachment=None, *, confirm=False):
         previous, self.confirmation = self.confirmation, None

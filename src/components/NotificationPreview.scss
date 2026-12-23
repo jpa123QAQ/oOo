@@ -283,3 +283,36 @@ html[data-mode] .settings-page .notification-materials button.material-option {
   .material-specimen {max-width:112px}
 }
 .notification-preview-error {color:var(--danger-color,#ca5555);font-size:12px;margin:14px 0 0}
+
+.notification-silk {
+  --silk-blue:#5da7d5;
+  --silk-night:#e5eaff;
+  --silk-violet:#da91a7;
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+  [data-mode=dark] & {
+    --silk-blue:#114069;
+    --silk-night:#10132c;
+    --silk-violet:#542249;
+  }
+}
+
+// The filament crossing the text is locally diffused. Let the bevel keep
+// the full color and contrast of the outer fibers.
+[data-mode=dark] .notification-preview-scene[data-scene="3"] .notification-demo-static
+.notification-toast-container:is([data-notification-style=liquid],[data-notification-style=crystal])
+.liquid-glass:not(.liquid-glass-disabled) {
+  --liquid-glass-tint:radial-gradient(ellipse 42% 60% at 37% 50%,#0b14357a,transparent),
+    radial-gradient(ellipse 22% 53% at 87% 37%,#0d123955,transparent),#12133312;
+}
+
+[data-mode=dark] .notification-preview-scene .notification-demo-static
+.notification-toast-container:is([data-notification-style=liquid],[data-notification-style=crystal]) {
+  .glass-optical-surface {
+    --type-light:radial-gradient(ellipse 53% 50% at 57% 45%,#07163152 48%,transparent 97%);
+  }
+  .liquid-glass:not(.liquid-glass-disabled) { --noti-title-tertiary:#f6f9ff; }
+}

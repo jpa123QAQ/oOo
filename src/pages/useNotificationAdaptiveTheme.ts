@@ -88,6 +88,7 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const clamp255 = (v: number) => Math.min(255, Math.max(0, v))
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const lerpRgb = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
+const quantizeLight = (v: number) => clamp255(Math.round(v / 16) * 16)
 const gammaLuma = (c: RGB) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 
 const channelLinear = (v: number) => {
@@ -270,12 +271,26 @@ export function createAdaptiveThemeEngine(material: NotificationMaterial = notif
             ? `0 0 2px rgba(255, 255, 255, ${(0.35 + 0.55 * tone.deficit).toFixed(2)})`
             : `0 1px 3px rgba(0, 0, 0, ${(0.4 + 0.4 * tone.deficit).toFixed(2)})`
 
+    // Locally compensate only the high-contrast parts of a busy background.
+    // Quantize in 4% steps so tiny changes don't repaint the entire glass.
+    const cushion = (tone: BandTone) => {
+        const alpha = Math.round(tone.deficit * 15) / 25
+        return alpha ? cssRgba(tone.polarity === 'light' ? DARK_VEIL : WHITE_VEIL, alpha) : 'transparent'
+    }
+
     return {
         /** 输入三区域原始统计（title/body 缺省时退回整卡），刷新全部 --noti-* 变量 */
         apply(raw: { card: BandSample | null; title?: BandSample | null; body?: BandSample | null }) {
             const cardSample = smooth('card', raw.card)
             if (!cardSample) return
 
+            // Reuse the existing smoothed average. Quantization avoids style
+            // invalidation for imperceptible color changes on a moving scene.
+            if (material.cut) {
+                const [r, g, b] = cardSample.mean
+                const scene: RGB = [quantizeLight(r), quantizeLight(g), quantizeLight(b)]
+                setVar('--noti-environment', cssRgb(lerpRgb(scene, [220, 235, 255], .54)))
+            }
             const veil = resolveVeil(cardSample.mean)
             setVar('--noti-tint', cssRgba(veil.color, veil.alpha))
             setVar('--noti-shadow', veil.color === WHITE_VEIL ? SHADOW_ON_LIGHT : SHADOW_ON_DARK)
@@ -287,12 +302,19 @@ export function createAdaptiveThemeEngine(material: NotificationMaterial = notif
             setVar('--noti-title-color', cssRgb(title.color))
             setVar('--noti-title-halo', haloFor(title))
             const tertiaryAnchor = ANCHORS.tertiary[title.polarity]
-            setVar('--noti-title-tertiary', cssRgb(lerpRgb(tertiaryAnchor.relaxed, tertiaryAnchor.strong, title.t)))
+            const timeColor = lerpRgb(tertiaryAnchor.relaxed, tertiaryAnchor.strong, title.t)
+            setVar('--noti-title-tertiary', cssRgb(material.cut
+                ? lerpRgb(timeColor, title.color, .45 + .55 * title.deficit)
+                : timeColor))
             setVar('--noti-close-hover-bg', title.polarity === 'dark' ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.14)')
 
             const body = resolveBand('body', bodySample, veil)
             setVar('--noti-body-color', cssRgb(body.color))
             setVar('--noti-body-halo', haloFor(body))
+            if (material.cut) {
+                setVar('--noti-header-soften', cushion(title))
+                setVar('--noti-body-soften', cushion(body))
+            }
         }
     }
 }

@@ -14,6 +14,7 @@
 //   均匀平移场景，用块匹配估计背景运动矢量，把采样窗口向运动方向外推一个
 //   延迟量，折射内容与真实位置的感知滞后可从 ~70ms 压到接近零；
 //   不可预测运动（旋转/局部变化）由置信门控自动退回普通滞后表现
+import type { OpticalField } from './opticalField'
 import { createGlassMotionEstimator, MOTION_GRID_W, MOTION_GRID_H } from './glassMotionEstimator'
 
 const BLUR_MARGIN = 40
@@ -26,6 +27,7 @@ const IDLE_DECAY_DELAY = 90
 
 export interface GlassStreamRendererOptions {
     canvas: HTMLCanvasElement
+    field?: OpticalField | null
     /** 渲染器独占的视频轨（调用方负责 clone），dispose 时停止 */
     track: MediaStreamTrack
     /** 玻璃 CSS 尺寸与圆角 */
@@ -78,6 +80,8 @@ void main() {
 const LENS_FRAG = `#version 300 es
 precision highp float;
 uniform sampler2D uBlurTex;
+uniform sampler2D uRays;
+uniform float uRayScale;
 uniform vec2 uGlassSize;   // CSS px
 uniform float uDpr;
 uniform float uRadius;
@@ -122,7 +126,10 @@ void main() {
   vec2 nrm = vec2(0.0);
   float bump = 0.0;
   float edgeW = 0.0;
-  if (depth > 0.0 && depth < uBezel) {
+  if (uRayScale > 0.0) {
+    vec2 encoded = texture(uRays, css / uGlassSize).rg;
+    disp = (encoded - 0.5) * (2.0 * uRayScale * uDispFactor);
+  } else if (depth > 0.0 && depth < uBezel) {
     vec2 q = abs(p) - halfSize + r;
     vec2 qs = softClamp(q, max(r * 0.8, 1.0));
     nrm = (qs / max(length(qs), 1e-4)) * sign(p + vec2(1e-6));
@@ -139,7 +146,13 @@ void main() {
   // 色散：与 GlassFilter 相同的 RGB 位移递减（R 全量、G/B 递减）
   vec3 c;
   float dispLen2 = dot(disp, disp);
-  if (dispLen2 > 0.25) {
+  if (uRayScale > 0.0 && dispLen2 > 0.25) {
+    // The prefiltered desktop already smooths sub-pixel detail. Do not
+    // average across neighboring prism planes with the old radial kernel.
+    c = vec3(texture(uBlurTex, toBlurUV(css + disp)).r,
+             texture(uBlurTex, toBlurUV(css + disp * (1.0 - uAberration * 0.05))).g,
+             texture(uBlurTex, toBlurUV(css + disp * (1.0 - uAberration * 0.1))).b);
+  } else if (dispLen2 > 0.25) {
     vec2 tangent = vec2(nrm.y, -nrm.x) * sqrt(dispLen2);
     float rs = 0.05 + 0.10 * bump;
     float radial[5]; radial[0] = 1.0 - 2.0 * rs; radial[1] = 1.0 - rs; radial[2] = 1.0; radial[3] = 1.0 + rs; radial[4] = 1.0 + 2.0 * rs;
@@ -237,6 +250,22 @@ export function createGlassStreamRenderer(options: GlassStreamRendererOptions): 
     const blurW = Math.max(1, Math.ceil((options.width + BLUR_MARGIN * 2) / 2))
     const blurH = Math.max(1, Math.ceil((options.height + BLUR_MARGIN * 2) / 2))
 
+    // A small immutable texture. Never upload or read back rays per frame.
+    const field = options.field
+    const rayTex = field && gl.createTexture()
+    if (field && rayTex) {
+        gl.activeTexture(gl.TEXTURE1)
+        gl.bindTexture(gl.TEXTURE_2D, rayTex)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, field.w, field.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, field.rays)
+        gl.useProgram(lensProgram)
+        gl.uniform1i(gl.getUniformLocation(lensProgram, 'uRays'), 1)
+        gl.uniform1f(gl.getUniformLocation(lensProgram, 'uRayScale'), field.scale)
+        gl.activeTexture(gl.TEXTURE0)
+    }
     const screenTex = gl.createTexture()
     const makeTarget = () => {
         const tex = gl.createTexture()
@@ -498,6 +527,7 @@ export function createGlassStreamRenderer(options: GlassStreamRendererOptions): 
             stopPump()
             video.srcObject = null
             track.stop()
+            if (rayTex) gl.deleteTexture(rayTex)
             gl.deleteTexture(screenTex)
             gl.deleteTexture(targetA.tex)
             gl.deleteTexture(targetB.tex)

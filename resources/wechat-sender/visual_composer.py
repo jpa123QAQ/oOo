@@ -745,14 +745,21 @@ class CanvasComposer:
         image = initial if initial is not None else self.inspect()
         self.require_empty(image)
         self.click(self.frame.input_point)
-        time.sleep(.10)
+        # Let Qt process the focus click. A recognized insertion caret on an
+        # otherwise empty frame signals readiness. When the caret is hidden,
+        # require a second fresh, verified empty frame before writing.
+        time.sleep(.032)
         image = self.inspect()
         self.require_empty(image)
+        draft = self.frame.draft(image)
+        if without_caret(draft, self.scale) is draft:
+            time.sleep(.018)
+            self.require_empty(self.inspect())
         for ch in text:
             self.post(0x0102, ord(ch), 1)  # WM_CHAR, never a submit key
         self.typed = True
         deadline = time.monotonic() + 1.2
-        delay = .024
+        delay = .014
         while True:
             time.sleep(delay)
             new = self.inspect(check_button=False)
@@ -814,7 +821,7 @@ class CanvasComposer:
             self.submission_started = True
             self.click(frame.send_point)
             deadline = time.monotonic() + 4.5
-            delay = .036
+            delay = .016
             while time.monotonic() < deadline:
                 time.sleep(delay)
                 delay = min(.12, delay * 1.8)

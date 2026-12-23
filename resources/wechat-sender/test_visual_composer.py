@@ -130,6 +130,24 @@ class VisualComposerTests(unittest.TestCase):
         self.app.require_empty(self.caret)
         self.app.inspect.assert_called_once()
 
+    def test_late_draft_after_focus_stops_before_typing(self):
+        self.app.inspect = Mock(side_effect=[self.clear, self.typed])
+        self.app.post = Mock()
+        with self.assertRaises(vc.VisualUnavailable):
+            self.app.prepare('demo', initial=self.clear)
+        self.app.post.assert_not_called()
+        self.app.click.assert_called_once_with(self.frame.input_point)
+
+    def test_focused_caret_only_allows_fast_path_after_empty_check(self):
+        focus = self.clear.copy()
+        ImageDraw.Draw(focus).rectangle((314, 380, 315, 397), fill=(0,163,97))
+        self.app.inspect = Mock(side_effect=[focus, self.typed])
+        self.app.post = Mock()
+        with patch.object(vc, 'matches_text', return_value=True):
+            self.assertIs(self.app.prepare('demo', initial=self.clear), self.typed)
+        self.assertEqual(self.app.post.call_count, 4)
+        self.app.click.assert_called_once_with(self.frame.input_point)
+
     def test_occupied_draft_is_preserved(self):
         self.app.inspect = Mock(return_value=self.typed)
         with self.assertRaises(vc.VisualUnavailable):

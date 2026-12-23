@@ -40,6 +40,23 @@ class SenderTests(unittest.TestCase):
         self.connection.locate = Mock(return_value=(self.editor, self.button))
         self.connection.controls = Mock(return_value=(self.editor, self.button))
 
+    def test_repeat_canvas_connection_requires_new_read_only_proof(self):
+        self.window.ClassName = 'Qt5QWindowIcon'
+        c = self.connection
+        c.mode, c.canvas = 'direct', True
+        c.visual_action = Mock()
+        c.connect(c.chat, True)
+        c.visual_action.assert_called_once_with(self.window,9,allow_switch=False)
+        c.locate.assert_not_called()
+        c.visual_action.side_effect = ClientUnavailable('conversation-mismatch','mismatch')
+        c.connect(c.chat, True)
+        c.locate.assert_called_once()
+        self.assertFalse(c.canvas)
+        c.canvas = True
+        c.connect('different',True)
+        self.assertEqual(c.visual_action.call_count,2)
+        self.invoke.assert_not_called()
+
     def test_matching_draft_confirmation_is_explicit_bound_and_single_use(self):
         from windows_sender import MatchingDraft
         self.value.Value = '6767676767'

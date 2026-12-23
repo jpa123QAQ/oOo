@@ -1,3 +1,5 @@
+import type { OpticalCut } from './opticalField'
+
 // The same optical parameters drive the app preview, native panel and both
 // streaming renderers. All lengths are CSS pixels at the default strength.
 export const notificationStyles = ['liquid', 'frost', 'crystal', 'pearl', 'aurora', 'ink'] as const
@@ -13,6 +15,7 @@ type Optics = {
 export type NotificationMaterial = Readonly<{
   name: string
   description: string
+  cut?: OpticalCut
   sceneBlur: number
   optics: Readonly<Optics>
   veil: readonly [number, number] // minimum opacity on light and dark scenes
@@ -20,16 +23,16 @@ export type NotificationMaterial = Readonly<{
 
 export const notificationMaterials: Record<NotificationStyle, NotificationMaterial> = {
   liquid: {
-    name: '液态玻璃', description: '清透的弧面，边缘高光随指针流动。', sceneBlur: 1, veil: [.045, .055],
-    optics: { cornerRadius: 24, displacementScale: 70, aberrationIntensity: .7, saturation: 114, blurSigma: 2 }
+    name: '液态玻璃', description: '柔润的弧面，光线沿边缘流转。', cut: 'meniscus', sceneBlur: .8, veil: [.045, .055],
+    optics: { cornerRadius: 24, displacementScale: 78, aberrationIntensity: .82, saturation: 111, blurSigma: 1.6 }
   },
   frost: {
     name: '毛玻璃', description: '柔化背景细节，让文字更醒目。', sceneBlur: 17, veil: [.43, .46],
     optics: { cornerRadius: 21, displacementScale: 0, aberrationIntensity: 0, saturation: 128, blurSigma: 9 }
   },
   crystal: {
-    name: '晶体', description: '冷调切面，在转角处折出细微的彩光。', sceneBlur: .55, veil: [.065, .085],
-    optics: { cornerRadius: 17, displacementScale: 66, aberrationIntensity: 2.8, saturation: 121, blurSigma: 1.6 }
+    name: '晶体', description: '通透的多面切割，转角折出细微的棱彩。', cut: 'faceted', sceneBlur: .45, veil: [.05, .065],
+    optics: { cornerRadius: 17, displacementScale: 81, aberrationIntensity: 2.25, saturation: 116, blurSigma: 1.2 }
   },
   pearl: {
     name: '珍珠', description: '温润的珠光，随明暗切换为象牙白或烟紫色。', sceneBlur: 12, veil: [.48, .52],

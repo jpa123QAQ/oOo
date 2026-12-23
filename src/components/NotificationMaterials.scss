@@ -87,30 +87,87 @@
   }
 }
 
-// A thin prism around a clear center. Only the perimeter receives facets.
+// The moving reflection is intentionally independent of the static cut.
+// Only the inner arc picks up color from the scene, never the text.
+.notification-toast-container:is([data-notification-style=liquid],[data-notification-style=crystal]) .glass-optical-surface {
+  --return-color: var(--noti-environment, #c4dcff);
+  --type-light:
+    radial-gradient(ellipse 54% 34% at 57% 33%,var(--noti-header-soften,transparent) 47%,transparent 93%),
+    radial-gradient(ellipse 51% 39% at 56% 66%,var(--noti-body-soften,transparent) 50%,transparent 91%);
+  &::before {
+    padding:6px;
+    mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    mask-composite:exclude;
+    background:
+      radial-gradient(ellipse 8% 28% at 5% 8%, #fff 3%,#d3f7ff88 20%,transparent 69%),
+      radial-gradient(ellipse 8% 27% at 95% 93%, #fff 4%,#fffcfa80 23%,transparent 76%),
+      linear-gradient(var(--rim-angle),#e6f3ff52,transparent 9% 89%,#ecdaff3b);
+  }
+  .optical-relief {
+    position:absolute;
+    width:100%;
+    height:100%;
+    inset:0;
+    pointer-events:none;
+  }
+  .fluid-light {
+    padding:12px;
+    mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    mask-composite:exclude;
+    background:
+      radial-gradient(ellipse 19% 26% at var(--specular-x) var(--specular-y),#ffffff94,transparent 85%),
+      radial-gradient(ellipse 22% 24% at var(--bounce-x) var(--bounce-y),var(--return-color),transparent 87%);
+    opacity:calc(.58 * var(--rim-strength));
+  }
+  .glass-edge-reflection {
+    background:
+      radial-gradient(ellipse 19% 80% at var(--specular-x) var(--specular-y),white 0 8%,#fff9 32%,transparent 86%),
+      radial-gradient(ellipse 17% 66% at var(--bounce-x) var(--bounce-y),#fff,transparent),
+      linear-gradient(var(--rim-angle),#fff1,#fffe 6%,#fff2 17%,transparent 33% 60%,#fff2 79%,#fffc 95%,#fff3);
+    opacity:.88;
+  }
+  .glass-caustic {
+    inset:1.2px;
+    padding:4.3px;
+    background:
+      radial-gradient(ellipse 10% 42% at var(--specular-x) var(--specular-y),#fff,color-mix(in srgb,var(--return-color) 37%,transparent) 35%,transparent 75%),
+      radial-gradient(ellipse 15% 41% at var(--bounce-x) var(--bounce-y),#ffffffdb,transparent 57%);
+    opacity:calc(.18 + .67 * var(--rim-strength));
+  }
+  &::after {
+    background:var(--type-light),linear-gradient(175deg,#ffffff13,transparent 39% 79%,#f6fbff0e);
+    box-shadow:inset 0 -2px 3px -2px #14284866;
+  }
+}
+
 .notification-toast-container[data-notification-style=crystal] {
-  .notification-avatar { border-radius: 11px; }
+  .notification-avatar { border-radius:11px; }
   .glass-optical-surface {
-    .glass-caustic, .glass-edge-depth { display: none; }
-    .glass-edge-reflection {
-      background: linear-gradient(var(--rim-angle), #fff 4%, #b1e5ff 12%, #ffffff38 23%, #f6eaffaf 46%, #fff 51%, #fff5 62%, #badeff 80%, #fff);
-    }
+    .glass-edge-reflection { opacity:.83; }
+    .optical-relief { opacity:.93; }
     &::before {
-      padding: 6px;
-      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      mask-composite: exclude;
+      padding:7px;
       background:
-        radial-gradient(ellipse 14% 48% at var(--specular-x) var(--specular-y),white,#d1f7ffb5 16%,transparent 75%),
-        radial-gradient(ellipse 16% 54% at var(--bounce-x) var(--bounce-y),#fff,#efdeff99 26%,transparent 83%),
-        conic-gradient(from -36deg at 12% 23%,#fff6 0 11%,#fff1 11% 37%,#0f346228 37% 43%,#a5e4ff57 43% 50%,#ffffff12 50% 75%,#e4f9ffad 75% 79%,#c6bbff66 79% 92%,#fff4 92%),
-        linear-gradient(120deg,#effcff6e,transparent 11% 83%,#feecff 87%,#adc6f467 91%,#c6e9ffbf 95%,#5143a333 95%);
-      opacity: .84;
+        linear-gradient(calc(var(--rim-angle) - 21deg),transparent 5%,#a9eaff3d 8%,#fff9 12%,#fff2 12.3%,transparent 19%),
+        linear-gradient(calc(var(--rim-angle) - 14deg),transparent 68%,#b8deff22 81%,#fff9 86%,#ffdcf647 86.3%,transparent 92%);
+    }
+    .glass-caustic {
+      inset:0;
+      padding:8px;
+      background:
+        conic-gradient(from -38deg at 3% 12%,#ffd4f75c,white 9deg,#b8e6ff99 31deg,transparent 36deg 295deg, #b0f0ff6b 351deg, #ffd4f75c),
+        conic-gradient(from 114deg at 97% 88%,#c7edff5c,white 9deg,#f5e7ff99 37deg,transparent 42deg 290deg,#b0f0ff6b 351deg,#c7edff5c);
+    }
+    .fluid-light {
+      padding:10px;
+      background:
+        radial-gradient(ellipse 7% 65% at var(--specular-x) var(--specular-y),#fff 4%,#c9eeff8f 26%,transparent),
+        radial-gradient(ellipse 14% 52% at var(--bounce-x) var(--bounce-y),#fff,var(--return-color) 18%,transparent 85%);
+      opacity:calc(.77 * var(--rim-strength));
     }
     &::after {
-      background:
-        linear-gradient(133deg, #cef5ff50,transparent 18% 76%,#cff2ff18 76.3%,transparent 89%,#c7b1ff47),
-        linear-gradient(38deg,transparent 70%,#b7deff1a 70.3%,#fff2 80%,#fff0 80.2%);
-      box-shadow: inset 0 0 0 1px #fff7, inset 0 -3px 5px -3px #5e93b796;
+      background:var(--type-light),linear-gradient(118deg,#ebfbff26,transparent 22% 79%,#e7deff1f);
+      box-shadow:inset 0 1px 1px #ffffff61,inset 0 -1px 2px #28476b45;
     }
   }
 }

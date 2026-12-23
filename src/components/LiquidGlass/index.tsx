@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { drawField, getOpticalField, svgDisplacement, type OpticalCut } from './opticalField'
 import GlassFilter from './GlassFilter'
 import { generateLensDisplacementMap } from './lensDisplacementMap'
 import { createGlassStreamRenderer } from './glassStreamRenderer'
@@ -67,6 +68,7 @@ export interface LiquidGlassProps {
     blurRadius?: number
     /** Override the theme profile for a physically consistent notification rim. */
     lensProfile?: 'liquid' | 'lens'
+    opticalCut?: OpticalCut
     /** 背景饱和度百分比 */
     saturation?: number
     /** 边缘色散强度 */
@@ -116,6 +118,7 @@ export default function LiquidGlass({
     blurAmount = 0.0625,
     blurRadius,
     lensProfile,
+    opticalCut,
     saturation = 140,
     aberrationIntensity = 2,
     elasticity = 0,
@@ -142,7 +145,8 @@ export default function LiquidGlass({
 
     const [isHovered, setIsHovered] = useState(false)
     const [isActive, setIsActive] = useState(false)
-    const [glassSize, setGlassSize] = useState({ width: 270, height: 69 })
+    // Do not rasterize a guessed 270px plate before measuring a new toast.
+    const [glassSize, setGlassSize] = useState({ width: opticalCut ? 0 : 270, height: 69 })
     const [anchor, setAnchor] = useState({ x: 0, y: 0 })
     const [mouse, setMouse] = useState<MouseState>(IDLE_MOUSE)
     const videoRef = useRef<HTMLVideoElement>(null)
@@ -151,13 +155,25 @@ export default function LiquidGlass({
     const [streamLive, setStreamLive] = useState(false)
     // WebGL 渲染器初始化失败时回退 <video> + SVG 滤镜管线
     const [glFailed, setGlFailed] = useState(false)
-    const useGlPipeline = glassEnabled && Boolean(backdropStream && backdropImage) && !glFailed && !nativeBackdrop
+    const measured = glassSize.width > 0 && glassSize.height > 0
+    const useGlPipeline = glassEnabled && measured && Boolean(backdropStream && backdropImage) && !glFailed && !nativeBackdrop
 
-    // 透镜位移贴图按实际尺寸生成（中心零位移、边缘弯曲）；
-    // WebGL 流管线在着色器内解析求值同一几何，无需贴图；原生模式折射在原生面板完成
+    // Native panels handle transmission themselves. The matching rim is
+    // drawn once above all backdrops, including the cold-start fallback.
+    const reflectionRef = useRef<HTMLCanvasElement>(null)
+    const field = useMemo(() => glassEnabled && opticalCut
+        ? getOpticalField(glassSize.width, glassSize.height, cornerRadius, opticalCut) : null,
+        [glassEnabled, opticalCut, glassSize.width, glassSize.height, cornerRadius])
+    useLayoutEffect(() => {
+        if (field && reflectionRef.current) drawField(reflectionRef.current, field, 'rim')
+    }, [field, surfaceHighlight])
     const lensMap = useMemo(
-        () => (!glassEnabled || useGlPipeline || nativeBackdrop || displacementScale === 0 ? null : generateLensDisplacementMap(glassSize.width, glassSize.height, cornerRadius, profile)),
-        [glassEnabled, useGlPipeline, nativeBackdrop, glassSize.width, glassSize.height, cornerRadius, profile, displacementScale]
+        () => {
+            if (!glassEnabled || useGlPipeline || nativeBackdrop || displacementScale === 0 || !glassSize.width) return null
+            if (field) return svgDisplacement(field)
+            return generateLensDisplacementMap(glassSize.width, glassSize.height, cornerRadius, profile)
+        },
+        [glassEnabled, useGlPipeline, nativeBackdrop, glassSize.width, glassSize.height, cornerRadius, profile, displacementScale, field]
     )
     // 贴图生成失败时跳过位移滤镜（模糊和材质层仍然生效）
     const refractionFilter = lensMap?.url ? `url(#${filterId})` : undefined
@@ -177,6 +193,7 @@ export default function LiquidGlass({
         const renderer = createGlassStreamRenderer({
             canvas,
             track: track.clone(),
+            field,
             width: glassSize.width,
             height: glassSize.height,
             cornerRadius,
@@ -206,14 +223,14 @@ export default function LiquidGlass({
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
-        useGlPipeline, backdropStream, glassSize.width, glassSize.height, cornerRadius,
+        useGlPipeline, backdropStream, field, glassSize.width, glassSize.height, cornerRadius,
         backdropImage?.screenX, backdropImage?.screenY, backdropImage?.width, backdropImage?.height,
         anchor.x, anchor.y, displacementScale, aberrationIntensity, saturation, effectiveBlur
     ])
 
     // 回退管线：<video> 承载流，CSS/SVG 滤镜加工
     useEffect(() => {
-        if (useGlPipeline || !glassEnabled) return
+        if (useGlPipeline || !glassEnabled || !measured) return
         const video = videoRef.current
         if (!video || !backdropStream) return
         let cancelled = false
@@ -229,10 +246,10 @@ export default function LiquidGlass({
             video.srcObject = null
             setStreamLive(false)
         }
-    }, [useGlPipeline, backdropStream, glassEnabled])
+    }, [useGlPipeline, backdropStream, glassEnabled, measured])
 
-    // 跟踪自身尺寸与页面内布局位置，供 SVG 滤镜和快照对齐使用
-    useEffect(() => {
+    // Measure before the first paint so a cut never flashes at the wrong width.
+    useLayoutEffect(() => {
         if (!glassEnabled) return
         const el = rootRef.current
         if (!el) return
@@ -475,7 +492,7 @@ export default function LiquidGlass({
             {surfaceHighlight && <span className="glass-optical-surface" aria-hidden="true"
                 style={{ ...overlayBase, '--optical-radius': cornerRadius + 'px' } as CSSProperties}>
                 <i className="fluid-light" />
-                <i className="glass-edge-depth" />
+                {field ? <canvas ref={reflectionRef} className="optical-relief" /> : <i className="glass-edge-depth" />}
                 <i className="glass-caustic" />
                 <i className="glass-edge-reflection" />
             </span>}

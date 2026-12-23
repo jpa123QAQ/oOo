@@ -128,6 +128,7 @@ export function NotificationToast({
                 opaque={skin === 'ink'}
                 padding="14px 16px"
                 lensProfile="lens"
+                opticalCut={material.cut}
                 blurRadius={scenePreview ? material.sceneBlur : preview ? Math.max(7, material.sceneBlur) : optics.blurSigma * 2}
                 saturation={optics.saturation}
                 displacementScale={optics.displacementScale}
