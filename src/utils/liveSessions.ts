@@ -69,3 +69,13 @@ export function reconcileLiveSessions(current: ChatSession[], incoming: ChatSess
   }
   return result ?? (current.length === incoming.length ? current : current.slice(0, incoming.length))
 }
+
+/** Status hydration follows the list request. Keep a known value until an
+ * explicit update arrives, including an explicit false. */
+export function mergeSessionStatus(previous: ChatSession, next: ChatSession): ChatSession {
+  const isMuted = next.isMuted ?? previous.isMuted
+  const isFolded = next.isFolded ?? previous.isFolded
+  const merged = isMuted === next.isMuted && isFolded === next.isFolded
+    ? next : { ...next, isMuted, isFolded }
+  return sameSession(previous, merged) ? previous : merged
+}

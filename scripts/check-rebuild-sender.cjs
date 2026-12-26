@@ -321,3 +321,42 @@ test('sending during focus check retains the helper and revalidates before send'
   assert.equal(opens,1);assert.equal(closed,0)
   t.coordinator.close()
 })
+
+test('a same-name contact outside the session list stops selection before opening a helper',async()=>{
+  const t=setup({sessions:async()=>[{username:'friend',displayName:'模拟',ambiguous:true}]})
+  const result=await t.coordinator.connect(1,'friend',{allowSelection:true})
+  assert.match(result.error,/同名/)
+  assert.equal(t.calls.length,0)
+  t.coordinator.close()
+})
+test('a canvas warm token still verifies the current target before a draft can be handed over',async()=>{
+  const log=[]
+  const t=setup({open:()=>({close(){},async request(method,chat,options){
+    log.push([method,chat,options?.allowSelection])
+    return method==='status'||options?.allowSelection?{success:false,reason:'conversation-mismatch'}:{success:true,canvas:true,mode:'direct'}
+  }})})
+  const c=t.coordinator
+  const cold=await c.connect(1,'friend',{allowSelection:false})
+  const active=await c.connect(1,'friend',{allowSelection:true,warmToken:cold.token})
+  assert.equal(active.reason,'conversation-mismatch')
+  assert.equal((await c.send(1,{session:'friend',token:cold.token,text:'synthetic',requestId:'one-only'})).success,false)
+  assert.deepEqual(log,[['connect','合成测试联系人',false],['status','',undefined],['connect','合成测试联系人',true]])
+  c.close()
+})
+
+test('warm verified canvas uses the original window with no selection or second submission',async()=>{
+  const methods=[]
+  const t=setup({open:()=>({close(){},async request(method){
+    methods.push(method)
+    return {success:true,mode:'direct',canvas:method==='connect'}
+  }})})
+  const c=t.coordinator
+  const initial=await c.connect(1,'friend',{allowSelection:false})
+  const next=await c.connect(1,'friend',{allowSelection:true,warmToken:initial.token})
+  assert.equal(next.canvas,true)
+  const req={session:'friend',token:next.token,text:'short',requestId:'test-000123'}
+  assert.equal((await c.send(1,req)).success,true)
+  assert.equal((await c.send(1,req)).success,false)
+  assert.deepEqual(methods,['connect','status','send'])
+  c.close()
+})

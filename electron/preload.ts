@@ -62,6 +62,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // 通知
   notification: {
+    appearance: () => ipcRenderer.invoke('notification:appearance'),
+    onStandby: (callback: (state: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, state: unknown) => callback(state)
+      ipcRenderer.on('notification:standby', listener)
+      return () => ipcRenderer.removeListener('notification:standby', listener)
+    },
+    islandShortcut: (id: string, route: string) => ipcRenderer.send('notification:islandShortcut', id, route),
+    islandExpanded: (deliveryId: string, expanded: boolean) => ipcRenderer.send('notification:islandExpanded', deliveryId, expanded),
     show: (data: any) => ipcRenderer.invoke('notification:show', data),
     close: (deliveryId?: string) => ipcRenderer.invoke('notification:close', deliveryId),
     click: (payload: any) => ipcRenderer.send('notification-clicked', payload),

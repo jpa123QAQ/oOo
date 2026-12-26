@@ -26,7 +26,8 @@ import { snsService, isVideoUrl } from './services/snsService'
 import { windowsHelloService } from './services/windowsHelloService'
 import { exportCardDiagnosticsService } from './services/exportCardDiagnosticsService'
 
-import { destroyNotificationWindow, registerNotificationHandlers, showNotification, setNotificationNavigateHandler, syncNotificationMaterial } from './windows/notificationWindow'
+import { syncIslandMusic, stopIslandMusic } from './services/islandMusic'
+import { destroyNotificationWindow, registerNotificationHandlers, showNotification, setNotificationNavigateHandler, syncNotificationMaterial, updateIslandExport } from './windows/notificationWindow'
 import { httpService } from './services/httpService'
 import { messagePushService } from './services/messagePushService'
 import { insightService } from './services/insightService'
@@ -2213,6 +2214,7 @@ function registerIpcHandlers() {
   const relayOneService = new RelayOneService(configService!)
   registerNotificationHandlers()
   ensureNotificationNavigateHandlerRegistered()
+  syncIslandMusic()
   bizService.registerHandlers()
   // 配置相关
   ipcMain.handle('config:get', async (_, key: string) => {
@@ -2231,7 +2233,10 @@ function registerIpcHandlers() {
     } else {
       result = configService?.set(key as any, value)
     }
-    if (key === 'notificationStyle' || key === 'glassEffectEnabled' || key === 'notificationEnabled') {
+    if (key === 'notificationStyle' || key === 'notificationIslandPinned' || key === 'notificationIslandMusic') {
+      syncIslandMusic()
+    }
+    if (key === 'notificationStyle' || key === 'notificationIslandPinned' || key === 'glassEffectEnabled' || key === 'notificationEnabled') {
       syncNotificationMaterial()
     }
     // Compare the normalized/decrypted value. Saving unchanged settings must
@@ -4578,6 +4583,7 @@ function registerIpcHandlers() {
     const taskId = normalizeExportTaskId(controlOptions?.taskId)
     if (taskId) exportTaskControlService.createControl(taskId, outputDir)
     if (taskId) activeExportTasks.add(taskId)
+    const islandJob = Symbol()
     const PROGRESS_FORWARD_INTERVAL_MS = 180
     let pendingProgress: ExportProgress | null = null
     let progressTimer: NodeJS.Timeout | null = null
@@ -4589,6 +4595,7 @@ function registerIpcHandlers() {
         clearTimeout(progressTimer)
         progressTimer = null
       }
+      updateIslandExport(islandJob, pendingProgress)
       if (!event.sender.isDestroyed()) {
         event.sender.send('export:progress', pendingProgress)
       }
@@ -4761,6 +4768,7 @@ function registerIpcHandlers() {
     } finally {
       if (taskId) activeExportTasks.delete(taskId)
       flushProgress()
+      updateIslandExport(islandJob, null)
       if (progressTimer) {
         clearTimeout(progressTimer)
         progressTimer = null
@@ -5794,6 +5802,7 @@ const shutdownAppServices = async (): Promise<void> => {
     // 销毁 tray 图标
     if (tray) { try { tray.destroy() } catch {} tray = null }
     // 通知窗使用 hide 而非 close，退出时主动销毁，避免残留窗口阻塞进程退出。
+    stopIslandMusic()
     destroyNotificationWindow()
     messagePushService.stop()
     insightService.stop()

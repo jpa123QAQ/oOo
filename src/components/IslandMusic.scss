@@ -1,0 +1,85 @@
+@keyframes si-pulse {0%,100%{transform:scaleY(.31)}45%{transform:scaleY(1)}}
+html body .ooo-island.si-standby {
+  --si-pink:#ff96ac;
+  .si-cover {
+    display:grid;place-items:center;border-radius:8px;overflow:hidden;flex:none;
+    background:linear-gradient(145deg,#ff9396,#d42b57 84%);color:white;width:26px;height:26px;
+    img {width:100%;height:100%;object-fit:cover}
+  }
+  &[data-music=true]:not([data-expanded=true]) {width:min(222px,100%)}
+  &[data-music=true] button.si-face {gap:11px;color:var(--si-pink)}
+  .si-mini-track {flex:1;text-align:left;font-size:13px;font-weight:570;color:white;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  .si-meter {
+    display:flex;gap:2px;align-items:center;
+    i {width:2px;height:10px;border-radius:3px;background:currentColor;animation:si-pulse .83s ease-in-out infinite}
+    i:nth-child(2) {height:16px;animation-delay:-.32s} i:nth-child(3) {height:9px;animation-delay:-.63s}
+    i:nth-child(4) {height:13px;animation-delay:-.18s} i:last-child {height:6px;animation-delay:-.46s}
+  }
+  &[data-expanded=true] .si-meter i {animation-play-state:paused}
+  .si-content button.si-jump-music {
+    top:17px;right:56px;height:33px;max-width:34%;padding:4px 9px 4px 4px;
+    span:last-child {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:12px}
+    .si-cover {width:24px;height:24px;border-radius:50%}
+  }
+  .si-music {
+    position:absolute;inset:0;animation:si-arrival .24s ease;
+    button.si-back {top:17px}
+    &[data-timeline=true] {
+      .si-track-info {top:9px;height:37px}
+      .si-track-info .si-cover {width:35px;height:35px}
+      .si-lyric {top:68px;line-height:19px}
+      .si-music-footer {bottom:13px}
+    }
+  }
+  .si-timeline {
+    position:absolute;left:20px;right:20px;top:88px;height:21px;
+    display:flex;align-items:center;gap:8px;font-size:11px;line-height:15px;color:#aaaab4;
+    span {min-width:29px;text-align:right}
+    span:last-child {text-align:left}
+    .si-progress, input[type=range] {
+      flex:1;min-width:0;width:0;
+      background:linear-gradient(to right,var(--si-pink) var(--played),#3b393e var(--played)) center / 100% 3px no-repeat;
+    }
+    .si-progress {height:3px;border-radius:3px}
+    input[type=range] {
+      appearance:none;-webkit-appearance:none;height:21px;cursor:ew-resize;
+      border:none;box-shadow:none;padding:0;margin:0;border-radius:5px;touch-action:none;
+      &::-webkit-slider-runnable-track {height:3px;background:transparent;border:0}
+      &::-webkit-slider-thumb {
+        appearance:none;-webkit-appearance:none;width:10px;height:10px;border-radius:50%;
+        margin-top:-3.5px;background:#ffeef3;box-shadow:0 0 0 1px #19191a50;transition:transform .14s;
+      }
+      &:hover::-webkit-slider-thumb, &:active::-webkit-slider-thumb {transform:scale(1.24)}
+      &:focus-visible {outline:1px solid var(--si-pink);outline-offset:1px}
+    }
+  }
+  .si-track-info {
+    position:absolute;left:59px;right:57px;top:13px;height:41px;
+    display:flex;align-items:center;gap:10px;
+    .si-cover {width:40px;height:40px;border-radius:11px}
+    >div {min-width:0}
+    b,div span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.42}
+    b {font-size:14px;color:white}
+    div span {font-size:11px;color:#b2b1bd}
+  }
+  .si-lyric {
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+    position:absolute;top:80px;transform:translateY(-50%);left:19px;right:19px;
+    font-size:14px;font-weight:580;line-height:20px;color:#fff3f6;text-align:center;
+    overflow:hidden;overflow-wrap:anywhere;
+  }
+  .si-music-footer {
+    position:absolute;display:flex;gap:6px;align-items:center;justify-content:center;left:14px;right:14px;bottom:19px;
+    input[hidden] {display:none}
+    button {position:static;width:28px;height:28px;font-size:12px;flex:none}
+    button.si-lrc,button.si-offset {width:auto;padding:0 10px;gap:5px;color:var(--si-pink);background:#34191f;font-weight:550}
+    >span {font-size:12px;color:#c4bec1;margin-left:10px}
+  }
+}
+@container si (max-width:325px) {
+  html body .ooo-island.si-standby {
+    .si-music-footer {gap:3px}
+    .si-music-footer button.si-lrc,.si-music-footer button.si-offset {padding-inline:6px}
+    .si-track-info {left:48px;right:48px;gap:7px}
+  }
+}

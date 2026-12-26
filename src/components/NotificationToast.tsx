@@ -100,7 +100,7 @@ export function NotificationToast({
     const skin = useThemeStore(state => normalizeNotificationStyle(state.notificationStyle))
     const material = notificationMaterials[skin]
     const { optics } = material
-    const fluid = useThemeStore(state => state.glassEffectEnabled) && skin !== 'ink'
+    const fluid = useThemeStore(state => state.glassEffectEnabled) && skin !== 'ink' && skin !== 'island'
     const source = preview ? 'preview' : nativeBackdrop ? 'native' :
         backdropStream || backdropImage?.dataUrl ? 'desktop' : 'fallback'
     // Scaling a native panel would detach it from its fixed screen backdrop.

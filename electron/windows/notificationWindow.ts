@@ -1,5 +1,6 @@
 import { BrowserWindow, desktopCapturer, ipcMain, screen } from "electron";
 import { join } from "path";
+import type { IslandProgress, IslandSong } from "../../shared/island";
 import { ConfigService } from "../services/config";
 
 // 通知交付分流：Windows 走特制液态玻璃通知窗口；
@@ -157,12 +158,14 @@ function ensureGlassPanel(
 let cachedSourceId: string | null = null;
 let sourceIdRefreshing: Promise<void> | null = null;
 
-function needsGlass(config: ConfigService) {
-  return config.get('notificationEnabled') !== false && config.get('glassEffectEnabled') !== false && config.get('notificationStyle') !== 'ink';
+type NotificationSettings = ReturnType<ConfigService['getNotificationSettings']>;
+
+function needsGlass(settings: NotificationSettings = ConfigService.getInstance().getNotificationSettings()) {
+  return settings.notificationEnabled !== false && settings.glassEffectEnabled !== false && settings.notificationStyle !== 'ink' && settings.notificationStyle !== 'island';
 }
 
 function refreshDesktopSourceId(): Promise<void> {
-  if (!needsGlass(ConfigService.getInstance())) return Promise.resolve();
+  if (!needsGlass()) return Promise.resolve();
   if (sourceIdRefreshing) return sourceIdRefreshing;
   sourceIdRefreshing = (async () => {
     try {
@@ -173,7 +176,7 @@ function refreshDesktopSourceId(): Promise<void> {
       });
       const source =
         sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
-      cachedSourceId = needsGlass(ConfigService.getInstance()) ? (source?.id ?? null) : null;
+      cachedSourceId = needsGlass() ? (source?.id ?? null) : null;
     } catch (error) {
       console.warn(
         "[NotificationWindow] Failed to refresh desktop source id:",
@@ -194,7 +197,9 @@ export function syncNotificationMaterial() {
   if (usesSystemNotifications) return;
   clearTimeout(materialWarmup);
   materialWarmup = undefined;
-  if (!needsGlass(ConfigService.getInstance())) {
+  const settings = ConfigService.getInstance().getNotificationSettings();
+  syncStandby(settings);
+  if (!needsGlass(settings)) {
     cachedSourceId = null;
     destroyGlassPanel();
     return;
@@ -208,6 +213,7 @@ export function syncNotificationMaterial() {
 }
 
 export function destroyNotificationWindow() {
+  standbyId = null;
   clearTimeout(materialWarmup);
   materialWarmup = undefined;
   cancelIdleDestroy();
@@ -359,6 +365,9 @@ export function createNotificationWindow() {
 
   notificationWindow.on("closed", () => {
     if (notificationWindow !== win) return;
+    standbyId = null;
+    clearTimeout(deliveryWatchdog);
+    deliveryWatchdog = undefined;
     notificationWindow = null;
     notificationRendererReady = false;
     lastReadyRendererSessionId = null;
@@ -378,16 +387,17 @@ export async function showNotification(data: any, retried = false) {
   const isAiInsightNotification = channel === "ai-insight";
   if (channel === "wechat-message" && !config.isUnlocked()) return;
 
+  const settings = config.getNotificationSettings();
   if (isAiInsightNotification) {
-    const enabled = config.get("aiInsightNotificationEnabled");
+    const enabled = settings.aiInsightNotificationEnabled;
     if (enabled === false) return; // 默认为 true
   } else {
-    const enabled = config.get("notificationEnabled");
+    const enabled = settings.notificationEnabled;
     if (enabled === false) return; // 默认为 true
 
     // 检查会话过滤
-    const filterMode = config.get("notificationFilterMode") || "all";
-    const filterList = config.get("notificationFilterList") || [];
+    const filterMode = settings.notificationFilterMode || "all";
+    const filterList = settings.notificationFilterList || [];
     // 系统通知（如 "WeFlow 准备就绪"）不是聊天消息，不应受会话白/黑名单影响
     const isSystemNotification = sessionId.startsWith("weflow-");
 
@@ -420,7 +430,7 @@ export async function showNotification(data: any, retried = false) {
 
   // Payloads are queued until React has installed its listener. Electron's
   // ready-to-show can occur before that listener or before a hidden reload.
-  showAndSend(win, data, retried);
+  showAndSend(win, data, retried, settings);
 }
 
 // 经系统通知中心显示（Linux / macOS）
@@ -464,21 +474,97 @@ let lastReadyRendererSessionId: string | null = null;
 let notificationRendererReady = false;
 let deliveryWatchdog: NodeJS.Timeout | undefined;
 let deliveryRetried = false;
+let standbyId: string | null = null;
+let recoveryAt = 0;
+const exportJobs = new Map<symbol, IslandProgress>();
+let islandSong: IslandSong | null = null;
+
+export function updateIslandSong(song: IslandSong | null) {
+  if (song === islandSong) return;
+  islandSong = song;
+  if (standbyId && notificationWindow && notificationRendererReady) sendStandby(notificationWindow);
+}
+
+// Only aggregate counters pass this boundary. Never forward the worker's
+// current session, destination path or free-form phase label to the island.
+export function updateIslandExport(job: symbol, progress: IslandProgress | null) {
+  if (usesSystemNotifications) return;
+  if (!progress) {
+    if (!exportJobs.delete(job)) return;
+  } else {
+    const phase = ['preparing', 'exporting', 'exporting-media', 'exporting-voice', 'writing', 'complete']
+      .includes(progress.phase) ? progress.phase : 'exporting';
+    const total = Number.isSafeInteger(progress.total) ? Math.max(0, progress.total) : 0;
+    const current = Number.isSafeInteger(progress.current) ? Math.min(total, Math.max(0, progress.current)) : 0;
+    const prior = exportJobs.get(job);
+    if (prior && prior.phase === phase && prior.total === total && prior.current === current) return;
+    exportJobs.set(job, { phase, current, total });
+  }
+  if (standbyId && notificationWindow && notificationRendererReady) sendStandby(notificationWindow);
+}
+
+function sendStandby(win: BrowserWindow) {
+  if (!standbyId || win.isDestroyed() || win.webContents.isDestroyed?.()) return;
+  const progress = exportJobs.values().next().value ?? null;
+  win.webContents.send("notification:standby", { id: standbyId, progress, song: islandSong });
+}
+
+function pinned(settings: NotificationSettings) {
+  return settings.notificationStyle === 'island' && settings.notificationIslandPinned !== false;
+}
+
+function syncStandby(settings: NotificationSettings, reposition = false) {
+  if (usesSystemNotifications || activeNotificationData || pendingNotificationData) return;
+  if (!pinned(settings)) {
+    if (standbyId && notificationWindow && !notificationWindow.isDestroyed()) {
+      standbyId = null;
+      const win = notificationWindow;
+      win.hide();
+      win.setIgnoreMouseEvents(true, { forward: true });
+      setIslandRegion(win, true);
+      if (notificationRendererReady) win.webContents.send('notification:standby', null);
+      scheduleIdleDestroy();
+    }
+    return;
+  }
+
+  cancelIdleDestroy();
+  const win = createNotificationWindow();
+  if (!win || !notificationRendererReady) return;
+  if (standbyId && !reposition && win.isVisible()) return;
+  const area = screen.getPrimaryDisplay().workArea;
+  placeNotification(win, 'island', area, 392, 182);
+  standbyId = 'idle-' + nextNotificationDeliveryId();
+  setIslandRegion(win, false);
+  sendStandby(win);
+  win.setIgnoreMouseEvents(false);
+  if (!win.isVisible()) {
+    win.showInactive();
+    win.setAlwaysOnTop(true, 'screen-saver');
+  }
+}
+
 
 function recoverNotification(win: BrowserWindow) {
   if (win !== notificationWindow) return;
   const pending = pendingNotificationData;
+  const restoreIdle = Boolean(standbyId || activeNotificationData?.island);
   const retried = deliveryRetried;
   destroyNotificationWindow();
   if (pending && !retried) {
     void showNotification(pending, true).catch(() => console.warn("[NotificationWindow] Failed to restore notification window"));
+  } else if (restoreIdle && Date.now() - recoveryAt > 5000) {
+    recoveryAt = Date.now();
+    syncStandby(ConfigService.getInstance().getNotificationSettings());
   }
 }
 
-function waitForNotificationAck(win: BrowserWindow, deliveryId: string) {
-  clearTimeout(deliveryWatchdog);
+function waitForNotificationAck(win: BrowserWindow) {
+  // Bound a whole burst, not each replacement. An unresponsive renderer
+  // must recover even if more notifications arrive before the deadline.
+  if (deliveryWatchdog) return;
   deliveryWatchdog = setTimeout(() => {
-    if (pendingNotificationData?.deliveryId === deliveryId) recoverNotification(win);
+    if (win === notificationWindow && pendingNotificationData) recoverNotification(win);
   }, 1600);
   deliveryWatchdog.unref?.();
 }
@@ -491,7 +577,7 @@ function nextNotificationDeliveryId() {
 function deliverNotification(win: BrowserWindow, payload: NotificationDeliveryPayload) {
   if (win !== notificationWindow || win.isDestroyed() || !notificationRendererReady) return;
   pendingNotificationData = payload;
-  waitForNotificationAck(win, payload.deliveryId);
+  waitForNotificationAck(win);
   win.webContents.send("notification:show", payload);
   win.setIgnoreMouseEvents(false);
   if (!win.isVisible()) {
@@ -513,8 +599,8 @@ function placeNotification(
   win: BrowserWindow, position: string, area: Electron.Rectangle,
   width: number, height: number, current = win.getBounds()
 ) {
-  const gap = 20;
-  const x = position === "top-center"
+  const gap = position === "island" ? 2 : 20;
+  const x = position === "top-center" || position === "island"
     ? area.x + Math.floor((area.width - width) / 2)
     : position.endsWith("left") ? area.x + gap : area.x + area.width - width - gap;
   const y = position.startsWith("bottom") ? area.y + area.height - height - gap : area.y + gap;
@@ -530,21 +616,38 @@ function placeNotification(
   return {x, y};
 }
 
-function showAndSend(win: BrowserWindow, data: any, retried: boolean) {
-  const config = ConfigService.getInstance();
-  const position = config.get("notificationPosition") || "top-right";
+// Keep native bounds steady through the spring. A compact island must not
+// intercept clicks in the empty area reserved for the expanded controls.
+function setIslandRegion(win: BrowserWindow, expanded: boolean) {
+  try {
+    win.setShape(expanded ? [] : [{ x: 74, y: 0, width: 244, height: 67 }]);
+  } catch {
+    // Some compositors do not support custom window shapes.
+  }
+}
 
+function showAndSend(win: BrowserWindow, data: any, retried: boolean, settings: NotificationSettings) {
+  const fromStandby = !!standbyId;
+  standbyId = null;
+  const island = settings.notificationStyle === "island";
+  const position = island ? "top-center" : settings.notificationPosition || "top-right";
   const display = screen.getPrimaryDisplay();
-  const width = position === "top-center" ? 280 : 344;
+  const width = island ? 392 : position === "top-center" ? 280 : 344;
   const bounds = win.getBounds();
-  const {x: winX, y: winY} = placeNotification(win, position, display.workArea, width, bounds.height, bounds);
+  const height = island ? 182 : bounds.width === 392 ? 114 : bounds.height;
+  const {x: winX, y: winY} = placeNotification(win, island ? "island" : position, display.workArea, width, height, bounds);
+  if (island) {
+    glassPanel?.hide(0);
+    if (!activeNotificationData?.island) setIslandRegion(win, false);
+  } else if (activeNotificationData?.island || fromStandby) setIslandRegion(win, true);
 
   // Desktop capture is warmed separately. A cold capture may block the main
   // thread, so an uncached first popup uses its CSS surface immediately.
-  const glassEnabled = needsGlass(config);
+  const glassEnabled = needsGlass(settings);
   const payload = {
     ...data,
     deliveryId: nextNotificationDeliveryId(),
+    island,
     position,
     backdrop: {
       native: glassEnabled && Boolean(nativeGlass),
@@ -560,7 +663,7 @@ function showAndSend(win: BrowserWindow, data: any, retried: boolean) {
   deliveryRetried = retried;
 
   if (notificationRendererReady) deliverNotification(win, payload);
-  else waitForNotificationAck(win, payload.deliveryId);
+  else waitForNotificationAck(win);
 
   // 自动关闭计时器通常由渲染进程管理
   // 渲染进程发送 'notification:close' 来隐藏窗口
@@ -568,6 +671,19 @@ function showAndSend(win: BrowserWindow, data: any, retried: boolean) {
 
 // 注册通知处理
 export async function registerNotificationHandlers() {
+  const validStandby = (sender: Electron.WebContents, id: unknown) =>
+    !!standbyId && id === standbyId && !activeNotificationData && sender === notificationWindow?.webContents;
+  ipcMain.on("notification:islandExpanded", (event, id: unknown, expanded: unknown) => {
+    if (!notificationWindow || typeof expanded !== 'boolean') return;
+    if (validStandby(event.sender, id) || (activeNotificationData?.island && isCurrentNotificationEvent(event.sender, id))) {
+      setIslandRegion(notificationWindow, expanded);
+    }
+  });
+  ipcMain.on("notification:islandShortcut", (event, id: unknown, route: unknown) => {
+    if (!validStandby(event.sender, id) || !onNotificationNavigate) return;
+    if (route === '/chat' || route === '/ai' || route === '/export') onNotificationNavigate({ targetRoute: route });
+  });
+  ipcMain.handle("notification:appearance", () => ConfigService.getInstance().getNotificationAppearance());
   // Linux / macOS：初始化系统通知服务
   if (usesSystemNotifications) {
     try {
@@ -615,12 +731,18 @@ export async function registerNotificationHandlers() {
       return;
     }
     if (!isCurrentNotificationEvent(event.sender, deliveryId)) return;
+    if (notificationWindow && activeNotificationData?.island) setIslandRegion(notificationWindow, true);
     activeNotificationData = null;
     pendingNotificationData = null;
     clearTimeout(deliveryWatchdog);
     deliveryWatchdog = undefined;
     // 窗口即将隐藏，玻璃面板立即消失（渲染层通常已提前发过淡出信号）
     glassPanel?.hide(0);
+    const settings = ConfigService.getInstance().getNotificationSettings();
+    if (pinned(settings)) {
+      syncStandby(settings);
+      return;
+    }
     if (notificationWindow && !notificationWindow.isDestroyed()) {
       notificationWindow.hide();
       notificationWindow.setIgnoreMouseEvents(true, { forward: true });
@@ -633,7 +755,7 @@ export async function registerNotificationHandlers() {
   // 渲染层在卡片入场动画落定后上报实测几何（窗口本地 CSS 像素）
   ipcMain.on("notification:glassRect", (event, payload) => {
     if (!isCurrentNotificationEvent(event.sender, payload?.deliveryId)) return;
-    if (!needsGlass(ConfigService.getInstance())) { glassPanel?.hide(0); return; }
+    if (!needsGlass()) { glassPanel?.hide(0); return; }
     if (!nativeGlass || !notificationWindow || notificationWindow.isDestroyed()) return;
     const display = screen.getDisplayMatching(notificationWindow.getBounds());
     // 优先用渲染层实测的 devicePixelRatio（已含可能的页面缩放），显示器缩放兜底
@@ -693,10 +815,16 @@ export async function registerNotificationHandlers() {
       return;
     }
     lastReadyRendererSessionId = normalizedSessionId || null;
+    // Startup completed. Give the first actual delivery its own ACK deadline.
+    if (!notificationRendererReady) {
+      clearTimeout(deliveryWatchdog);
+      deliveryWatchdog = undefined;
+    }
     notificationRendererReady = true;
 
     console.log("[NotificationWindow] Renderer ready, checking active data");
     if (activeNotificationData) deliverNotification(notificationWindow, activeNotificationData);
+    else syncStandby(ConfigService.getInstance().getNotificationSettings(), true);
   });
 
   // ACK 只清除与当前投递 id 匹配的 pending，避免旧 renderer 的迟到 ACK
@@ -725,8 +853,13 @@ export async function registerNotificationHandlers() {
   //   隐藏面板零渲染零采集，常驻开销可忽略
   if (!usesSystemNotifications) {
     setTimeout(() => {
+      // A message may have arrived during startup. Never resize its live panel.
+      if (activeNotificationData || pendingNotificationData) return;
+      const settings = ConfigService.getInstance().getNotificationSettings();
+      if (pinned(settings)) { syncStandby(settings); return; }
+      if (settings.notificationEnabled === false && settings.aiInsightNotificationEnabled === false) return;
       const win = createNotificationWindow();
-      if (!needsGlass(ConfigService.getInstance())) { scheduleIdleDestroy(); return; }
+      if (!needsGlass(settings)) { scheduleIdleDestroy(); return; }
       // createNotificationWindow 可能因 DDA-only 策略设置失败而切到回退，
       // 因此应在窗口创建后再判断并预热 Chromium 采集源。
       if (!nativeGlass) refreshDesktopSourceId();
@@ -748,6 +881,12 @@ export async function registerNotificationHandlers() {
       // 预热窗口若迟迟没有通知到来，按空闲策略回收
       scheduleIdleDestroy();
     }, 300);
+    const alignIsland = () => {
+      if (standbyId) syncStandby(ConfigService.getInstance().getNotificationSettings(), true);
+    };
+    screen.on('display-metrics-changed', alignIsland);
+    screen.on('display-removed', alignIsland);
+    screen.on('display-added', alignIsland);
     if (!nativeGlass) {
       // 显示器增删后源 ID 可能失效，重新预热
       screen.on("display-added", () => refreshDesktopSourceId());
@@ -759,7 +898,7 @@ export async function registerNotificationHandlers() {
   ipcMain.handle("notification:resize", (event, { height, deliveryId }) => {
     const data = activeNotificationData;
     const win = notificationWindow;
-    if (usesSystemNotifications || !win || !data || !Number.isFinite(height)
+    if (usesSystemNotifications || !win || !data || data.island || !Number.isFinite(height)
         || !isCurrentNotificationEvent(event.sender, deliveryId)) return;
     const width = data.position === "top-center" ? 280 : 344;
     const {x, y} = placeNotification(win, data.position, screen.getPrimaryDisplay().workArea,

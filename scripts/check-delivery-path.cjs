@@ -299,3 +299,31 @@ test('switch refresh: short deltas need no snapshot copy, dense timelines retain
   assert.equal((await run()).success,false)
   assert.equal(profiles,2)
 })
+
+test('sender resolves fresh remarks before avatars, including names in alternate database layouts',async()=>{
+ const records={success:true,sessions:[{username:'friend'},{usrname:'second'},{talkerid:'third'}],
+  contacts:[{username:'friend',remark:'  新备注 ',nick_name:'旧昵称'},{user_name:'second',nickname:'小舟'},{username:'third',remark:' ',nickName:'花园'}]}
+ const service=chatFixture({getSenderDirectory:async()=>records})
+ const get=()=>service.getSenderRecipients()
+ assert.deepEqual((await get()).map(r=>r.displayName),['新备注','小舟','花园'])
+ records.contacts[0].remark='再次改名'
+ assert.equal((await get())[0].displayName,'再次改名')
+ records.contacts.push({username:'not-in-list',remark:'再次改名'})
+ const rows=await get()
+ assert.equal(rows.length,3)
+ assert.equal(rows[0].ambiguous,true)
+ assert.equal(rows[1].ambiguous,undefined)
+ records.contacts.push({username:'second',nick_name:'other'})
+ assert.equal((await get())[1].ambiguous,true)
+})
+
+test('sender refuses an inactive contact whose name collides after OCR removes a space',async()=>{
+ const data={success:true,sessions:[{user_name:'friend',localType:1}],contacts:[
+  {username:'friend',remark:'清风 小舟'}, {username:'another',remark:'清风小舟'}]}
+ const svc=chatFixture({getSenderDirectory:async()=>data})
+ assert.equal((await svc.getSenderRecipients())[0].ambiguous,true)
+ data.contacts.pop()
+ const [row]=await svc.getSenderRecipients()
+ assert(!row.ambiguous)
+ assert.equal(row.displayName,'清风 小舟')
+})

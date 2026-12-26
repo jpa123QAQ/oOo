@@ -2,7 +2,7 @@ import type { OpticalCut } from './opticalField'
 
 // The same optical parameters drive the app preview, native panel and both
 // streaming renderers. All lengths are CSS pixels at the default strength.
-export const notificationStyles = ['liquid', 'frost', 'crystal', 'pearl', 'aurora', 'ink'] as const
+export const notificationStyles = ['liquid', 'frost', 'crystal', 'pearl', 'aurora', 'ink', 'island'] as const
 export type NotificationStyle = typeof notificationStyles[number]
 
 type Optics = {
@@ -41,6 +41,10 @@ export const notificationMaterials: Record<NotificationStyle, NotificationMateri
   aurora: {
     name: '极光', description: '轻盈的蓝紫色光晕，沿边缘缓缓流动。', sceneBlur: 6, veil: [.21, .28],
     optics: { cornerRadius: 24, displacementScale: 44, aberrationIntensity: 1.45, saturation: 145, blurSigma: 4 }
+  },
+  island: {
+    name: '灵动岛', description: '屏幕顶部居中。悬停、轻点或长按展开，左右轻扫切换会话。', sceneBlur: 0, veil: [1, 1],
+    optics: { cornerRadius: 22, displacementScale: 0, aberrationIntensity: 0, saturation: 100, blurSigma: 0 }
   },
   ink: {
     name: '墨色胶囊', description: '纯黑胶囊与细白字，不透出桌面背景。', sceneBlur: 0, veil: [1, 1],

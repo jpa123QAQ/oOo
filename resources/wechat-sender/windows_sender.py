@@ -268,7 +268,7 @@ class WeChatConnection:
         if not isinstance(chat, str) or not chat.strip() or len(chat) > 256:
             raise ValueError('会话名称无效。')
         canvas_hint = ((self.client_pid, self.client_hwnd)
-                       if allow_select and self.canvas and self.mode == 'direct' and self.chat == chat else None)
+                       if self.canvas and self.mode == 'direct' and self.chat == chat else None)
         self.chat, self.client_pid, self.client_hwnd, self.mode = chat, None, None, None
         self.canvas = False
         window = self.window(auto)
@@ -285,7 +285,9 @@ class WeChatConnection:
                 try:
                     self.visual_action(window, foreground, allow_switch=False)
                 except ClientUnavailable:
-                    pass  # fall back to normal discovery without a draft
+                    if not allow_select:
+                        raise
+                    # Fall back to normal discovery without a draft.
                 else:
                     assert_foreground(foreground)
                     self.canvas, self.mode = True, 'direct'
@@ -294,9 +296,10 @@ class WeChatConnection:
                 _, button = self.locate(window, chat, foreground, allow_select)
                 direct = button_action(button) is not None
             except ClientUnavailable as error:
-                # The Qt canvas exposes neither a composer nor a button. Only
-                # an explicit connect/send can request local visual verification.
-                if (not allow_select or error.reason != 'composer-not-exposed'
+                # A visible Qt surface can be checked without selecting a chat,
+                # changing focus or writing anything. An explicit user request
+                # is still required for any navigation.
+                if (error.reason != 'composer-not-exposed'
                         or not re.fullmatch(r'Qt[0-9]+QWindowIcon', str(window.ClassName))):
                     raise
                 self.visual_action(window, foreground, allow_switch=allow_select)
@@ -851,6 +854,8 @@ def run():
                 raise ValueError('未知操作。')
             response = {'id': request_id, 'success': True, 'message': message, 'processId': os.getpid(),
                         'foregroundPreserved': current_foreground() == foreground}
+            if method == 'connect' and connection.canvas:
+                response['canvas'] = True
         except Exception as error:
             # COM controls may be rebuilt while WeChat changes pages. A failed
             # read-only probe keeps its binding for the coordinator's bounded

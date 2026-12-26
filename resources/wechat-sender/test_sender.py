@@ -118,6 +118,34 @@ class SenderTests(unittest.TestCase):
         self.value.SetValue.assert_not_called()
         self.assertEqual(connection.mode, 'direct')
 
+    def test_passive_qt_probe_verifies_without_selecting_or_writing(self):
+        c = self.connection
+        self.window.ClassName = 'Qt6QWindowIcon'
+        c.locate.side_effect = ClientUnavailable('composer-not-exposed', 'native controls missing')
+        c.visual_action = Mock()
+        c.connect(c.chat, allow_select=False)
+        self.assertTrue(c.canvas)
+        self.assertEqual(c.mode, 'direct')
+        c.visual_action.assert_called_once_with(self.window, 9, allow_switch=False)
+        c.visual_action.side_effect = ClientUnavailable('conversation-mismatch', 'changed')
+        with self.assertRaises(ClientUnavailable):
+            c.connect(c.chat, allow_select=False)
+        self.assertFalse(c.canvas)
+        self.assertEqual(c.mode, 'window')
+        c.visual_action.assert_called_with(self.window, 9, allow_switch=False)
+        self.invoke.assert_not_called()
+        self.value.SetValue.assert_not_called()
+
+    def test_no_passive_fallback_for_wrong_or_ambiguous_native_controls(self):
+        c = self.connection
+        self.window.ClassName = 'Qt6QWindowIcon'
+        c.visual_action = Mock()
+        for reason in ('conversation-mismatch', 'controls-unavailable', 'window-unavailable'):
+            c.locate.side_effect = ClientUnavailable(reason, 'blocked')
+            with self.assertRaises(ClientUnavailable):
+                c.connect(c.chat, allow_select=False)
+        c.visual_action.assert_not_called()
+
     def test_existing_draft_is_preserved_even_if_only_legacy_channel_reports_it(self):
         self.legacy.Value = '已有草稿'
         with self.assertRaises(SubmissionNotAttempted):

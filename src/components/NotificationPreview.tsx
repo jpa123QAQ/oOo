@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Bell, Check, RotateCcw } from 'lucide-react'
 import { useThemeStore } from '../stores/themeStore'
 import {
   normalizeNotificationStyle, notificationMaterials, notificationStyles, type NotificationStyle
 } from './LiquidGlass/notificationMaterial'
+import DynamicIsland from './DynamicIsland'
+import IslandStandby from './IslandStandby'
 import { NotificationToast, type NotificationData } from './NotificationToast'
 import './NotificationPreview.scss'
 
@@ -85,6 +87,54 @@ export default function NotificationPreview() {
     id: 'glass-demo', sessionId: '', title: '一条新的消息',
     content: '今天的故事，也值得好好收藏。', timestamp: Math.floor(Date.now() / 1000)
   }), [])
+  const island = selected === 'island'
+  const [split, setSplit] = useState(false)
+  const [idleDemo, setIdleDemo] = useState(false)
+  const [pinned, setPinned] = useState(true)
+  const [music, setMusic] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [shortcut, setShortcut] = useState('')
+  useEffect(() => {
+    if (!island) return
+    let gone = false, version = 0
+    const load = async () => {
+      const id = ++version
+      try {
+        const [value, enabled] = await Promise.all([
+          window.electronAPI.config.get('notificationIslandPinned'),
+          window.electronAPI.config.get('notificationIslandMusic')
+        ])
+        if (!gone && id === version) {
+          setPinned(value !== false)
+          setMusic(enabled !== false)
+        }
+      } catch { if (!gone) setError(true) }
+    }
+    const clear = window.electronAPI.config.onChanged(({key}) => {
+      if (key === 'notificationIslandPinned' || key === 'notificationIslandMusic') void load()
+    })
+    void load()
+    return () => { gone = true; clear() }
+  }, [island])
+
+  const pinIsland = async (player = false) => {
+    if (saving) return
+    setSaving(true)
+    setError(false)
+    try {
+      if (player) {
+        await window.electronAPI.config.set('notificationIslandMusic', !music)
+        setMusic(!music)
+      } else {
+        await window.electronAPI.config.set('notificationIslandPinned', !pinned)
+        setPinned(!pinned)
+      }
+    } catch { setError(true) }
+    finally { setSaving(false) }
+  }
+  const example = useMemo(() => ({ ...demo, sessionId: 'example', title: '晚风', content: '天台见，今晚的星星很亮。' }), [demo])
+  const insight = useMemo(() => ({ ...demo, sessionId: 'sample-insight', id: 'insight-demo', channel: 'ai-insight',
+    title: '今日见解', content: '你们聊得最多的话题，是一起去过的地方。' }), [demo])
   const [floating, setFloating] = useState<NotificationData | null>(null)
   const [opened, setOpened] = useState(false)
   const [sampleVisible, setSampleVisible] = useState(true)
@@ -96,6 +146,10 @@ export default function NotificationPreview() {
   const select = async (next: NotificationStyle) => {
     setSampleVisible(true)
     setOpened(false)
+    setFloating(null)
+    setSplit(false)
+    setIdleDemo(false)
+    setShortcut('')
     if (selected === next && !error) return
     const id = ++request.current
     setError(false)
@@ -111,8 +165,9 @@ export default function NotificationPreview() {
   }
   const move = (e: KeyboardEvent, index: number) => {
     const n = notificationStyles.length
-    const rows = options.current[0]?.offsetTop !== options.current[3]?.offsetTop
-    const step = rows ? 3 : 1
+    const first = options.current[0]?.offsetTop
+    const columns = options.current.findIndex(button => button && button.offsetTop !== first)
+    const step = columns > 0 ? columns : 1
     const positions: Record<string, number> = {
       ArrowRight: index + 1, ArrowLeft: index - 1, ArrowDown: index + step,
       ArrowUp: index - step, Home: 0, End: n - 1
@@ -125,14 +180,14 @@ export default function NotificationPreview() {
   }
   const preview = () => {
     setOpened(false)
-    setFloating({ ...demo, id: `preview-${Date.now()}`, timestamp: Math.floor(Date.now() / 1000) })
+    setFloating({ ...(island ? example : demo), id: `preview-${Date.now()}`, timestamp: Math.floor(Date.now() / 1000) })
   }
 
   return <section className="notification-design" aria-label="通知弹窗风格">
     <div className="notification-design-heading">
       <div>
         <h3>弹窗风格</h3>
-        <p aria-live="polite">{!glass && selected !== 'ink'
+        <p aria-live="polite">{!glass && selected !== 'ink' && !island
           ? '全局毛玻璃已关闭。可在「外观」开启透光效果。'
           : notificationMaterials[selected].description}</p>
       </div>
@@ -142,12 +197,18 @@ export default function NotificationPreview() {
         </button>
       </div>
     </div>
-    <div className="notification-preview-scene" data-scene={scene}>
+    <div className="notification-preview-scene" data-scene={scene} data-island={island}>
       <PreviewBackdrop scene={scene} />
       {sampleVisible ? (
         <div className="notification-demo-static">
-          <NotificationToast preview scenePreview data={demo} duration={0} initialVisible
-            onClose={() => setSampleVisible(false)} onClick={() => setOpened(true)} />
+          {island
+            ? idleDemo
+              ? <IslandStandby preview state={{id:'sample', progress:null}}
+                  onShortcut={route => setShortcut('示例入口 · ' + ({'/chat':'聊天','/ai':'AI 助手','/export':'导出中心'}[route]))} />
+              : <DynamicIsland preview data={example} secondary={split ? insight : null} duration={0}
+                onClose={() => setSampleVisible(false)} onClick={() => setOpened(true)} />
+            : <NotificationToast preview scenePreview data={demo} duration={0} initialVisible
+                onClose={() => setSampleVisible(false)} onClick={() => setOpened(true)} />}
         </div>
       ) : (
         <button className="notification-restore" type="button" onClick={() => setSampleVisible(true)}>
@@ -159,6 +220,29 @@ export default function NotificationPreview() {
           aria-pressed={i === scene} onClick={() => setScene(i)} />)}
       </div>
     </div>
+    {island && <>
+      <div className="si-setting">
+        <div><b>常驻灵动岛</b><span>oOo 运行时显示时钟、计时器和导出进度。关闭后仅显示通知。</span></div>
+        <button className="si-pin" type="button" role="switch" aria-label="常驻灵动岛" disabled={saving}
+          aria-checked={pinned} onClick={() => void pinIsland()}><i /></button>
+      </div>
+      {pinned && <div className="si-setting">
+        <div><b>音乐与歌词</b><span>读取 Windows 媒体信息。网易云音乐未提供进度时，使用窗口标题。展开歌曲可导入本地 LRC。</span></div>
+        <button type="button" className="si-pin si-music-setting" role="switch" aria-label="音乐与歌词" disabled={saving}
+          aria-checked={music} onClick={() => void pinIsland(true)}><i /></button>
+      </div>}
+      <div className="island-try">
+        <span role="status">{idleDemo ? shortcut || '仅在此处体验计时与快捷入口' : '紧凑时隐藏正文'}</span>
+        <div>
+          <button type="button" aria-pressed={split && !idleDemo} onClick={() => {
+            setSplit(idleDemo || !split); setIdleDemo(false); setSampleVisible(true); setOpened(false)
+          }}>{split && !idleDemo ? '单条通知' : '体验双岛'}</button>
+          <button className="si-preview-mode" type="button" aria-pressed={idleDemo} onClick={() => {
+            setIdleDemo(!idleDemo); setShortcut(''); setSampleVisible(true); setOpened(false)
+          }}>{idleDemo ? '预览通知' : '预览常驻'}</button>
+        </div>
+      </div>
+    </>}
     <div className="notification-materials" role="radiogroup" aria-label="消息弹窗材质">
       {notificationStyles.map((key, i) => {
         const active = key === selected
@@ -176,8 +260,11 @@ export default function NotificationPreview() {
     </div>
     {error && <p className="notification-preview-error" role="alert">风格未能保存，请重新选择。</p>}
     {opened && <p className="notification-preview-opened" role="status">已打开示例通知</p>}
-    {floating && createPortal(<div className="notification-demo-floating" aria-label="示例消息弹窗">
-      <NotificationToast preview data={floating} duration={6000} onClose={() => setFloating(null)} onClick={() => setOpened(true)} />
+    {floating && createPortal(<div className={island ? 'notification-island-demo' : 'notification-demo-floating'} aria-label="示例消息弹窗">
+      {island
+        ? <DynamicIsland key={floating.id} preview data={floating} secondary={split ? insight : null}
+            onClose={() => setFloating(null)} onClick={() => setOpened(true)} />
+        : <NotificationToast preview data={floating} duration={6000} onClose={() => setFloating(null)} onClick={() => setOpened(true)} />}
     </div>, document.body)}
   </section>
 }

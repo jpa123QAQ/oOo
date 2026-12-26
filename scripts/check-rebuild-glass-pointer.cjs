@@ -146,12 +146,12 @@ const catalog = {exports:{}}
 vm.runInNewContext(catalogSource, {module: catalog})
 const {notificationStyles, notificationMaterials, normalizeNotificationStyle} = catalog.exports
 test('notification material choices are unique, reversible, and tolerate existing configurations',()=>{
-  assert.equal(new Set(notificationStyles).size, 6)
+  assert.equal(new Set(notificationStyles).size, 7)
   assert.deepEqual([...notificationStyles].sort(), Object.keys(notificationMaterials).sort())
   for (const id of notificationStyles) assert.equal(normalizeNotificationStyle(id), id)
   for (const value of [null,undefined,'unknown','__proto__',{},0]) assert.equal(normalizeNotificationStyle(value),'liquid')
 })
-for (const id of notificationStyles.filter(id=>id!=='ink')) test(id+': foreground contrast survives the full grayscale ramp after CSS rounding',()=>{
+for (const id of notificationStyles.filter(id=>id!=='ink' && id!=='island')) test(id+': foreground contrast survives the full grayscale ramp after CSS rounding',()=>{
   const {make,apply,vars}=glassMaterial()
   const lin=v=>v/255<=.04045?v/3294.6:((v/255+.055)/1.055)**2.4
   const light=([r,g,b])=>lin(r)*.2126+lin(g)*.7152+lin(b)*.0722

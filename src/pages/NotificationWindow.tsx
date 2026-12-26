@@ -1,3 +1,8 @@
+import DynamicIsland from '../components/DynamicIsland'
+import IslandStandby from '../components/IslandStandby'
+import type { LyricAnchor } from '../utils/islandLyrics'
+import type { IslandStandby as Standby } from '../../shared/island'
+import { useNotificationStream } from './useNotificationStream'
 import { useEffect, useState, useRef } from 'react'
 import { NotificationToast, type NotificationData } from '../components/NotificationToast'
 import { notificationMaterials, normalizeNotificationStyle } from '../components/LiquidGlass/notificationMaterial'
@@ -19,7 +24,11 @@ const notificationRendererSessionId = `${Date.now()}_${Math.random().toString(36
 export default function NotificationWindow() {
     const skin = useThemeStore(state => normalizeNotificationStyle(state.notificationStyle))
     const material = notificationMaterials[skin]
-    const glassEnabled = useThemeStore(state => state.glassEffectEnabled) && skin !== 'ink'
+    const [island, setIsland] = useState(false)
+    const lyricAnchor = useRef<LyricAnchor | null>(null)
+    const [standby, setStandby] = useState<Standby | null>(null)
+    const [secondary, setSecondary] = useState<NotificationData | null>(null)
+    const glassEnabled = useThemeStore(state => state.glassEffectEnabled) && skin !== 'ink' && skin !== 'island' && !island
     const glassStrength=useThemeStore(state=>state.glassBlurStrength)
     const [notification, setNotification] = useState<NotificationData | null>(null)
     const [prevNotification, setPrevNotification] = useState<NotificationData | null>(null)
@@ -33,12 +42,14 @@ export default function NotificationWindow() {
     const [nativeBackdrop, setNativeBackdrop] = useState(false)
     // 屏幕实时视频流（仅回退管线使用）：通知展示期间开启，玻璃折射随桌面实时更新；
     // 隐藏后释放采集。原生模式下始终为 null
-    const [stream, setStream] = useState<MediaStream | null>(null)
-    const streamRef = useRef<MediaStream | null>(null)
-    const sourceIdRef = useRef<string | null>(null)
+    const [sourceId, setSourceId] = useState<string | null>(null)
+    const stream = useNotificationStream(
+        (notification || prevNotification) && glassEnabled && !nativeBackdrop ? sourceId : null
+    )
 
     // 事件回调里需要读取"当前展示中"的通知作为过渡的旧通知，用 ref 避免重建监听
     const notificationRef = useRef<NotificationData | null>(null)
+    const lastWasIsland = useRef(false)
     // 上次上报的窗口尺寸：重复上报会触发主进程 setSize，
     // 可见状态下反复设置尺寸会让 DWM 短暂拉伸旧帧缓冲，闪出一圈幽灵轮廓
     const lastSizeRef = useRef<{ width: number; height: number } | null>(null)
@@ -66,20 +77,28 @@ export default function NotificationWindow() {
             if (data.position) {
                 setPosition(data.position)
             }
-            if (data.backdrop) {
-                setBackdrop({
-                    width: data.backdrop.width,
-                    height: data.backdrop.height,
-                    screenX: data.backdrop.winX,
-                    screenY: data.backdrop.winY
-                })
-                setNativeBackdrop(Boolean(data.backdrop.native))
-                sourceIdRef.current = data.backdrop.sourceId ?? null
-            }
+            const frame = data.backdrop
+            setBackdrop(old => {
+                if (!frame) return undefined
+                if (old && old.width === frame.width && old.height === frame.height &&
+                    old.screenX === frame.winX && old.screenY === frame.winY) return old
+                return { width: frame.width, height: frame.height, screenX: frame.winX, screenY: frame.winY }
+            })
+            setNativeBackdrop(Boolean(frame?.native))
+            setSourceId(frame?.sourceId ?? null)
 
-            if (notificationRef.current) {
-                setPrevNotification(notificationRef.current)
-            }
+            setStandby(null)
+            const previous = notificationRef.current
+            const useIsland = data.island === true
+            const sameMode = useIsland === lastWasIsland.current
+            lastWasIsland.current = useIsland
+            setIsland(useIsland)
+            setSecondary(old => {
+                if (!useIsland || !sameMode || !previous) return null
+                if (previous.channel !== newNoti.channel || previous.sessionId !== newNoti.sessionId) return previous
+                return old
+            })
+            setPrevNotification(useIsland || !sameMode ? null : previous)
             notificationRef.current = newNoti
             setNotification(newNoti)
             if (typeof data.deliveryId === 'string') {
@@ -88,9 +107,20 @@ export default function NotificationWindow() {
         }
 
         if (window.electronAPI) {
-            const remove = window.electronAPI.notification?.onShow?.(handleShow)
-            window.electronAPI.notification?.ready?.(notificationRendererSessionId)
-            return () => remove?.()
+            const api = window.electronAPI.notification
+            const remove = api?.onShow?.(handleShow)
+            const unsubscribe = api?.onStandby?.(state => {
+                if (state && !notificationRef.current) {
+                    setSourceId(null)
+                    setNativeBackdrop(false)
+                    setBackdrop(undefined)
+                    setIsland(true)
+                }
+                if (!state?.song) lyricAnchor.current = null
+                setStandby(state)
+            })
+            api?.ready?.(notificationRendererSessionId)
+            return () => { remove?.(); unsubscribe?.() }
         }
     }, [])
 
@@ -110,62 +140,10 @@ export default function NotificationWindow() {
     useNotificationAdaptiveTheme(glassEnabled ? stream : null, backdrop, material)
     useNotificationNativeAdaptiveTheme(glassEnabled && nativeBackdrop, material)
 
-    const stopStream = () => {
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop())
-            streamRef.current = null
-            setStream(null)
-        }
-    }
-
-    // 回退管线（原生玻璃不可用时）：通知展示期间开启屏幕采集流
-    // （通知窗口已被 content protection 排除，不会拍到自己）；
-    // 全部隐藏后立即停止采集释放资源。原生模式下 sourceId 为空，永不触发
-    useEffect(() => {
-        const active = Boolean(notification || prevNotification)
-
-        if (active && glassEnabled && !streamRef.current && sourceIdRef.current && !nativeBackdrop) {
-            let cancelled = false
-            const dpr = window.devicePixelRatio || 1
-            const captureW = Math.round(window.screen.width * dpr)
-            const captureH = Math.round(window.screen.height * dpr)
-            navigator.mediaDevices.getUserMedia({
-                audio: false,
-                video: {
-                    // Electron 专有约束：按 sourceId 采集屏幕，无需用户手势
-                    mandatory: {
-                        chromeMediaSource: 'desktop',
-                        chromeMediaSourceId: sourceIdRef.current,
-                        minWidth: captureW,
-                        maxWidth: captureW,
-                        minHeight: captureH,
-                        maxHeight: captureH,
-                        maxFrameRate: 60
-                    }
-                }
-            } as unknown as MediaStreamConstraints).then(mediaStream => {
-                if (cancelled) {
-                    mediaStream.getTracks().forEach(track => track.stop())
-                    return
-                }
-                // 提示采集调度器优先保帧率而非画质（本地渲染无编码环节，无画质代价）
-                mediaStream.getVideoTracks().forEach(track => { track.contentHint = 'motion' })
-                streamRef.current = mediaStream
-                setStream(mediaStream)
-            }).catch(error => {
-                console.warn('[NotificationWindow] 屏幕流获取失败，折射退化为兜底材质:', error)
-            })
-            return () => {
-                cancelled = true
-            }
-        }
-
-        if (!active || !glassEnabled || nativeBackdrop) stopStream()
-    }, [notification, prevNotification, nativeBackdrop, glassEnabled])
-
     // 原生玻璃模式：卡片挂载后上报实测几何（窗口本地 CSS 像素 + 卡片本地亮度带），
     // 主进程据此创建/复用窗口下方的原生面板；参数与 LiquidGlass 的视觉参数一致
     useEffect(() => {
+        if (island) return
         if (!glassEnabled) { if (notification?.deliveryId) window.electronAPI?.notification?.glassHide?.(notification.deliveryId); return }
         if (!nativeBackdrop || !notification) return
         // 同一条通知内的重复上报去重（双 rAF 首测 + 120ms 复测几何通常一致）：
@@ -215,31 +193,20 @@ export default function NotificationWindow() {
             cancelAnimationFrame(raf2)
             clearTimeout(timer)
         }
-    }, [nativeBackdrop, notification, position, glassEnabled, glassStrength, material, backdrop?.screenY, backdrop?.screenX])
-
-    // 兜底释放：窗口被主进程隐藏或组件卸载时，无论上层状态如何都立即停止采集，
-    // 确保任何路径下都不会在后台持续占用采集管线
-    useEffect(() => {
-        const onVisibilityChange = () => {
-            if (document.visibilityState === 'hidden') stopStream()
-        }
-        document.addEventListener('visibilitychange', onVisibilityChange)
-        return () => {
-            document.removeEventListener('visibilitychange', onVisibilityChange)
-            stopStream()
-        }
-    }, [])
+    }, [nativeBackdrop, notification, position, island, glassEnabled, glassStrength, material, backdrop?.screenY, backdrop?.screenX])
 
     const handleClose = (data: NotificationData) => {
         if (notificationRef.current?.id !== data.id) return
         notificationRef.current = null
         setNotification(null)
         setPrevNotification(null)
+        setSecondary(null)
         window.electronAPI.notification?.close(data.deliveryId)
     }
 
     const handleClick = (data: NotificationData) => {
-        if (notificationRef.current?.id !== data.id) return
+        if (!notification || notificationRef.current?.id !== notification.id) return
+        if (notification.id !== data.id && (!island || data.id !== secondary?.id)) return
         if (data.targetRoute || data.channel === 'ai-insight') {
             window.electronAPI.notification?.click({
                 sessionId: data.sessionId,
@@ -253,30 +220,48 @@ export default function NotificationWindow() {
         // The matching close callback hides this delivery after navigation.
     }
 
+    // ResizeObserver runs after layout, before paint. Later font/image changes
+    // also get a measurement without a fixed delay or a second fade-out IPC.
     useEffect(() => {
-        if (!notification && !prevNotification) return
+        if (island) { lastSizeRef.current = null; return }
+        const root = document.getElementById('notification-root')
+        if (!notification || !root || !window.electronAPI?.notification?.resize) return
+        let sequence = 0
+        const width = position === 'top-center' ? 280 : 344
+        const observer = new ResizeObserver(([entry]) => {
+            if (!entry || notificationRef.current?.id !== notification.id) return
+            const height = Math.min(Math.ceil(entry.contentRect.height), 300)
+            if (!height) return
+            const last = lastSizeRef.current
+            if (last && last.width === width && last.height === height) return
+            const request = ++sequence
+            lastSizeRef.current = { width, height }
+            void window.electronAPI.notification.resize(height, notification.deliveryId).then(point => {
+                if (request !== sequence || notificationRef.current?.id !== notification.id) return
+                if (!point) { lastSizeRef.current = null; return }
+                setBackdrop(old => !old || (old.screenX === point.screenX && old.screenY === point.screenY)
+                    ? old : { ...old, ...point })
+            }).catch(() => { if (request === sequence) lastSizeRef.current = null })
+        })
+        observer.observe(root)
+        return () => {
+            sequence++
+            observer.disconnect()
+        }
+    }, [notification, position, island])
 
-        const timer = setTimeout(() => {
-            // 窗口必须精确贴合内容高度，多余区域会拦截桌面点击
-            const root = document.getElementById('notification-root')
-            if (root && window.electronAPI?.notification?.resize) {
-                const width = position === 'top-center' ? 280 : 344
-                const height = Math.min(Math.ceil(root.getBoundingClientRect().height), 300)
-                const last = lastSizeRef.current
-                if (last && last.width === width && last.height === height) return
-                if (!notification) return
-                void window.electronAPI.notification.resize(height, notification.deliveryId).then(point => {
-                    if (!point || notificationRef.current?.id !== notification.id) return
-                    lastSizeRef.current = { width, height }
-                    setBackdrop(old => !old || (old.screenX === point.screenX && old.screenY === point.screenY)
-                        ? old : { ...old, ...point })
-                }).catch(() => { lastSizeRef.current = null })
-            }
-        }, 50)
-
-        return () => clearTimeout(timer)
-    }, [notification, prevNotification, position, material, glassEnabled])
-
+    if (standby && !notification) return (
+        <div id="notification-island">
+            <IslandStandby state={standby} lyricAnchor={lyricAnchor}
+                onShortcut={route => window.electronAPI.notification.islandShortcut(standby.id, route)} />
+        </div>
+    )
+    if (island && notification) return (
+        <div id="notification-island">
+            <DynamicIsland data={notification} secondary={secondary} onClick={handleClick}
+                onClose={() => handleClose(notification)} />
+        </div>
+    )
     if (!notification && !prevNotification) return null
 
     return (

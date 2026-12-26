@@ -15,7 +15,7 @@ from functools import lru_cache
 import re
 import time
 
-from PIL import Image, ImageGrab, ImageOps, ImageChops
+from PIL import Image, ImageGrab, ImageOps, ImageChops, ImageFont, ImageDraw
 
 user32 = ctypes.WinDLL('user32', use_last_error=True)
 user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
@@ -96,6 +96,74 @@ def matches_text(image, expected, scale):
     return False
 
 
+@lru_cache(maxsize=8)
+def _message_font(px):
+    import os
+    return ImageFont.truetype(os.path.join(os.environ['WINDIR'], 'Fonts', 'msyh.ttc'), px)
+
+
+def _outlined_mask(text, px):
+    font = _message_font(px)
+    left, top, right, bottom = font.getbbox(text)
+    mask = Image.new('L', (right - left + 4, bottom - top + 4))
+    ImageDraw.Draw(mask).text((2-left, 2-top), text, font=font, fill=255)
+    return mask
+
+
+def matches_rendered_text(image, expected, scale, bounds):
+    """Short runs are often lost by OCR. Compare every pixel of the full run
+    against the same typeface, allowing only small antialiasing differences.
+    This never evaluates a recipient and never crops to a predicted length.
+    """
+    if (not bounds or not .9 <= scale <= 2.5 or not 1 <= len(expected) <= 74
+            or expected.strip() != expected
+            or not re.fullmatch(r'[ -~\u4e00-\u9fff，。！？：；、“”‘’（）《》【】…]+', expected)):
+        return False
+    x, y, r, b = bounds
+    if (not x or not y or r >= image.width or b >= image.height
+            or b-y > round(24*scale) or r-x > round(1400*scale)):
+        return False
+    sample = image.crop(bounds)
+    diff = ImageChops.difference(sample, Image.new('RGB', sample.size, image.getpixel((0, 0)))).convert('L')
+    if diff.getextrema()[1] < 50:
+        return False
+    actual = ImageOps.autocontrast(diff)
+    colored = ImageChops.difference(image, Image.new('RGB', image.size, image.getpixel((0,0))))
+    colored = colored.crop(colored.getbbox())
+    for px in (round(14 * scale), round(15 * scale), round(16 * scale)):
+        try:
+            reference = _draw_mask(expected, px, cleartype=True)
+            if reference.getbbox():
+                reference = reference.crop(reference.getbbox())
+                if reference.size == colored.size:
+                    # Require every foreground subpixel to agree. Background
+                    # and foreground colors can change the edge gamma.
+                    levels = [0] + [255]*255
+                    if (reference.point(levels*3).tobytes() == colored.point(levels*3).tobytes()
+                            and max(ImageChops.difference(reference, ImageOps.autocontrast(colored)).tobytes()) <= 36):
+                        return True
+        except (OSError, AttributeError, ValueError):
+            pass
+        for draw in (_draw_mask, _outlined_mask):
+            try:
+                model = draw(expected, px)
+            except (OSError, AttributeError, KeyError, ImportError, ValueError):
+                continue
+            if model is None:
+                continue
+            # At different foreground contrasts the faint fringe can round
+            # down to the background. Never trim the actual captured pixels.
+            for edge in (10, 15, 8):
+                box = model.point(lambda v: 255 if v > edge else 0).getbbox()
+                if not box or (box[2]-box[0], box[3]-box[1]) != sample.size:
+                    continue
+                delta = ImageChops.difference(actual, ImageOps.autocontrast(model.crop(box)))
+                if delta.getextrema()[1] <= 20 and sum(delta.tobytes()) <= 3 * sample.width * sample.height:
+                    return True
+                break
+    return False
+
+
 def reads_message(image, expected, scale):
     compact = expected.replace(' ', '')
     if not compact:
@@ -106,6 +174,8 @@ def reads_message(image, expected, scale):
     bounds = ink(image)
     if not bounds:
         return False
+    if matches_rendered_text(image, expected, scale, bounds):
+        return True
     if len(compact) < 4:
         padded = ImageOps.expand(image.crop(bounds), border=round(14 * scale),
                                  fill=image.getpixel((0, 0)))
@@ -289,9 +359,13 @@ def enabled(button):
 
 
 @lru_cache(maxsize=8)
-def _name_mask(name,px):
-    # Draw a complete Weixin label offscreen via DirectWrite. No window DC,
-    # message text, disk cache or contact-specific templates.
+def _name_mask(name, px):
+    return _draw_mask(name, px)
+
+
+def _draw_mask(name, px, *, cleartype=False):
+    # Render into a private bitmap. The name-only cache above is never used
+    # for message bodies, and the bitmap never touches the file system.
     w,h=(len(name)+2)*px,3*px
     face,mode,meas='Microsoft YaHei UI',2,0
     H,I,F=ctypes.c_void_p,ctypes.c_int,ctypes.c_float
@@ -315,6 +389,29 @@ def _name_mask(name,px):
     try:
         if not (dc and bmp and bits):raise OSError()
         fn("SelectObject",H,H,H)(dc,bmp)
+        if cleartype:
+            # Older Qt builds use GDI rather than DirectWrite. Match RGB
+            # coverage including subpixels instead of dropping fine strokes.
+            font = fn("CreateFontW", H, *[I]*13, ctypes.c_wchar_p)(
+                -px, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face)
+            if not font:
+                raise OSError()
+            select = fn("SelectObject", H, H, H)
+            previous = select(dc, font)
+            try:
+                if not previous:
+                    raise OSError()
+                fn("SetTextColor", I, H, I)(dc, 0xffffff)
+                fn("SetBkColor", I, H, I)(dc, 0)
+                out = fn("TextOutW", I, H, I, I, ctypes.c_wchar_p, I)
+                if not out(dc, px//2, px//2, name, len(name)):
+                    raise OSError()
+                fn("GdiFlush", I)()
+                return Image.frombytes('RGB', (w,h), ctypes.string_at(bits,w*h*4), 'raw', 'BGRX')
+            finally:
+                if previous:
+                    select(dc, previous)
+                fn("DeleteObject", I, H)(font)
         hr(d2d.D2D1CreateFactory(0,UUID("06152247-6f50-465a-9245-118bfd3b6007").bytes_le,None,ctypes.byref(factory)))
         hr(dw.DWriteCreateFactory(0,UUID("b859ee5a-d838-4b5b-a2e8-1adc7d93db48").bytes_le,ctypes.byref(write)))
         hr(method(factory,16,I,H,H)(struct.pack('<IIIffII',1,87,3,96.,96.,0,0),ctypes.byref(target)))
@@ -334,7 +431,8 @@ def _name_mask(name,px):
         if bmp:fn("DeleteObject",I,H)(bmp)
 def glyph_match(label, name, scale):
     """Match complete CJK runs on Qt. Never match a partial OCR prefix."""
-    if (not re.fullmatch(r'[A-Za-z0-9\u4e00-\u9fff]{2,36}',name)
+    if (not re.fullmatch(r'[A-Za-z0-9 \u4e00-\u9fff]{2,36}',name)
+            or name.strip() != name or '  ' in name
             or not re.search(r'[\u4e00-\u9fff]',name)
             or not .9 <= scale <= 2.5):
         return False
@@ -378,6 +476,9 @@ def label_matches(title, name, scale):
         return False
     if glyph_match(title, name, scale):
         return True
+    if ' ' in name:
+        # OCR discards whitespace. Only a complete rendered label can qualify.
+        return False
     cropped = title.crop(bounds)
     padded = ImageOps.expand(cropped, border=round(10 * scale), fill=title.getpixel((0, 0)))
     # A sparse title bar can make WinRT lose the first glyph. Keep the
@@ -458,8 +559,20 @@ def title_lane(header, scale):
     return lane
 
 
+def valid_recipient_name(name):
+    # A single internal space is allowed only for names that can be compared
+    # to a full glyph mask. Never strip spaces to obtain an identity match.
+    if not name or re.search(r'…|\.\.\.', name):
+        return False
+    if not re.search(r'\s', name):
+        return True
+    return (name.strip() == name and '  ' not in name
+            and bool(re.fullmatch(r'[A-Za-z0-9 \u4e00-\u9fff]{3,36}', name))
+            and bool(re.search(r'[\u4e00-\u9fff]', name)))
+
+
 def verify_title(image, frame, name):
-    if not name or re.search(r'\s|…|\.\.\.', name):
+    if not valid_recipient_name(name):
         raise WrongConversation('无法完整核对会话名称，请在微信确认收件人。')
     title = title_lane(frame.title(image), frame.scale)
     bounds = ink(title)
@@ -471,6 +584,8 @@ def verify_title(image, frame, name):
         raise WrongConversation("微信会话标题比目标名称更长，未发送。")
     if glyph_match(title, name, frame.scale):
         return
+    if ' ' in name:
+        raise WrongConversation('未核对到包含空格的完整备注，请在微信核对目标聊天。')
     # Keep the existing full-width read for long titles. Full-name equality
     # remains mandatory at every size, including after the draft is written.
     full = lines(title, 2 / frame.scale)
@@ -522,7 +637,7 @@ def session_rows(image, frame):
 
 
 def visible_session(image, frame, name):
-    if not name or re.search(r'\s|…|\.\.\.', name):
+    if not valid_recipient_name(name):
         raise WrongConversation('无法完整核对会话名称，请在微信确认收件人。')
     def plausible(label):
         # A full-size Chinese name cannot fit inside a much shorter run.
@@ -583,6 +698,8 @@ class CanvasComposer:
         self.check_window = check_window
         self.scale = (user32.GetDpiForWindow(hwnd) or 96) / 96
         self.frame = None
+        self.typed = False
+        self.submission_started = False
         # A composer exists for one request only. Store just the last verified
         # heading and button, never a draft or the entire chat window.
         self._heading = self._button = None
@@ -637,10 +754,11 @@ class CanvasComposer:
         if (not ink(title_lane(frame.title(image), self.scale))
                 or not matches_text(frame.button(image), '发送', self.scale)):
             raise WrongConversation('暂时无法核对微信当前窗口，未切换会话。')
-        if enabled(frame.button(image)) or not empty(frame.draft(image), self.scale):
+        if enabled(frame.button(image)) or ink(without_caret(frame.draft(image), self.scale)):
             raise VisualUnavailable('微信当前会话有草稿或输入状态不明，未切换会话。')
         point = visible_session(image, frame, self.name)
-        if point is None:
+        searched = point is None
+        if searched:
             point, image = search_target(self, frame, image)
         # OCR may outlive a list reorder. Do not click a stale row.
         current = self.capture()
@@ -648,7 +766,8 @@ class CanvasComposer:
         if (detect_frame(current, self.scale) != frame
                 or image.crop(area).tobytes() != current.crop(area).tobytes()
                 or frame.title(image).tobytes() != frame.title(current).tobytes()
-                or enabled(frame.button(current)) or not empty(frame.draft(current), self.scale)):
+                or enabled(frame.button(current)) or ink(without_caret(frame.draft(current), self.scale))
+                or (searched and not same_search_field(image, current, frame))):
             raise WrongConversation('微信会话列表或草稿发生变化，未切换会话，请重新核对。')
         self.select_and_verify(point)
 
@@ -776,13 +895,16 @@ class CanvasComposer:
 
 
     def submit_verified(self, text, *, verified_image=None):
+        if self.submission_started:
+            raise PendingSubmission('本次消息已经尝试提交，请先在微信核对。')
         image = verified_image if verified_image is not None else self.inspect()
         frame = self.frame
         if not enabled(frame.button(image)):
             raise VisualUnavailable('微信发送按钮尚未启用，请检查草稿。')
         if not reads_message(without_caret(frame.draft(image), self.scale), text, self.scale):
-            # An insertion caret can merge with the final glyph. Only retry
-            # recognition of a changed caret-sized strip, never the click.
+            # Qt may enable Send while the final WM_CHAR events are still
+            # painting. Wait only for a caret blink or the suffix of a new
+            # draft we just entered. Do not type again or click on a prefix.
             deadline = time.monotonic() + .8
             while time.monotonic() < deadline:
                 time.sleep(.06)
@@ -794,11 +916,14 @@ class CanvasComposer:
                 diff = ImageChops.difference(frame.draft(image), frame.draft(new)).getbbox()
                 if not diff:
                     continue
-                if (diff[2] - diff[0] > frame.px(3) or diff[3] - diff[1] > frame.px(23)
-                        or not reads_message(without_caret(frame.draft(new), self.scale), text, self.scale)):
-                    raise VisualUnavailable('未能核实微信草稿内容，请在微信核对后再发送。')
+                small = diff[2] - diff[0] <= frame.px(3) and diff[3] - diff[1] <= frame.px(23)
+                clean = without_caret(frame.draft(new), self.scale)
+                if not small and not (self.typed and appended_run(
+                        without_caret(frame.draft(image), self.scale), clean, frame)):
+                    raise VisualUnavailable('微信草稿发生变化，未点击发送。')
                 image = new
-                break
+                if reads_message(clean, text, self.scale):
+                    break
             else:
                 raise VisualUnavailable('未能核实微信草稿内容，请在微信核对后再发送。')
         # OCR may take several frames. Recheck the exact heading, editor and
@@ -810,7 +935,8 @@ class CanvasComposer:
                     or frame.title(image).tobytes() != frame.title(current).tobytes()
                     or frame.button(image).tobytes() != frame.button(current).tobytes()):
                 raise VisualUnavailable('微信会话或按钮已变化，本次未发送。')
-            diff = ImageChops.difference(frame.draft(image), frame.draft(current)).getbbox()
+            diff = ImageChops.difference(without_caret(frame.draft(image), self.scale),
+                                         without_caret(frame.draft(current), self.scale)).getbbox()
             if not diff:
                 break
             if (diff[2] - diff[0] > frame.px(3) or diff[3] - diff[1] > frame.px(23)
@@ -826,7 +952,13 @@ class CanvasComposer:
                 time.sleep(delay)
                 delay = min(.12, delay * 1.8)
                 latest = self.capture()
-                if detect_frame(latest, self.scale) != frame:
+                try:
+                    observed_frame = detect_frame(latest, self.scale)
+                except VisualUnavailable:
+                    # A pending repaint is not a reason to submit again. Only
+                    # check later frames for a verified client acknowledgement.
+                    continue
+                if observed_frame != frame:
                     break
                 if enabled(frame.button(latest)) or not empty(without_caret(frame.draft(latest), self.scale), self.scale):
                     continue
@@ -846,10 +978,44 @@ class CanvasComposer:
         if old.tobytes() == now.tobytes():
             return False
         bubble = outgoing_bubble(now, self.scale)
-        if bubble is None or bubble == outgoing_bubble(old, self.scale) and (
-                now.crop(bubble).tobytes() == old.crop(bubble).tobytes()):
+        if bubble is None:
             return False
-        return reads_message(now.crop(bubble), text, self.scale)
+        tile = now.crop(bubble)
+        if bubble == outgoing_bubble(old, self.scale) and tile.tobytes() == old.crop(bubble).tobytes():
+            # Consecutive identical messages may finish at the exact same
+            # coordinates. Require an additional matching bubble immediately
+            # above the old bottom one. Unrelated viewport changes do not count.
+            def copies_above(image):
+                count = 0
+                top = bubble[1] - frame.px(6)
+                while top > frame.px(24):
+                    previous = outgoing_bubble(image.crop((0, 0, image.width, top)), self.scale)
+                    if previous is None or previous[::2] != bubble[::2]:
+                        break
+                    prior = image.crop(previous)
+                    if prior.size != tile.size or prior.tobytes() != tile.tobytes():
+                        break
+                    count += 1
+                    top = previous[1] - frame.px(6)
+                return count
+            if copies_above(now) != copies_above(old) + 1:
+                return False
+        return reads_message(tile, text, self.scale)
+
+
+def appended_run(before, after, frame):
+    # A stable single-line prefix may only gain ink to its right. Replacing
+    # an existing glyph, a second line or an erased prefix cannot qualify.
+    old = ink(before)
+    new = ink(after)
+    if not new or new[0] > frame.px(20) or new[1] > frame.px(24) or new[3]-new[1] > frame.px(24):
+        return False
+    if not old:
+        return True
+    if new[0] != old[0] or new[2] <= old[2]:
+        return False
+    area = (0, 0, old[2], before.height)
+    return before.crop(area).tobytes() == after.crop(area).tobytes()
 
 
 def outgoing_bubble(image, scale):
@@ -922,7 +1088,7 @@ def open_local_search(composer, frame, original):
     if current is None or current.tobytes() != field.tobytes():
         raise WrongConversation('微信搜索栏发生变化，未开始搜索。')
     if focused:
-        return
+        return current.tobytes()
     composer.click((px(119), px(55)))
     deadline = time.monotonic() + 1.15
     while time.monotonic() < deadline:
@@ -932,8 +1098,19 @@ def open_local_search(composer, frame, original):
         current, focused = idle_search_field(now, frame)
         if focused and current is not None and matches_text(
                 current.crop((0, 0, px(38), current.height)), '搜索', frame.scale):
-            return
+            return current.tobytes()
     raise WrongConversation('未确认微信搜索栏获得焦点，未输入内容。')
+
+
+def same_search_field(before, after, frame):
+    # The query was already verified on the result frame. Compare pixels now:
+    # running OCR again here would create a second race before selection.
+    def snapshot(image):
+        field = search_area(image, frame)
+        w = field.width - frame.px(23)
+        label = without_caret(field.crop((0, 0, w, field.height)), frame.scale)
+        return (label.tobytes(), field.crop((w, 0, field.width, field.height)).tobytes())
+    return snapshot(before) == snapshot(after)
 
 
 def query_matches(image, frame, name):
@@ -946,21 +1123,23 @@ def search_target(composer, frame, original):
     name = composer.name
     if len(name)>36 or any(not c.isprintable() or ord(c)>65535 for c in name):
         raise WrongConversation('名称过长或含特殊字符，请打开目标会话。')
+    if ' ' in name:
+        # Search OCR merges spaces. Never choose a potentially different result.
+        raise WrongConversation('备注中有空格，请先在微信打开目标聊天，以核对完整备注。')
     px = frame.px
-    open_local_search(composer, frame, original)
+    hint = open_local_search(composer, frame, original)
     first = composer.capture()
-    if (frame.title(original).tobytes()!=frame.title(first).tobytes()
-            or enabled(frame.button(first)) or ink(without_caret(frame.draft(first),frame.scale))):
-        raise WrongConversation('搜索期间会话已变化。')
+    check_search_frame(first, frame, original)
+    field, _ = idle_search_field(first, frame)
+    if field is None or field.tobytes() != hint:
+        raise WrongConversation('搜索栏在输入前发生变化，未输入联系人名称。')
     for ch in name:
         composer.post(0x0102,ord(ch),1)
     end = time.monotonic()+2.4
     while time.monotonic()<end:
         time.sleep(.16)
         image=composer.capture()
-        if (frame.title(original).tobytes()!=frame.title(image).tobytes()
-                or enabled(frame.button(image))):
-            raise WrongConversation('会话状态已改变，未选择联系人。')
+        check_search_frame(image, frame, original)
         if not query_matches(image, frame, name):
             continue
         box=(px(60),px(80),frame.left-px(12),image.height)
@@ -982,7 +1161,11 @@ def search_target(composer, frame, original):
         if len(found)==1:
             return found[0],image
     last=composer.capture()
+    check_search_frame(last, frame, original)
     if query_matches(last,frame,name):
-        composer.click((frame.left-px(68),px(55)))
+        current = composer.capture()
+        check_search_frame(current, frame, original)
+        if same_search_field(last, current, frame):
+            composer.click((frame.left-px(68),px(55)))
     raise WrongConversation('微信没有显示可核对的唯一搜索结果，未发送。请打开目标聊天。')
 

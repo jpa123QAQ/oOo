@@ -6,7 +6,7 @@ import { resolveBundledRebuildComponent } from './bundledRebuildComponents'
 
 type UnavailableReason = 'window-unavailable' | 'composer-not-exposed' | 'controls-unavailable' | 'conversation-mismatch'
 type ConnectionMode = 'direct' | 'draft' | 'window'
-type Result = { success: boolean; matchingDraft?: boolean; error?: string; message?: string; uncertain?: boolean; disconnected?: boolean; recovering?: boolean; token?: string; foregroundPreserved?: boolean; reason?: UnavailableReason; mode?: ConnectionMode }
+type Result = { success: boolean; canvas?: boolean; matchingDraft?: boolean; error?: string; message?: string; uncertain?: boolean; disconnected?: boolean; recovering?: boolean; token?: string; foregroundPreserved?: boolean; reason?: UnavailableReason; mode?: ConnectionMode }
 type Attachment = { path: string; kind: 'image' | 'file'; size: number; mtime: number }
 type ConnectOptions = { warmToken?: string; confirmDraft?: boolean; allowSelection?: boolean; attachment?: Attachment }
 type SenderMethod = 'connect' | 'send' | 'status'
@@ -17,7 +17,7 @@ export type SenderTransport = {
 }
 type Dependencies = {
   scope(): string | null
-  sessions(): Promise<Array<{ username: string; displayName?: string }>>
+  sessions(): Promise<Array<{ username: string; displayName?: string; ambiguous?: boolean }>>
   open(): SenderTransport
 }
 type ConnectionAttempt = {
@@ -50,7 +50,7 @@ export class WeChatSendCoordinator {
   clearAttachment(owner: number, id?: string) {
     if (!id || this.attachments.get(owner)?.id === id) this.attachments.delete(owner)
   }
-  private connections = new Map<number, { session: string; scope: string; token: string; chat: string; verifiedAt: number; helper: SenderTransport; mode: ConnectionMode; busy: boolean; lastFailure?: Result; requests: Set<string>; checking?: Promise<Result> }>()
+  private connections = new Map<number, { session: string; scope: string; token: string; chat: string; verifiedAt: number; canvas: boolean; helper: SenderTransport; mode: ConnectionMode; busy: boolean; lastFailure?: Result; requests: Set<string>; checking?: Promise<Result> }>()
   private submitting = false
   private connecting?: ConnectionAttempt
   private idle?: IdleSender
@@ -163,7 +163,7 @@ export class WeChatSendCoordinator {
       if (scope !== this.deps.scope() || this.connecting !== attempt) return { success: false, error: '会话已切换，请重新连接' }
       if (!selected) throw Error('当前账号中未找到此会话')
       const chat = (selected.displayName || selected.username).trim()
-      if (sessions.filter(item => (item.displayName || item.username).trim() === chat).length !== 1) throw Error('存在同名会话，无法唯一核对微信接收对象')
+      if (selected.ambiguous || sessions.filter(item => (item.displayName || item.username).trim() === chat).length !== 1) throw Error('存在同名会话，无法唯一核对微信接收对象')
 
       const idle = attempt.helper ? {owner, scope, helper:attempt.helper} : this.removeIdle()
       const canReuse = idle?.owner === owner && idle.scope === scope && idle.helper.alive?.() !== false
@@ -175,7 +175,11 @@ export class WeChatSendCoordinator {
       const warm = same && !pendingCheck && options?.allowSelection && previous.token === options.warmToken &&
         previous.chat === chat && previous.requests.size < 1000 && !previous.lastFailure && canReuse && previous.helper === helper &&
         performance.now() - previous.verifiedAt < 12_000
+      // A read-only canvas probe can validate the open chat but never select
+      // another one. Refresh its target on an explicit action before passing
+      // the draft, even when a focus check recently saw the right window.
       let ready = Boolean(warm)
+      let canvas = Boolean(warm && previous?.canvas)
       if (takeover && helper === takeover.helper) {
         // Never queue an explicit operation behind a stalled passive probe.
         let timer: ReturnType<typeof setTimeout> | undefined
@@ -190,9 +194,19 @@ export class WeChatSendCoordinator {
           attempt.helper = helper
         } else {
           ready = takeover.probe.chat === chat && probe.success && probe.mode === 'direct' && !probe.uncertain
+          canvas = ready && probe.canvas === true
         }
       }
-      const discovery: Promise<Result> = ready ? Promise.resolve({success:true, mode:'direct'}) : helper.request('connect', chat, options)
+      if (ready && canvas) {
+        // Verify the exact bound window rather than enumerating every top-level
+        // application again. If the chat changed, only an explicit connection
+        // may select it anew, still before the helper receives any content.
+        const check = await helper.request('status', '')
+        if (scope !== this.deps.scope() || this.connecting !== attempt) return { success: false, error: '会话已切换，请重新连接' }
+        if (check.uncertain) return { ...check, success: false }
+        ready = check.success && !check.disconnected && check.mode === 'direct'
+      }
+      const discovery: Promise<Result> = ready ? Promise.resolve({success:true, mode:'direct', canvas}) : helper.request('connect', chat, options)
       if (attempt.passive) attempt.probe = { chat, result: discovery }
       let result = await discovery
       // An idle process can exit between messages. Only reconnect before the
@@ -223,9 +237,9 @@ export class WeChatSendCoordinator {
       }
       const token = randomUUID()
       const mode = result.mode ?? 'direct'
-      this.connections.set(owner, { session, scope, token, chat, verifiedAt: warm ? previous.verifiedAt : performance.now(), helper, mode, busy: false, requests: warm ? previous.requests : new Set() })
+      this.connections.set(owner, { session, scope, token, chat, canvas: result.canvas === true, verifiedAt: warm && ready ? previous.verifiedAt : performance.now(), helper, mode, busy: false, requests: warm ? previous.requests : new Set() })
       attempt.helper = undefined
-      return { success: true, token, mode, message: mode === 'direct' ? '已连接微信 · ' + chat : result.message, foregroundPreserved: result.foregroundPreserved }
+      return { success: true, token, mode, ...(result.canvas ? { canvas: true } : {}), message: mode === 'direct' ? '已连接微信 · ' + chat : result.message, foregroundPreserved: result.foregroundPreserved }
     } catch (error) { return { success: false, error: error instanceof Error ? error.message : '连接微信失败' } }
     finally {
       if (this.connecting === attempt) {
@@ -360,7 +374,8 @@ export function createWeChatSenderPipe(child: ChildProcessWithoutNullStreams & {
         const reason = result.reason === 'window-unavailable' || result.reason === 'composer-not-exposed' || result.reason === 'controls-unavailable' || result.reason === 'conversation-mismatch' ? result.reason : undefined
         const mode = result.mode === 'direct' || result.mode === 'draft' || result.mode === 'window' ? result.mode : undefined
         const error = typeof result.error === 'string' ? result.error : undefined
-        request.resolve({ ...(result.matchingDraft === true && request.method==='send' && !request.attachment && !result.success && !result.uncertain && !result.disconnected ? {matchingDraft:true} : {}), success: result.success === true, uncertain: result.uncertain === true, disconnected: result.disconnected === true, recovering: result.recovering === true, foregroundPreserved: result.foregroundPreserved === true, message: typeof result.message === 'string' ? result.message : undefined, error, reason, mode })
+        request.resolve({ ...(request.method === 'connect' && result.canvas === true ? {canvas:true} : {}),
+          ...(result.matchingDraft === true && request.method==='send' && !request.attachment && !result.success && !result.uncertain && !result.disconnected ? {matchingDraft:true} : {}), success: result.success === true, uncertain: result.uncertain === true, disconnected: result.disconnected === true, recovering: result.recovering === true, foregroundPreserved: result.foregroundPreserved === true, message: typeof result.message === 'string' ? result.message : undefined, error, reason, mode })
         if (result.disconnected === true) { stop(); return }
         if (request.method === 'status' && result.success !== true) {
           // A send queued behind an unhealthy read has not touched WeChat.

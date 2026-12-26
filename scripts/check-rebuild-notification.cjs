@@ -21,6 +21,8 @@ function fixture({glass = false, native = false} = {}) {
     isVisible() { return this.visible }
     getSize() { return this.size }
     setSize(w, h) { this.size = [w, h] }
+    setBounds({x,y,width,height}) { this.position = [x,y]; this.size = [width,height] }
+    setShape(rects) { this.shape = rects }
     setMinimumSize() {} setMaximumSize() {} setContentProtection() {} setIgnoreMouseEvents() {} setAlwaysOnTop() {}
     setPosition(x, y) { this.position = [x, y] }
     getPosition() { return this.position }
@@ -33,7 +35,7 @@ function fixture({glass = false, native = false} = {}) {
   const imports = {
     electron: {BrowserWindow: Window, ipcMain: {handle: (key, fn) => handlers.set(key, fn), on: (key, fn) => events.on(key, fn)}, screen: {getPrimaryDisplay: () => display, getDisplayMatching: () => display, on() {}}, desktopCapturer: {getSources() { captures++; return new Promise(() => {}) }}},
     path,
-    '../services/config': {ConfigService: {getInstance: () => ({get: key => config[key], isUnlocked: () => !config.locked})}},
+    '../services/config': {ConfigService: {getInstance: () => ({get: key => config[key], getNotificationSettings: () => ({...config}), isUnlocked: () => !config.locked})}},
     '@hicccc77/electron-liquid-glass': {isSupported: () => native, setWindowCapturePolicy: () => true, createPanel() { const panel = {hides: [], hide(ms) { this.hides.push(ms) }, show() {}, destroy() {}, setBounds() {}, setParams() {}, setLumaBands() {}, anchor() {}}; panels.push(panel); return panel }}
   }
   const module = {exports: {}}
@@ -181,4 +183,165 @@ test('ink suppresses background sources and panels, switching back restores glas
     assert.equal(win.sent.at(-1).data.backdrop.native, native)
     t.api.destroyNotificationWindow()
   }
+})
+
+test('an unresponsive renderer cannot extend its own timeout with a burst of deliveries', async () => {
+  const t = fixture()
+  await t.api.registerNotificationHandlers()
+  await t.api.showNotification(message('initial'))
+  const win = t.windows[0]
+  t.ready(win)
+  const deadline = t.timers.findLast(timer => timer.delay === 1600 && !timer.cancelled)
+  assert.ok(deadline)
+  for (let i = 1; i <= 32; i++) await t.api.showNotification(message(String(i)))
+  t.events.emit('notification:received', {sender: win.webContents}, win.sent[0].data.deliveryId)
+  assert.equal(deadline.cancelled, false)
+  deadline.fn()
+  assert.equal(win.destroyed, true)
+  const replacement = t.windows[1]
+  t.ready(replacement)
+  assert.equal(replacement.sent[0].data.title, '32')
+  t.api.destroyNotificationWindow()
+})
+
+test('idle warmup cannot disturb a live notification or open a window if both channels are off', async () => {
+  const t = fixture({glass: true, native: true})
+  await t.api.registerNotificationHandlers()
+  await t.api.showNotification(message('live'))
+  t.ready(t.windows[0])
+  t.timers.find(timer => timer.delay === 300).fn()
+  assert.equal(t.windows.length, 1)
+  assert.equal(t.panels.length, 0)
+  t.api.destroyNotificationWindow()
+  const off = fixture()
+  off.config.notificationEnabled = off.config.aiInsightNotificationEnabled = false
+  await off.api.registerNotificationHandlers()
+  off.timers.find(timer => timer.delay === 300).fn()
+  assert.equal(off.windows.length, 0)
+})
+
+test('island mode keeps a limited input region and never opens a glass panel or stream', async () => {
+  const t = fixture({glass: true, native: true})
+  t.config.notificationPosition = 'bottom-left'
+  t.config.notificationStyle = 'island'
+  await t.api.registerNotificationHandlers()
+  t.timers.find(timer => timer.delay === 300).fn()
+  const win = t.windows[0]
+  t.ready(win)
+  await t.api.showNotification(message('island'))
+  const data = win.sent.at(-1).data
+  assert.equal(data.island, true)
+  assert.equal(data.backdrop.sourceId, null)
+  assert.equal(data.backdrop.native, false)
+  assert.equal(t.panels.length, 0)
+  assert.equal(t.captures(), 0)
+  assert.equal(win.shape.length, 1)
+  for (const [sender,id] of [[{},data.deliveryId],[win.webContents,'stale']]) {
+    t.events.emit('notification:islandExpanded', {sender}, id, true)
+    assert.equal(win.shape.length, 1)
+  }
+  t.events.emit('notification:islandExpanded', {sender:win.webContents}, data.deliveryId, true)
+  assert.equal(win.shape.length, 0)
+  t.events.emit('notification:islandExpanded', {sender:win.webContents}, data.deliveryId, false)
+  assert.equal(win.shape.length, 1)
+  t.config.notificationStyle = 'ink'
+  await t.api.showNotification(message('normal'))
+  assert.equal(win.shape.length, 0)
+  assert.equal(win.sent.at(-1).data.position, 'bottom-left')
+  t.api.destroyNotificationWindow()
+})
+
+test('standby survives a message and reloading but cannot steal another delivery', async () => {
+  const t = fixture({glass:true})
+  Object.assign(t.config,{notificationStyle:'island', notificationEnabled:false, aiInsightNotificationEnabled:false})
+  const routes = []
+  t.api.setNotificationNavigateHandler(payload=>routes.push(payload.targetRoute))
+  await t.api.registerNotificationHandlers()
+  t.timers.find(x=>x.delay===300).fn()
+  const win=t.windows[0]
+  t.ready(win)
+  const idle=win.sent.at(-1)
+  assert.equal(idle.channel,'notification:standby')
+  assert.equal(win.visible,true)
+  assert.equal(t.captures(),0)
+  assert.equal(t.timers.filter(x=>x.delay===180000&&!x.cancelled).length,0)
+  const shortcut = (id,route,sender=win.webContents)=>t.events.emit('notification:islandShortcut',{sender},id,route)
+  shortcut(idle.data.id,'/chat',{})
+  shortcut(idle.data.id,'/other')
+  for(const route of ['/chat','/ai','/export']) shortcut(idle.data.id,route)
+  assert.deepEqual(routes,['/chat','/ai','/export'])
+  await t.api.showNotification(message('disabled'))
+  assert.equal(win.sent.length,1)
+  t.config.notificationEnabled=true
+  await t.api.showNotification(message('hello'))
+  const id=win.sent.at(-1).data.deliveryId
+  shortcut(idle.data.id,'/chat')
+  assert.equal(routes.length,3)
+  await t.close(win,'wrong')
+  assert.equal(win.sent.at(-1).channel,'notification:show')
+  await t.close(win,id)
+  assert.equal(win.visible,true)
+  assert.equal(win.sent.at(-1).channel,'notification:standby')
+  assert.notEqual(win.sent.at(-1).data.id,idle.data.id)
+  win.webContents.emit('did-start-loading')
+  t.ready(win,'another')
+  assert.equal(win.sent.at(-1).channel,'notification:standby')
+  await t.close(win,id)
+  assert.equal(win.visible,true)
+  t.config.notificationIslandPinned=false
+  t.api.syncNotificationMaterial()
+  assert.equal(win.visible,false)
+  assert.equal(win.sent.at(-1).data,null)
+  t.config.notificationIslandPinned=true
+  t.api.syncNotificationMaterial()
+  assert.equal(win.visible,true)
+  t.config.notificationStyle='ink'
+  t.api.syncNotificationMaterial()
+  assert.equal(win.visible,false)
+  t.api.destroyNotificationWindow()
+})
+
+test('export updates are limited to enum and counts, deduplicated and cleared on stop', async () => {
+  const t=fixture()
+  t.config.notificationStyle='island'
+  await t.api.registerNotificationHandlers()
+  t.api.syncNotificationMaterial()
+  const win=t.windows[0]
+  t.ready(win)
+  const a=Symbol(),b=Symbol()
+  const payload={phase:'exporting-media',current:3,total:8,currentSession:'private',phaseLabel:'secret'}
+  t.api.updateIslandExport(a,payload)
+  const last=()=>JSON.parse(JSON.stringify(win.sent.at(-1).data.progress))
+  assert.deepEqual(last(),{phase:'exporting-media',current:3,total:8})
+  const count=win.sent.length
+  t.api.updateIslandExport(a,{...payload,currentSession:'changed'})
+  assert.equal(win.sent.length,count)
+  t.api.updateIslandExport(b,{current:-1,total:3,phase:'secret'})
+  t.api.updateIslandExport(a,null)
+  assert.deepEqual(last(),{phase:'exporting',current:0,total:3})
+  t.api.updateIslandExport(b,null)
+  assert.equal(last(),null)
+  t.api.destroyNotificationWindow()
+})
+
+test('a hidden song update cannot interrupt the message and the next idle view gets the latest track', async () => {
+  const t = fixture({glass:false})
+  Object.assign(t.config,{notificationStyle:'island',notificationIslandPinned:true,notificationEnabled:true})
+  await t.api.registerNotificationHandlers()
+  t.timers.find(x=>x.delay===300).fn()
+  const win=t.windows[0]
+  t.ready(win)
+  const a={title:'A',titleOnly:true,player:'网易云音乐'}
+  const b={...a,title:'B'}
+  t.api.updateIslandSong(a)
+  assert.equal(win.sent.at(-1).data.song.title,'A')
+  await t.api.showNotification(message('hello'))
+  const id=win.sent.at(-1).data.deliveryId
+  const count=win.sent.length
+  t.api.updateIslandSong(b)
+  assert.equal(win.sent.length,count)
+  await t.close(win,id)
+  assert.equal(win.sent.at(-1).data.song.title,'B')
+  t.api.updateIslandSong(null)
+  assert.equal(win.sent.at(-1).data.song,null)
 })

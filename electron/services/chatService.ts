@@ -1590,9 +1590,11 @@ class ChatService {
       row.user_name ||
       row.userName ||
       row.usrName ||
+      row.usrname ||
       row.UsrName ||
       row.talker ||
       row.talker_id ||
+      row.talkerid ||
       row.talkerId ||
       ''
     ).trim()
@@ -1791,7 +1793,7 @@ class ChatService {
     }
   }
 
-  async getSenderRecipients(): Promise<Pick<ChatSession, 'username' | 'displayName'>[]> {
+  async getSenderRecipients() {
     const connected = await this.ensureConnected()
     if (!connected.success) throw Error(connected.error || '聊天数据库未连接')
     const scope = this.getCacheAccountScope(), epoch = this.accountCacheEpoch
@@ -1806,23 +1808,52 @@ class ChatService {
         result.sessions[0]?._error || result.sessions[0]?._info || result.contacts[0]?._error || result.contacts[0]?._info) {
       throw Error('无法获取完整会话与联系人列表，未发送')
     }
+    // An avatar can be cached before a contact is loaded or renamed.
+    // Read the fresh directory first, including contacts without recent chats.
     const enterpriseTypes = new Map<string, number>()
-    for (const row of result.contacts) {
-      const username = String(row.username || '').trim()
-      if (!username || !this.isEnterpriseOpenimUsername(username)) continue
-      const type = this.getSessionLocalType(row)
-      if (type !== undefined) enterpriseTypes.set(username, type)
+    const names = new Map<string, string>()
+    const owners = new Map<string, string>()
+    const conflicting = new Set<string>()
+    // Weixin's canvas OCR can merge word boundaries. Treat those names
+    // as ambiguous while keeping the original spelling for exact matching.
+    const key = (name: string) => name.normalize('NFKC').replace(/\s+/g, '').toLowerCase()
+    const register = (username: string, name: string) => {
+      const normalized = key(name)
+      const previous = owners.get(normalized)
+      owners.set(normalized, previous === undefined || previous === username ? username : '')
     }
-    const recipients: Pick<ChatSession, 'username' | 'displayName'>[] = []
+    for (const row of result.contacts) {
+      const username = this.getSessionUsername(row)
+      if (!username) continue
+      const name = [row.remark, row.nick_name, row.nickName, row.nickname, row.alias]
+        .find(value => typeof value === 'string' && value.trim())?.trim() || username
+      if (names.has(username) && names.get(username) !== name) conflicting.add(username)
+      names.set(username, name)
+      register(username, name)
+      if (this.isEnterpriseOpenimUsername(username)) {
+        const type = this.getSessionLocalType(row)
+        if (type !== undefined) enterpriseTypes.set(username, type)
+      }
+    }
+    const recipients: Array<Pick<ChatSession, 'username' | 'displayName'> & { ambiguous?: boolean }> = []
     const systemId = String(this.configService.get('systemAccountId') || '').trim().toLowerCase()
     for (const row of result.sessions) {
       const username = this.getSessionUsername(row)
       const type = this.isEnterpriseOpenimUsername(username)
         ? this.getSessionLocalType(row) ?? enterpriseTypes.get(username) : undefined
       if (!this.shouldKeepSession(username, type, systemId)) continue
-      recipients.push({ username, displayName: this.avatarCache.get(username)?.displayName || username })
+      recipients.push({ username })
     }
     this.appendMissingAccounts(recipients, result.contacts)
+    for (const row of recipients) {
+      row.displayName = names.get(row.username) || this.avatarCache.get(row.username)?.displayName?.trim() || row.displayName || row.username
+      register(row.username, row.displayName)
+    }
+    // Contacts outside the session list count as possible collisions, but
+    // never become new sendable sessions just because their name matches.
+    for (const row of recipients) {
+      if (conflicting.has(row.username) || owners.get(key(row.displayName || row.username)) !== row.username) row.ambiguous = true
+    }
     return recipients
   }
 

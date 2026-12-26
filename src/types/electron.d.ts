@@ -6,6 +6,7 @@ export type WeChatSenderReason = 'window-unavailable' | 'composer-not-exposed' |
 export type WeChatSenderMode = 'direct' | 'draft' | 'window'
 
 interface WeChatSenderResult {
+  canvas?: boolean
   matchingDraft?: boolean
   success: boolean
   token?: string
@@ -591,6 +592,13 @@ export interface ElectronAPI {
     onUpdateAvailable: (callback: (info: { version: string; releaseNotes: string }) => void) => () => void
   }
   notification: {
+    onStandby: (callback: (state: import('../../shared/island').IslandStandby | null) => void) => () => void
+    islandShortcut: (id: string, route: import('../../shared/island').IslandRoute) => void
+    islandExpanded: (deliveryId: string, expanded: boolean) => void
+    appearance: () => Promise<{
+      themeId: string; theme: 'light' | 'dark' | 'system'; interfaceStyle: string
+      glassEffectEnabled: boolean; glassBlurStrength: number; notificationStyle: string
+    }>
     show: (data: { title: string; content: string; avatarUrl?: string; sessionId: string; channel?: string; insightRecordId?: string; targetRoute?: string }) => Promise<{ success?: boolean; error?: string } | void>
     close: (deliveryId?: string) => Promise<void>
     click: (payload: string | { sessionId?: string; channel?: string; insightRecordId?: string; targetRoute?: string }) => void

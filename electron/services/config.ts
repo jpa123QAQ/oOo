@@ -66,6 +66,8 @@ interface ConfigSchema {
   glassEffectEnabled: boolean
   glassBlurStrength: number
   notificationStyle: string
+  notificationIslandPinned: boolean
+  notificationIslandMusic: boolean
   language: string
   logEnabled: boolean
   launchAtStartup?: boolean
@@ -247,6 +249,8 @@ export class ConfigService {
       glassEffectEnabled:true,
       glassBlurStrength:50,
       notificationStyle: 'liquid',
+      notificationIslandPinned: true,
+      notificationIslandMusic: true,
       language: 'zh-CN',
       logEnabled: false,
       silentStartup: false,
@@ -422,6 +426,20 @@ export class ConfigService {
     return null
   }
   // === get / set ===
+
+  // electron-store parses the file on each get. A delivery needs one consistent
+  // snapshot, including position and filtering. Never expose the filter to IPC.
+  getNotificationSettings() {
+    const { notificationEnabled, aiInsightNotificationEnabled, notificationFilterMode,
+      notificationFilterList, notificationPosition, glassEffectEnabled, notificationStyle, notificationIslandPinned, notificationIslandMusic } = this.store.store
+    return { notificationEnabled, aiInsightNotificationEnabled, notificationFilterMode,
+      notificationFilterList, notificationPosition, glassEffectEnabled, notificationStyle, notificationIslandPinned, notificationIslandMusic }
+  }
+
+  getNotificationAppearance() {
+    const { themeId, theme, interfaceStyle, glassEffectEnabled, glassBlurStrength, notificationStyle } = this.store.store
+    return { themeId, theme, interfaceStyle, glassEffectEnabled, glassBlurStrength, notificationStyle }
+  }
 
   get<K extends keyof ConfigSchema>(key: K): ConfigSchema[K] {
     if (this.cacheMapStore && isCacheMapKey(key as string)) {

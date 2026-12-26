@@ -11,7 +11,9 @@ import { useBatchTranscribeStore, type BatchVoiceTaskType } from '../stores/batc
 import { useBatchImageDecryptStore } from '../stores/batchImageDecryptStore'
 import type { ChatRecordItem, ChatSession, Message } from '../types/models'
 import type { GroupSummaryRecord, GroupSummaryRecordSummary } from '../types/electron'
-import { compareChatSessions, sessionActivityTime } from '../../shared/chatSessionOrder'
+import { buildSessionIndex, filterSessionRows, OFFICIAL_ACCOUNTS_VIRTUAL_ID } from '../utils/sessionSearch'
+import { mergeSessionStatus } from '../utils/liveSessions'
+import { compareChatSessions } from '../../shared/chatSessionOrder'
 import { renderTextWithEmoji } from '../utils/renderTextWithEmoji'
 import { displayNameOrFallback, pickDisplayName } from '../utils/displayName'
 import { chatVideoKeys } from '../utils/chatVideoKeys'
@@ -62,7 +64,6 @@ const SYSTEM_MESSAGE_TYPES = [
   266287972401, // 拍一拍
 ]
 
-const OFFICIAL_ACCOUNTS_VIRTUAL_ID = 'official_accounts_virtual'
 
 interface PendingInSessionSearchPayload {
   sessionId: string
@@ -3676,7 +3677,7 @@ function ChatPage(props: ChatPageProps) {
     currentSessionRef.current = null
     setCurrentSession(null)
     sessionsRef.current = []
-    sessionMapRef.current.clear()
+    sessionMapRef.current = new Map()
     setSessions([])
     setMessages([])
     setMyAvatarUrl(undefined)
@@ -3943,11 +3944,9 @@ function ChatPage(props: ChatPageProps) {
       setConnectionError('加载会话失败')
     } finally {
       if (!isCurrentSessionListRequest()) return
-      if (options?.silent) {
-        setIsRefreshingSessions(false)
-      } else {
-        setLoadingSessions(false)
-      }
+      // A manual refresh can supersede a silent one and vice versa.
+      setIsRefreshingSessions(false)
+      setLoadingSessions(false)
     }
   }
 
@@ -5898,22 +5897,6 @@ function ChatPage(props: ChatPageProps) {
   }, [triggerTopEdgeHistoryLoad, isSessionSwitching, hasInitialMessages])
 
 
-  const isSameSession = useCallback((prev: ChatSession, next: ChatSession): boolean => {
-    return (
-      prev.username === next.username &&
-      prev.type === next.type &&
-      prev.unreadCount === next.unreadCount &&
-      prev.summary === next.summary &&
-      prev.sortTimestamp === next.sortTimestamp &&
-      prev.lastTimestamp === next.lastTimestamp &&
-      prev.isPinned === next.isPinned &&
-      prev.lastMsgType === next.lastMsgType &&
-      prev.displayName === next.displayName &&
-      prev.avatarUrl === next.avatarUrl &&
-      prev.alias === next.alias
-    )
-  }, [])
-
   const mergeSessions = useCallback((nextSessions: ChatSession[]) => {
     // 确保输入是数组
     if (!Array.isArray(nextSessions)) {
@@ -5928,9 +5911,9 @@ function ChatPage(props: ChatPageProps) {
       const prev = prevMap.get(next.username)
       const merged = mergeSessionContactPresentation(next, prev)
       if (!prev) return merged
-      return isSameSession(prev, merged) ? prev : merged
+      return mergeSessionStatus(prev, merged)
     })
-  }, [isSameSession, mergeSessionContactPresentation])
+  }, [mergeSessionContactPresentation])
 
   const flashNewMessages = useCallback((keys: string[]) => {
     if (keys.length === 0) return
@@ -6570,15 +6553,10 @@ function ChatPage(props: ChatPageProps) {
     }
   }, [chatCacheScope, currentSessionId, messages])
 
+  const { visible, folded, sessionLookupMap } = useMemo(() => buildSessionIndex(sessions), [sessions])
   useEffect(() => {
-    const nextMap = new Map<string, ChatSession>()
-    if (Array.isArray(sessions)) {
-      for (const session of sessions) {
-        nextMap.set(session.username, session)
-      }
-    }
-    sessionMapRef.current = nextMap
-  }, [sessions])
+    sessionMapRef.current = sessionLookupMap
+  }, [sessionLookupMap])
 
   useEffect(() => {
     if (!Array.isArray(sessions) || sessions.length === 0) return
@@ -6781,155 +6759,22 @@ function ChatPage(props: ChatPageProps) {
   }, [sessions, persistSessionListCache])
 
   // 普通视图：隐藏 isFolded 的群，保留 placeholder_foldgroup 入口
-  const filteredSessions = useMemo(() => {
-    if (!Array.isArray(sessions)) {
-      return []
-    }
-
-    const officialSessions = sessions.filter(s => s.username.startsWith('gh_'))
-
-    // 检查是否有折叠的群聊
-    const foldedGroups = sessions.filter(s => s.isFolded && !s.username.toLowerCase().includes('placeholder_foldgroup'))
-    const hasFoldedGroups = foldedGroups.length > 0
-
-    const visible = sessions.filter(s => {
-      if (s.isFolded && !s.username.toLowerCase().includes('placeholder_foldgroup')) return false
-      if (s.username.startsWith('gh_')) return false
-      return true
-    })
-
-    const latestOfficial = officialSessions.reduce<ChatSession | null>((latest, current) => {
-      if (!latest) return current
-      const latestTime = sessionActivityTime(latest)
-      const currentTime = sessionActivityTime(current)
-      return currentTime > latestTime ? current : latest
-    }, null)
-    const officialUnreadCount = officialSessions.reduce((sum, s) => sum + (s.unreadCount || 0), 0)
-    const officialLatestTime = latestOfficial ? sessionActivityTime(latestOfficial) : 0
-
-    const bizEntry: ChatSession = {
-      username: OFFICIAL_ACCOUNTS_VIRTUAL_ID,
-      displayName: '公众号',
-      summary: latestOfficial
-        ? `${displayNameOrFallback(latestOfficial.username, latestOfficial.displayName)}: ${latestOfficial.summary || '查看公众号历史消息'}`
-        : '查看公众号历史消息',
-      type: 0,
-      sortTimestamp: officialLatestTime,
-      lastTimestamp: officialLatestTime,
-      lastMsgType: latestOfficial?.lastMsgType || 0,
-      unreadCount: officialUnreadCount,
-      isMuted: false,
-      isFolded: false
-    }
-
-    if (!visible.some(s => s.username === OFFICIAL_ACCOUNTS_VIRTUAL_ID)) {
-      visible.push(bizEntry)
-    }
-
-    if (hasFoldedGroups && !visible.some(s => s.username.toLowerCase().includes('placeholder_foldgroup'))) {
-
-      const latestFolded = foldedGroups.reduce((latest, current) =>
-        sessionActivityTime(current) > sessionActivityTime(latest) ? current : latest)
-
-      const foldEntry: ChatSession = {
-        username: 'placeholder_foldgroup',
-        displayName: '折叠的聊天',
-        summary: `${displayNameOrFallback(latestFolded.username, latestFolded.displayName)}: ${latestFolded.summary}`,
-        type: 0,
-        sortTimestamp: latestFolded.sortTimestamp || latestFolded.lastTimestamp,
-        lastTimestamp: latestFolded.lastTimestamp || latestFolded.sortTimestamp,
-        lastMsgType: 0,
-        unreadCount: foldedGroups.reduce((sum, s) => sum + (s.unreadCount || 0), 0),
-        isMuted: false,
-        isFolded: false
-      }
-
-      visible.push(foldEntry)
-    }
-    visible.sort(compareChatSessions)
-
-    if (!searchKeyword.trim()) {
-      return visible
-    }
-    const lower = searchKeyword.toLowerCase()
-    return visible
-      .filter(s => {
-        const matchedByName = s.displayName?.toLowerCase().includes(lower)
-        const matchedByUsername = s.username.toLowerCase().includes(lower)
-        const matchedByAlias = s.alias?.toLowerCase().includes(lower)
-        return matchedByName || matchedByUsername || matchedByAlias
-      })
-      .map(s => {
-        const matchedByName = s.displayName?.toLowerCase().includes(lower)
-        const matchedByUsername = s.username.toLowerCase().includes(lower)
-        const matchedByAlias = s.alias?.toLowerCase().includes(lower)
-
-        let matchedField: 'accountId' | 'alias' | 'name' | undefined = undefined
-
-        if (matchedByUsername && !matchedByName && !matchedByAlias) {
-          matchedField = 'accountId'
-        } else if (matchedByAlias && !matchedByName && !matchedByUsername) {
-          matchedField = 'alias'
-        } else if (matchedByName && !matchedByUsername && !matchedByAlias) {
-          matchedField = 'name'
-        }
-
-        return { ...s, matchedField }
-      })
-  }, [sessions, searchKeyword])
-
-  // 折叠群列表（独立计算，供折叠 panel 使用）
-  const foldedSessions = useMemo(() => {
-    if (!Array.isArray(sessions)) return []
-    const folded = sessions.filter(s => s.isFolded).sort(compareChatSessions)
-    if (!searchKeyword.trim() || !foldedView) return folded
-    const lower = searchKeyword.toLowerCase()
-    return folded
-        // 1. 先过滤
-        .filter(s => {
-          const matchedByName = s.displayName?.toLowerCase().includes(lower)
-          const matchedByUsername = s.username.toLowerCase().includes(lower)
-          const matchedByAlias = s.alias?.toLowerCase().includes(lower)
-          const matchedBySummary = s.summary?.toLowerCase().includes(lower) // 注意：这里有个 summary
-
-          return matchedByName || matchedByUsername || matchedByAlias || matchedBySummary
-        })
-        // 2. 后映射
-        .map(s => {
-          const matchedByName = s.displayName?.toLowerCase().includes(lower)
-          const matchedByUsername = s.username.toLowerCase().includes(lower)
-          const matchedByAlias = s.alias?.toLowerCase().includes(lower)
-          const matchedBySummary = s.summary?.toLowerCase().includes(lower)
-
-          let matchedField: 'accountId' | 'alias' | 'name' | undefined = undefined
-
-          if (matchedByUsername && !matchedByName && !matchedBySummary && !matchedByAlias) {
-            matchedField = 'accountId'
-          } else if (matchedByAlias && !matchedByName && !matchedBySummary && !matchedByUsername) {
-            matchedField = 'alias'
-          }
-
-          // ✅ 同样返回新对象
-          return { ...s, matchedField }
-        })
-  }, [sessions, searchKeyword, foldedView])
-
-  const sessionLookupMap = useMemo(() => {
-    const map = new Map<string, ChatSession>()
-    for (const session of sessions) {
-      const username = String(session.username || '').trim()
-      if (!username) continue
-      map.set(username, session)
-    }
-    return map
-  }, [sessions])
+  const filteredSessions = useMemo(
+    () => filterSessionRows(visible, searchKeyword), [visible, searchKeyword]
+  )
+  const foldedRows = useMemo(
+    () => foldedView ? folded.slice().sort(compareChatSessions) : [], [folded, foldedView]
+  )
+  const foldedSessions = useMemo(
+    () => filterSessionRows(foldedRows, searchKeyword, true), [foldedRows, searchKeyword]
+  )
   const groupedGlobalMsgResults = useMemo(() => {
     const grouped = globalMsgResults.reduce((acc, msg) => {
       const sessionId = (msg as any).sessionId || '未知'
       if (!acc[sessionId]) acc[sessionId] = []
       acc[sessionId].push(msg)
       return acc
-    }, {} as Record<string, Message[]>)
+    }, Object.create(null) as Record<string, Message[]>)
     return Object.entries(grouped)
   }, [globalMsgResults])
 
@@ -6966,7 +6811,7 @@ function ChatPage(props: ChatPageProps) {
 
   // 获取当前会话信息（从通讯录跳转时可能不在 sessions 列表中，构造 fallback）
   const currentSession = (() => {
-    const found = Array.isArray(sessions) ? sessions.find(s => s.username === currentSessionId) : undefined
+    const found = currentSessionId ? sessionLookupMap.get(currentSessionId) : undefined
     if (found) {
       if (
         standaloneSessionWindow &&
@@ -7319,7 +7164,7 @@ function ChatPage(props: ChatPageProps) {
     // for B is still pending.
     setFallbackDisplayName(isStandaloneInitialTarget ? normalizedStandaloneInitialDisplayName || null : null)
     setFallbackAvatarUrl(isStandaloneInitialTarget ? normalizedStandaloneInitialAvatarUrl || null : null)
-    const found = Array.isArray(sessions) ? sessions.find(s => s.username === targetSessionId) : undefined
+    const found = targetSessionId ? sessionLookupMap.get(targetSessionId) : undefined
     if (found) {
       if (!isCurrentFallbackRequest()) return
       setFallbackDisplayName(found.displayName || (isStandaloneInitialTarget ? normalizedStandaloneInitialDisplayName || null : null))
@@ -7336,7 +7181,7 @@ function ChatPage(props: ChatPageProps) {
   }, [
     chatCacheScope,
     currentSessionId,
-    sessions,
+    sessionLookupMap,
     standaloneSessionWindow,
     normalizedInitialSessionId,
     normalizedStandaloneInitialDisplayName,

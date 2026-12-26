@@ -167,7 +167,7 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
   const setChatSessions = useChatStore((state) => state.setSessions)
   const resetChatStore = useChatStore((state) => state.reset)
   const customActive=useCustomStyleEnabled()
-  const { currentTheme, themeMode, setTheme, setThemeMode, interfaceStyle, setInterfaceStyle } = useThemeStore()
+  const { currentTheme, themeMode, setTheme, setThemeMode, interfaceStyle, setInterfaceStyle, notificationStyle } = useThemeStore()
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -2126,6 +2126,9 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
 
         <div className="form-group">
           <label>通知显示位置</label>
+          {notificationStyle === 'island' ? (
+            <span className="form-hint">灵动岛固定在屏幕顶部中央。切换其他风格后，会恢复之前的位置。</span>
+          ) : <>
           <span className="form-hint">选择通知弹窗在屏幕上的显示位置</span>
           <div className="custom-select">
             <div
@@ -2165,6 +2168,7 @@ function SettingsPage({ onClose }: SettingsPageProps = {}) {
               ))}
             </div>
           </div>
+          </>}
         </div>
 
         <div className="form-group">

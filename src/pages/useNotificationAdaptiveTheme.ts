@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { summarizeBand } from '../utils/notificationSampling'
 import { notificationMaterial, type NotificationMaterial } from '../components/LiquidGlass/notificationMaterial'
 import type { LiquidGlassBackdropImage } from '../components/LiquidGlass'
 
@@ -336,62 +337,49 @@ export function useNotificationAdaptiveTheme(
 
         const canvas = document.createElement('canvas')
         canvas.width = SAMPLE_W
-        canvas.height = SAMPLE_H
+        canvas.height = SAMPLE_H * 3
         const ctx = canvas.getContext('2d', { willReadFrequently: true })
+        if (!ctx) { video.srcObject = null; return }
         const engine = createAdaptiveThemeEngine(material)
+        const lumas = new Float64Array(SAMPLE_W * SAMPLE_H)
 
-        /** 窗口内 CSS 矩形 → 视频帧像素区域的均值色与明暗分位数（流分辨率与屏幕逻辑尺寸按比例映射） */
-        const readBand = (left: number, top: number, width: number, height: number): BandSample | null => {
-            if (!ctx || width < 1 || height < 1) return null
-            const ratioX = video.videoWidth / backdrop.width
-            const ratioY = video.videoHeight / backdrop.height
-            try {
-                ctx.drawImage(
-                    video,
-                    (backdrop.screenX + left) * ratioX,
-                    (backdrop.screenY + top) * ratioY,
-                    Math.max(1, width * ratioX),
-                    Math.max(1, height * ratioY),
-                    0, 0, SAMPLE_W, SAMPLE_H
-                )
-                const { data } = ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H)
-                let r = 0
-                let g = 0
-                let b = 0
-                const lumas: number[] = []
-                for (let i = 0; i < data.length; i += 4) {
-                    r += data[i]
-                    g += data[i + 1]
-                    b += data[i + 2]
-                    lumas.push(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2])
-                }
-                const count = lumas.length
-                lumas.sort((x, y) => x - y)
-                return {
-                    mean: [r / count, g / count, b / count],
-                    darkTail: lumas[Math.floor(count * 0.15)],
-                    lightTail: lumas[Math.floor(count * 0.85)]
-                }
-            } catch {
-                return null
-            }
-        }
-
-        const readRect = (rect: { left: number; top: number; width: number; height: number }) =>
-            readBand(rect.left - RECT_BLEED, rect.top - RECT_BLEED, rect.width + RECT_BLEED * 2, rect.height + RECT_BLEED * 2)
-
+        // Stack the three samples so the browser only synchronizes once per frame.
         const sampleAll = () => {
-            if (!video.videoWidth) return
+            if (!video.videoWidth || !video.videoHeight || !backdrop.width || !backdrop.height) return
             const host: ParentNode = document.getElementById('notification-current') ?? document
             const glassEl = host.querySelector<HTMLElement>('.liquid-glass')
             const headerEl = host.querySelector<HTMLElement>('.notification-header')
             const bodyEl = host.querySelector<HTMLElement>('.notification-body')
+            const rects = [
+                glassEl ? getLayoutRect(glassEl) : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight },
+                headerEl ? getLayoutRect(headerEl) : null,
+                bodyEl ? getLayoutRect(bodyEl) : null
+            ]
+            const ratioX = video.videoWidth / backdrop.width
+            const ratioY = video.videoHeight / backdrop.height
+            let data: Uint8ClampedArray
+            try {
+                ctx.clearRect(0, 0, canvas.width, canvas.height)
+                for (let i = 0; i < rects.length; i++) {
+                    const rect = rects[i]
+                    if (!rect) continue
+                    ctx.drawImage(
+                        video,
+                        (backdrop.screenX + rect.left - RECT_BLEED) * ratioX,
+                        (backdrop.screenY + rect.top - RECT_BLEED) * ratioY,
+                        Math.max(1, (rect.width + RECT_BLEED * 2) * ratioX),
+                        Math.max(1, (rect.height + RECT_BLEED * 2) * ratioY),
+                        0, i * SAMPLE_H, SAMPLE_W, SAMPLE_H
+                    )
+                }
+                data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+            } catch {
+                return
+            }
             engine.apply({
-                card: readRect(
-                    glassEl ? getLayoutRect(glassEl) : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
-                ),
-                title: headerEl ? readRect(getLayoutRect(headerEl)) : null,
-                body: bodyEl ? readRect(getLayoutRect(bodyEl)) : null
+                card: summarizeBand(data, 0, lumas),
+                title: headerEl ? summarizeBand(data, 1, lumas) : null,
+                body: bodyEl ? summarizeBand(data, 2, lumas) : null
             })
         }
 
@@ -410,7 +398,12 @@ export function useNotificationAdaptiveTheme(
             frameHandle = video.requestVideoFrameCallback(onFrame)
         }
         frameHandle = video.requestVideoFrameCallback(onFrame)
-        const fallbackTimer = setInterval(sampleAll, FALLBACK_INTERVAL_MS)
+        const fallbackTimer = setInterval(() => {
+            const now = performance.now()
+            if (now - lastSampleAt < FALLBACK_INTERVAL_MS - MIN_SAMPLE_GAP_MS) return
+            lastSampleAt = now
+            sampleAll()
+        }, FALLBACK_INTERVAL_MS)
         video.play().catch(() => { /* 采样失败保持当前材质 */ })
         return () => {
             disposed = true

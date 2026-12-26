@@ -1,0 +1,136 @@
+// One surface with concentric corners. Text fades independently of the
+// shell's spring, so it never stretches when the island changes shape.
+@keyframes di-arrive {
+  0% { opacity: 0; transform: translateY(-7px) scale(.66,.72) }
+  55% { opacity: 1; transform: translateY(1px) scale(1.035,1.02) }
+  80% { transform: translateY(0) scale(.994) }
+  100% { opacity: 1; transform: none }
+}
+@keyframes di-depart { to { opacity: 0; transform: translateY(-5px) scale(.69,.62) } }
+@keyframes di-breathe { 0%,100% {transform:scaleY(.48)} 45% {transform:scaleY(1.13)} }
+@keyframes di-resolve { from { opacity:0; transform:translateY(4px) scale(.9);filter:blur(2px) } }
+@keyframes di-bud { from { transform:translateX(-39px) scale(.6) } 66% { transform:translateX(2px) scale(1.035) } }
+@keyframes di-appear { from { opacity:0; transform:translateY(4px) } }
+
+html body .ooo-island {
+  --spring: cubic-bezier(.22,1.33,.28,1);
+  --di-tint: #72d7ff;
+  --di-bg: #000;
+  --di-edge: inset 0 0 0 1px rgb(255 255 255 / .13),0 5px 13px -5px rgb(0 0 0 / .39);
+  -webkit-app-region:no-drag;
+  -webkit-tap-highlight-color:transparent;
+  position:relative;
+  isolation:isolate;
+  width:min(218px,100%);
+  height:44px;
+  margin:0 auto;
+  color:white;
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI Variable','PingFang SC','Microsoft YaHei UI',sans-serif;
+  text-align:left;
+  user-select:none;
+  transform-origin:50% 12px;
+  animation:di-arrive .53s cubic-bezier(.25,.75,.25,1) both;
+  transition:width .49s var(--spring),height .45s var(--spring);
+  &[data-exiting=true] { animation:di-depart .225s cubic-bezier(.5,0,.95,.5) both; pointer-events:none }
+  &, * {box-sizing:border-box}
+  button {
+    position:absolute; display:flex; align-items:center; justify-content:center; gap:7px;
+    min-width:0; min-height:0; margin:0; padding:0; border:0; color:inherit;
+    background:transparent; box-shadow:none; opacity:1; border-radius:999px;
+    cursor:pointer; font:inherit; line-height:1; text-transform:none; letter-spacing:normal;
+    transition:background .16s ease,transform .22s var(--spring);
+    &:focus-visible { outline:2px solid var(--di-tint); outline-offset:-3px }
+    &:not(.di-face):active { transform:scale(.92) }
+    svg { flex:none; color:inherit }
+    &::before,&::after {display:none}
+  }
+  .di-shell,button.di-mini {
+    position:absolute;top:0; height:100%; overflow:hidden;
+    border-radius:22px; background:var(--di-bg); box-shadow:var(--di-edge);
+  }
+  .di-shell {
+    z-index:1; left:0; width:100%;
+    transition:width .46s var(--spring),border-radius .38s ease,transform .28s var(--spring);
+    &:has(.di-face:active){transform:scale(.978)}
+  }
+  button.di-mini {
+    top:0;right:0;width:44px;height:44px;z-index:2;
+    &::before {display:block;content:"";position:absolute;inset:0;border-radius:50%;background:black;z-index:-1}
+    // Keep the hit box at its final location, even while the icon separates.
+    >span {animation:di-bud .48s var(--spring) both}
+    transition:opacity .16s,scale .36s var(--spring);
+    >span {display:grid;place-items:center}
+  }
+  &[data-split=true][data-expanded=false] .di-shell {width:calc(100% - 51px)}
+  button.di-face { inset:0; width:100%;height:100%; text-align:left; border-radius:inherit;touch-action:none }
+  .di-icon,.di-brand,.di-insight,.di-monogram {
+    display:grid;place-items:center;width:30px;height:30px;border-radius:50%;overflow:hidden;
+  }
+  .di-icon {
+    position:absolute;left:7px;top:7px;
+    animation:di-resolve .28s ease;
+    transition:left .42s var(--spring),top .42s var(--spring),scale .42s var(--spring);
+  }
+  .di-monogram {color:white;font-size:14px;font-weight:600;line-height:1}
+  .di-brand { background: #171d25 }
+  .di-brand img {display:block;width:30px;height:30px}
+  .di-insight {background:linear-gradient(145deg,#a28cff,#5244cd 82%); color:white}
+  .di-signal {
+    position:absolute;right:13px;top:12px;display:flex;align-items:center;gap:2px;height:20px;
+    transition:opacity .12s ease .14s,transform .26s var(--spring) .13s;
+    i {width:2.5px;flex:none;border-radius:9px;background:var(--di-tint);animation:di-breathe .76s ease-in-out 4 alternate}
+    i:nth-child(2n) { animation-duration:.58s }
+  }
+  .di-text,.di-controls {
+    position:absolute; inset:0; display:block;opacity:0;
+    transform:translateY(-6px);pointer-events:none;
+    transition:opacity .095s ease,transform .16s ease;
+  }
+  .di-text {padding:12px 20px;overflow:hidden}
+  .di-line {display:flex;align-items:center;height:32px;margin:0 32px 7px 39px;gap:10px}
+  .di-line b {font-size:15px;line-height:21px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:white}
+  .di-line time {margin-left:auto;flex:none;font-size:12px;color:#aaaab0;font-variant-numeric:tabular-nums}
+  .di-message {
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+    overflow:hidden;overflow-wrap:anywhere;white-space:pre-line;
+    line-height:20px;font-size:14px;color:#e2e2e6;
+  }
+  .di-controls button {
+    width:36px;height:36px;color:#e6e6ea;background:#242426;
+    &:hover {background:#373739}
+  }
+  button.di-close {right:14px;top:14px;width:28px;height:28px;color:#d4d4da}
+  button.di-less {left:16px;bottom:14px}
+  button.di-swap {left:60px;bottom:14px}
+  button.di-open {
+    left:60px;bottom:14px;right:16px;width:auto;
+    color:var(--di-tint);font-weight:650;font-size:14px;
+    background:#112c39;white-space:nowrap;
+    &:hover {background:#163c50}
+    svg:last-child {opacity:.75}
+  }
+  &[data-split=true] button.di-open {left:104px}
+  &[data-expanded=true] {
+    width:min(360px,100%); height:154px;
+    .di-shell {border-radius:36px}
+    .di-icon {left:15px;top:13px;scale:1.1}
+    .di-signal {opacity:0;transform:scale(.55);transition-delay:0s}
+    button.di-face {height:100px}
+    .di-text,.di-controls {
+      opacity:1;transform:none;
+      transition:opacity .2s ease .12s,transform .35s var(--spring) .11s;
+    }
+    .di-message {animation:di-appear .27s ease-out}
+    .di-controls button {pointer-events:auto}
+    button.di-mini {opacity:0;scale:.5;pointer-events:none;z-index:0}
+  }
+  @media (prefers-reduced-motion:reduce) {
+    &, *, *::before, *::after {transition:none!important;animation:none!important}
+  }
+}
+#notification-island { width:100%;padding:10px 12px 18px;box-sizing:border-box }
+.notification-island-demo {
+  position:fixed;top:16px;left:50%;width:min(392px,calc(100vw - 12px));z-index:2147483600;
+  transform:translateX(-50%);pointer-events:none;
+  .ooo-island {pointer-events:auto}
+}

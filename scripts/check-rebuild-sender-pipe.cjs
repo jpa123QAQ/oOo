@@ -133,3 +133,12 @@ test('a matching draft stays pending until an explicit confirmation request',asy
   assert.equal((await next).success,true)
   t.api.close()
 })
+
+test('a read-only canvas response cannot be mistaken for a native editor',async()=>{
+  const t=fixture(), connect=t.api.request('connect','合成会话',{allowSelection:false})
+  t.ready()
+  assert.deepEqual(t.writes,[{id:1,method:'connect',chat:'合成会话',allowSelection:false}])
+  t.reply({success:true,mode:'direct',canvas:true,processId:77})
+  assert.equal((await connect).canvas,true)
+  t.api.close()
+})

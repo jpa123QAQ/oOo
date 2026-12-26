@@ -42,7 +42,9 @@ def main():
         caller.setGeometry(110, 110, 360, 140)
         caller.show()
     caller_hwnd = int(caller.winId()) if caller is not None else sender.current_foreground()
-    window = QWidget()
+    # Do not activate the synthetic target on restore after the minimized
+    # case. The foreground must stay with the caller throughout the test.
+    window = QWidget(None, Qt.Tool | Qt.WindowDoesNotAcceptFocus)
     window.setWindowTitle('oOo Windows UI Automation fixture')
     window.setAttribute(Qt.WA_ShowWithoutActivating)
     window.setGeometry(110, 110, 360, 140)
@@ -68,7 +70,6 @@ def main():
     # The fixture submits only through the button action.
     layout.addWidget(editor)
     layout.addWidget(send_button)
-    editor.setFocus()
     window.show()
     hwnd = int(window.winId())
 
@@ -134,7 +135,8 @@ def main():
                     connection.send(message)
                     if index == 1:
                         assert ui.invoke(window.isMinimized)
-                        ui.invoke(window.showNormal)
+                        ui.invoke(lambda: sender.user32.ShowWindow(hwnd, 4))  # SW_SHOWNOACTIVATE
+                        assert not ui.invoke(window.isMinimized)
                     assert ui.invoke(editor.text) == ''
                 assert ui.invoke(lambda: submissions[:]) == messages
                 assert sender.current_foreground() == caller_hwnd

@@ -488,11 +488,16 @@ export class OpenWcdbCore {
         ? ['username', 'user_name', 'usrname', 'talker', 'talker_id', 'talkerid']
         : ['username', 'user_name']
       const fields = new Set([...names, 'local_type', 'localtype', 'wcdb_ct_local_type', '_error', '_info'])
-      if (kind === 'contact') for (const field of ['remark', 'nick_name', 'alias']) fields.add(field)
+      if (kind === 'contact') for (const field of ['remark', 'nick_name', 'nickname', 'alias']) fields.add(field)
       const columns = this.query(entry, `PRAGMA table_info(${quote(table)})`)
         .map(row => String(row.name)).filter(name => fields.has(name.toLowerCase()))
       if (!columns.some(name => names.includes(name.toLowerCase()))) throw Error('无法核对收件人字段')
-      return this.query(entry, `SELECT ${columns.map(quote).join(',')} FROM ${quote(table)}`)
+      const selection = columns.map(name => {
+        const key = name.toLowerCase()
+        const canonical = key === 'localtype' ? 'localType' : key
+        return name === canonical ? quote(name) : quote(name) + ' AS ' + quote(canonical)
+      })
+      return this.query(entry, 'SELECT ' + selection.join(',') + ' FROM ' + quote(table))
     }
     return { success: true, sessions: read('session', ['SessionTable', 'session']), contacts: read('contact', ['contact']) }
   }
