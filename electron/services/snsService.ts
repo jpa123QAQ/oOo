@@ -1323,7 +1323,19 @@ class SnsService {
             const hasEmojisInDll = dllComments.some((c: any) => c.emojis && c.emojis.length > 0)
 
             let finalComments: any[]
-            if (dllComments.length > 0 && (hasEmojisInDll || !rawXml)) {
+            if (revision && dllComments.length) {
+                // The DOM parser handles CDATA and alternate XML layouts. A partial
+                // legacy regex match must not replace the rest of the discussion.
+                finalComments = this.fixCommentRefs(dllComments)
+                if (!hasEmojisInDll && /<emojiinfo[\s>]/i.test(rawXml)) {
+                    const extra = parseCommentsFromXml(rawXml)
+                    const byId = new Map(extra.map(c => [c.id,c]))
+                    finalComments = finalComments.map((comment, index) => {
+                        const match = byId.get(comment.id) || (extra.length === finalComments.length ? extra[index] : undefined)
+                        return match?.emojis?.length ? {...comment,emojis:match.emojis} : comment
+                    })
+                }
+            } else if (dllComments.length > 0 && (hasEmojisInDll || !rawXml)) {
                 //数据服务数据完整，直接使用
                 finalComments = this.fixCommentRefs(dllComments)
             } else if (rawXml) {

@@ -14,7 +14,7 @@ export function buildSessionIndex(sessions: ChatSession[]) {
 
   let latestOfficial: ChatSession | undefined, latestFolded: ChatSession | undefined
   let officialLatestTime = 0, officialUnreadCount = 0, foldedUnreadCount = 0
-  let hasOfficialEntry = false, hasFoldEntry = false
+  let officialIndex = -1, foldIndex = -1
   for (const row of sessions) {
     const id = row.username.trim()
     if (id) sessionLookupMap.set(id, row)
@@ -29,20 +29,38 @@ export function buildSessionIndex(sessions: ChatSession[]) {
       officialUnreadCount += row.unreadCount || 0
     }
     if (row.isFolded) {
-      folded.push(row)
       if (!placeholder) {
+        folded.push(row)
         if (!latestFolded || sessionActivityTime(row) > sessionActivityTime(latestFolded)) latestFolded = row
         foldedUnreadCount += row.unreadCount || 0
         continue
       }
     }
     if (official) continue
-    if (placeholder) hasFoldEntry = true
-    if (row.username === OFFICIAL_ACCOUNTS_VIRTUAL_ID) hasOfficialEntry = true
+    if (placeholder) foldIndex = visible.length
+    if (row.username === OFFICIAL_ACCOUNTS_VIRTUAL_ID) officialIndex = visible.length
     visible.push(row)
   }
 
-  if (!hasOfficialEntry) {
+  // Some archives contain an old synthetic entry as well as the member rows.
+  // Keep its identity and pinned status, but use current member totals. If no
+  // members were loaded leave the provided entry untouched.
+  const updateEntry = (index:number, latest:ChatSession, unreadCount:number) => {
+    const entry = visible[index]
+    const newer = sessionActivityTime(latest) > sessionActivityTime(entry)
+    visible[index] = {
+      ...entry, unreadCount,
+      ...(newer ? {
+        lastTimestamp:sessionActivityTime(latest),
+        sortTimestamp:latest.sortTimestamp || latest.lastTimestamp,
+        summary:displayNameOrFallback(latest.username,latest.displayName) + ': ' + (latest.summary || '暂无消息')
+      } : {})
+    }
+  }
+  if (officialIndex>=0 && latestOfficial) updateEntry(officialIndex,latestOfficial,officialUnreadCount)
+  if (foldIndex>=0 && latestFolded) updateEntry(foldIndex,latestFolded,foldedUnreadCount)
+
+  if (officialIndex < 0) {
     const bizEntry: ChatSession = {
       username: OFFICIAL_ACCOUNTS_VIRTUAL_ID,
       displayName: '公众号',
@@ -59,7 +77,7 @@ export function buildSessionIndex(sessions: ChatSession[]) {
     }
     visible.push(bizEntry)
   }
-  if (latestFolded && !hasFoldEntry) {
+  if (latestFolded && foldIndex < 0) {
     const foldEntry: ChatSession = {
       username: 'placeholder_foldgroup',
       displayName: '折叠的聊天',
@@ -79,14 +97,58 @@ export function buildSessionIndex(sessions: ChatSession[]) {
   return { visible, folded, sessionLookupMap }
 }
 
+// Session rows are reused by reconcileLiveSessions. Do not retain contacts
+// once their session objects leave the store, or cache full message previews.
+type SearchKey = Pick<ChatSession,'displayName'|'username'|'alias'> & {
+  name:string; account:string; handle:string
+}
+const searchKeys = new WeakMap<ChatSession,SearchKey>()
+function keyFor(row:ChatSession) {
+  const key = searchKeys.get(row)
+  if (key && key.username === row.username && key.displayName === row.displayName && key.alias === row.alias) return key
+  const next = {
+    username:row.username, displayName:row.displayName, alias:row.alias,
+    name:(row.displayName || '').toLowerCase(),
+    account:row.username.toLowerCase(), handle:(row.alias || '').toLowerCase()
+  }
+  searchKeys.set(row,next)
+  return next
+}
+
+// Only literal string matches. The excerpt boundaries must never introduce
+// extra matches (notably when searching for a dot or a bracket).
+export function sessionExcerpt(text:string, keyword:string, compact:boolean) {
+  const query = keyword.trim()
+  const plain = {prefix:'',suffix:'',parts:[text]}
+  if (!query || query.length > text.length || query.length > 4096) return plain
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const pattern = new RegExp('(' + escaped + ')','giu')
+  const hit = pattern.exec(text)
+  if (!hit) return plain
+  let start = 0, end = text.length
+  if (compact && (hit.index > 5 || text.length > 25)) {
+    start = Math.max(0,hit.index-8)
+    end = Math.min(text.length,pattern.lastIndex+15)
+  } else if (!compact && text.length>50 && hit.index>20) {
+    start = hit.index-15
+  }
+  // Avoid splitting an emoji between its two UTF-16 code units.
+  if (start && /[\uDC00-\uDFFF]/.test(text[start])) start--
+  if (end < text.length && /[\uDC00-\uDFFF]/.test(text[end])) end++
+  return {prefix:start?'…':'',suffix:end<text.length?'…':'',parts:text.slice(start,end).split(pattern)}
+}
+
 export function filterSessionRows(rows: ChatSession[], keyword: string, folded = false): ChatSession[] {
   const query = keyword.trim().toLowerCase()
   if (!query) return rows
   const matches: ChatSession[] = []
   for (const row of rows) {
-    const name = row.displayName?.toLowerCase().includes(query)
-    const account = row.username.toLowerCase().includes(query)
-    const alias = row.alias?.toLowerCase().includes(query)
+    const key = keyFor(row)
+    const name = key.name.includes(query) ||
+      (row.username === OFFICIAL_ACCOUNTS_VIRTUAL_ID && '公众号 订阅号/服务号'.includes(query)) ||
+      (key.account.includes('placeholder_foldgroup') && '折叠的聊天'.includes(query))
+    const account = key.account.includes(query)
+    const alias = key.handle.includes(query)
     const summary = folded && row.summary?.toLowerCase().includes(query)
     if (!name && !account && !alias && !summary) continue
 

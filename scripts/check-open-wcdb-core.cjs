@@ -289,3 +289,35 @@ test('unsigned 64-bit server identifiers retain exact lookup and restoration', (
   await core.restoreMessage('friend', 1)
   assert.equal((await core.getMessageByServerId('friend', '18446744073709551615')).row.message_content, '第一条')
 }))
+
+
+test('global snapshot results carry their session and skip only confirmed misses',()=>connected(async core=>{
+  const single=await core.searchMessages('第二条','friend',10)
+  assert.ok(single.messages.length>0)
+  assert.equal(single.emptySessionIds,undefined)
+  const all=await core.searchMessages('第二条',null,1)
+  assert.equal(all.messages[0].session_id,'friend')
+  assert.equal(all.emptySessionIds.includes('friend'),false)
+  const none=await core.searchMessages('synthetic-empty-rc47',null,10)
+  assert.equal(none.messages.length,0)
+  assert.deepEqual(none.emptySessionIds.sort(),['friend','group@chatroom'])
+}))
+
+test('bounded global hit list preserves page order, tied timestamps and off-page hits',async()=>{
+  const core=new OpenWcdbCore()
+  const sessions=Array.from({length:101},(_,i)=>({username:'room'+i}))
+  core.getSessions=async()=>({sessions})
+  core.messageCatalog=()=>new Map()
+  core.messageTables=id=>id==='room1'?[]:['a','b'].map(name=>({entry:{source:name+id},name}))
+  core.query=entry=>Array.from({length:6},(_,i)=>({local_id:6-i,create_time:100+(Number(entry.source.slice(5))%3)}))
+  const all=[]
+  for (const {username} of sessions) for (const table of core.messageTables(username)) {
+    for (const row of core.query(table.entry)) all.push({...core.messageRow(row,table),session_id:username})
+  }
+  all.sort((a,b)=>core.compare(b,a))
+  for(const offset of [0,1,12,29,1195,1230]){
+    const result=await core.searchMessages('demo',null,11,offset)
+    assert.deepEqual(result.emptySessionIds,['room1'])
+    assert.deepEqual(result.messages,all.slice(offset,offset+11))
+  }
+})

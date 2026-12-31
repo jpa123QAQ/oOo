@@ -9,6 +9,7 @@ import { autoUpdater } from 'electron-updater'
 import { readFile, writeFile, mkdir, rm, readdir, copyFile } from 'fs/promises'
 import { appendFileSync, existsSync, mkdirSync } from 'fs'
 import { ConfigService } from './services/config'
+import { validateActivityQuery, type FriendActivityQuery } from '../shared/snsActivity'
 import { wcdbService } from './services/wcdbService'
 import { chatService } from './services/chatService'
 import { imageDecryptService } from './services/imageDecryptService'
@@ -370,7 +371,7 @@ const isAllowedRendererNavigation = (rawUrl: string): boolean => {
 const originalIpcHandle = ipcMain.handle.bind(ipcMain)
 ipcMain.handle = (channel, listener) => originalIpcHandle(channel, async (event, ...args) => {
   if (event.senderFrame !== event.sender.mainFrame || !isAllowedRendererNavigation(event.senderFrame?.url || '')) throw new Error('拒绝来自未授权页面的请求')
-  if (new Set(['sns:getTimeline', 'sns:getSnsUsernames', 'sns:getUserPostCounts', 'sns:getExportStats', 'sns:getExportStatsFast', 'sns:getUserPostStats', 'sns:exportTimeline', 'sns:installBlockDeleteTrigger', 'sns:uninstallBlockDeleteTrigger', 'sns:checkBlockDeleteTrigger', 'sns:deleteSnsPost']).has(channel)) {
+  if (new Set(['sns:getFriendActivity', 'sns:getTimeline', 'sns:getSnsUsernames', 'sns:getUserPostCounts', 'sns:getExportStats', 'sns:getExportStatsFast', 'sns:getUserPostStats', 'sns:exportTimeline', 'sns:installBlockDeleteTrigger', 'sns:uninstallBlockDeleteTrigger', 'sns:checkBlockDeleteTrigger', 'sns:deleteSnsPost']).has(channel)) {
     const connected = await chatService.connect()
     if (!connected.success) return connected
   }
@@ -4104,6 +4105,12 @@ function registerIpcHandlers() {
 
   ipcMain.handle('sns:getTimeline', async (_, limit: number, offset: number, usernames?: string[], keyword?: string, startTime?: number, endTime?: number) => {
     return snsService.getTimeline(limit, offset, usernames, keyword, startTime, endTime)
+  })
+
+  ipcMain.handle('sns:getFriendActivity', async (_, query: FriendActivityQuery) => {
+    validateActivityQuery(query)
+    const {watched, selected, kind, keyword, offset, baseline, changesOnly, since} = query
+    return wcdbService.getFriendActivity({watched, selected, kind, keyword, offset, baseline, changesOnly, since})
   })
 
   ipcMain.handle('sns:getSnsUsernames', async () => {

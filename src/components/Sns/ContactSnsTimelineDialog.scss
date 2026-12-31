@@ -316,3 +316,12 @@
     transform: rotate(360deg);
   }
 }
+
+@media (max-width: 640px) {
+  .contact-sns-dialog .contact-sns-dialog-header:has(.contact-sns-dialog-header-actions > .contact-sns-dialog-rank-btn) {
+    flex-wrap: wrap;
+    .contact-sns-dialog-header-main { flex: 1 0 100%; }
+    .contact-sns-dialog-header-actions { width: 100%; }
+    .contact-sns-dialog-close-btn { margin-left: auto; }
+  }
+}

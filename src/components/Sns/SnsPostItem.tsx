@@ -406,13 +406,14 @@ const CommentEmoji: React.FC<{
 interface SnsPostItemProps {
     post: SnsPost
     onPreview: (src: string, isVideo?: boolean, liveVideoPath?: string) => void
-    onDebug: (post: SnsPost) => void
+    readOnly?: boolean
+    onDebug?: (post: SnsPost) => void
     onDelete?: (postId: string, username: string) => void
     onOpenAuthorPosts?: (post: SnsPost) => void
     hideAuthorMeta?: boolean
 }
 
-export const SnsPostItem: React.FC<SnsPostItemProps> = ({ post, onPreview, onDebug, onDelete, onOpenAuthorPosts, hideAuthorMeta = false }) => {
+export const SnsPostItem: React.FC<SnsPostItemProps> = ({ post, onPreview, onDebug, onDelete, onOpenAuthorPosts, hideAuthorMeta = false, readOnly = false }) => {
     const [dbDeleted, setDbDeleted] = useState(false)
     const [deleting, setDeleting] = useState(false)
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
@@ -500,7 +501,7 @@ export const SnsPostItem: React.FC<SnsPostItemProps> = ({ post, onPreview, onDeb
                             <span className="post-time">{formatTime(post.createTime)}</span>
                         </div>
                     )}
-                    <div className="post-header-actions">
+                    {!readOnly && <div className="post-header-actions">
                         {dbDeleted && (
                             <span className="post-deleted-badge">
                                 <Trash2 size={12} />
@@ -517,11 +518,11 @@ export const SnsPostItem: React.FC<SnsPostItemProps> = ({ post, onPreview, onDeb
                         </button>
                         <button className="icon-btn-ghost debug-btn" onClick={(e) => {
                             e.stopPropagation();
-                            onDebug(post);
+                            onDebug?.(post);
                         }} title="查看原始数据">
                             <Code size={14} />
                         </button>
-                    </div>
+                    </div>}
                 </div>
 
                 {post.contentDesc && (

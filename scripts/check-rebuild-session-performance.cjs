@@ -10,7 +10,7 @@ function load(name, document) {
   new Function('module','exports','document','require',code)(mod,mod.exports,document,require)
   return mod.exports
 }
-const { buildSessionIndex, filterSessionRows } = load('utils/sessionSearch')
+const { buildSessionIndex, filterSessionRows, sessionExcerpt } = load('utils/sessionSearch')
 const { mergeSessionStatus } = load('utils/liveSessions')
 const { summarizeBand } = load('utils/notificationSampling')
 const row = (username,t,extra={}) => Object.freeze({username,lastTimestamp:t,summary:'写给未来',unreadCount:1,...extra})
@@ -175,4 +175,86 @@ test('a detached display releases the popup overlay and stale events cannot stop
   assert.equal(stops,1)
   close();b.dispatchEvent(new Event('inactive'))
   assert.equal(stops,2);assert.equal(updates.length,3)
+})
+
+test('literal highlights including regex punctuation, pasted IDs, and Unicode boundaries',()=>{
+  for(const keyword of ['[','(','+','.*','|','\\','{','?','a+b','(星)','🌙']) {
+    const name='小夏'+keyword+'去旅行'+keyword
+    assert.deepEqual(sessionExcerpt(name,' '+keyword+' ',false).parts,['小夏',keyword,'去旅行',keyword,''])
+  }
+  assert.equal(sessionExcerpt('aBcDef','bCd',false).parts[1],'BcD')
+  assert.deepEqual(sessionExcerpt('xxx','  ',true).parts,['xxx'])
+  const emoji=sessionExcerpt('🌙1234567关键字'+'a'.repeat(14)+'🌙'+'Z'.repeat(40),'关键字',true)
+  assert.equal(emoji.parts[0],'🌙1234567')
+  assert.equal(emoji.parts[2],'a'.repeat(14)+'🌙')
+  assert.equal(emoji.suffix,'…')
+})
+test('search cache sees renames, aliases, folded rows and the displayed subscriptions entry',()=>{
+  const friend={username:'user5',displayName:'旧名',alias:'ALIAS'}
+  const {visible,folded}=buildSessionIndex([friend,row('placeholder_foldgroup',4,{isFolded:true}),row('group',3,{isFolded:true})])
+  assert.equal(filterSessionRows(visible,'旧名').length,1)
+  friend.displayName='新名';friend.alias='云朵'
+  assert.equal(filterSessionRows(visible,'旧名').length,0)
+  assert.equal(filterSessionRows(visible,'云朵')[0].matchedField,'alias')
+  assert.equal(filterSessionRows(visible,'服务号')[0].username,'official_accounts_virtual')
+  assert.deepEqual(folded.map(x=>x.username),['group'])
+})
+test('session label boundaries, year change, and ms time normalization',()=>{
+  const {formatSessionTime:label,nextSessionLabelAt:due}=load('utils/sessionTime')
+  const base=new Date(2026,6,1,10,0,0,0).getTime()
+  const t=base/1000
+  for(const [age,text,delta] of [[0,'刚刚',60000],[59999,'刚刚',60000],[60000,'1分钟前',120000],[3599999,'59分钟前',3600000],[3600000,'1小时前',7200000],[86399999,'23小时前',86400000]]) {
+    assert.equal(label(t,base+age),text)
+    assert.equal(due(t,base+age),base+delta)
+  }
+  const nextYear=new Date(2027,0,1).getTime()
+  assert.equal(due(t,base+86400000),nextYear)
+  assert.equal(label(t,nextYear-1),'7/1')
+  assert.equal(label(t,nextYear),'2026/7/1')
+  assert.equal(due(t,nextYear),Infinity)
+  assert.equal(label(0,base),'')
+  const {sessionActivityTime}=load('../shared/chatSessionOrder')
+  assert.equal(sessionActivityTime({lastTimestamp:base}),t)
+  assert.equal(sessionActivityTime({sortTimestamp:base}),t)
+})
+test('all visible session clocks share a timer and release it on hiding and unmount',()=>{
+  const source=buildSync({entryPoints:[path.resolve(__dirname,'../src/utils/sessionTime.ts')],platform:'node',bundle:true,format:'cjs',write:false}).outputFiles[0].text
+  const m={exports:{}}, listeners={}, timers=new Map()
+  let now=1700000000000,calls=0,id=0
+  class FakeDate extends Date {static now(){return now}}
+  const target={hidden:false,addEventListener(type,fn){listeners[type]=fn},removeEventListener(type){delete listeners[type]}}
+  const set=(f,ms)=>{timers.set(++id,{f,ms});return id}
+  new Function('module','exports','document','window','Date','setTimeout','clearTimeout',source)(m,m.exports,target,target,FakeDate,set,k=>timers.delete(k))
+  const off=Array.from({length:50},(_,n)=>m.exports.subscribeSessionTime(now/1000-n,()=>calls++))
+  assert.equal(timers.size,1)
+  const first=[...timers.values()][0]
+  assert.equal(first.ms,11000)
+  now+=first.ms;timers.clear();first.f()
+  assert.equal(calls,1)
+  target.hidden=true;listeners.visibilitychange()
+  assert.equal(timers.size,0)
+  now+=3600000;target.hidden=false;listeners.visibilitychange()
+  assert.equal(calls,51)
+  assert.equal(timers.size,1)
+  off.forEach(fn=>fn())
+  assert.equal(timers.size,0)
+  assert.deepEqual(listeners,{})
+})
+
+test('stale virtual entries inherit real counts, preserve pinned state and exclude themselves',()=>{
+  const placeholder=row('placeholder_foldgroup',10,{isPinned:true,isFolded:true,unreadCount:0})
+  const supplied=row('official_accounts_virtual',5,{unreadCount:0})
+  const {visible,folded}=buildSessionIndex([placeholder,supplied,row('gh_cloud',25,{unreadCount:34}),
+    row('alpha',30,{isFolded:true,unreadCount:10}),row('beta',26,{isFolded:true,unreadCount:4})])
+  assert.equal(visible.length,2)
+  assert.equal(folded.length,2)
+  assert.equal(visible[0].isPinned,true)
+  assert.equal(visible[0].lastTimestamp,30)
+  assert.equal(visible[0].unreadCount,14)
+  assert.equal(visible[1].unreadCount,34)
+  assert.equal(filterSessionRows(visible,'折叠的聊天')[0].username,placeholder.username)
+  assert.equal(placeholder.unreadCount,0)
+  assert.equal(buildSessionIndex([placeholder]).visible[0],placeholder)
+  const huge='['.repeat(100000)
+  assert.deepEqual(sessionExcerpt(huge,huge,false).parts,[huge])
 })

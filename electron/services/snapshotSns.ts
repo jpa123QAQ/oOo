@@ -16,7 +16,70 @@ export function formatSnsMediaUrl(value: string, token?: string, encIdx?: string
   return result.href
 }
 
-export function parseSnapshotSns(row: Record<string, any>) {
+export type SnsReaction = {
+  kind: 'like' | 'comment'
+  username: string
+  nickname: string
+  time: number
+  id: string
+  content: string
+  refCommentId: string
+  refNickname: string
+}
+
+export function snsSeconds(raw: unknown): number {
+  if (typeof raw !== 'number' && (typeof raw !== 'string' || !/^\d{1,14}$/.test(raw))) return 0
+  const n = Number(raw)
+  const t = n >= 1e12 ? Math.floor(n / 1000) : n
+  return Number.isSafeInteger(t) && t > 0 && t <= 253402300799 ? t : 0
+}
+
+const tag = (element: Element) => element.nodeName.toLowerCase().replace(/_/g, '')
+// Read direct actor fields only. A nested reply, quoted post or emoji may have its own username.
+function reactionsFromDocument(doc: Document) {
+  const result: SnsReaction[] = []
+  const likes = new Set<string>(), comments = new Map<string, string>()
+  for (const list of doc.querySelectorAll('*')) {
+    const name = tag(list)
+    const like = name === 'likelist' || name === 'likeuserlist'
+    if (!like && name !== 'commentlist' && name !== 'commentuserlist') continue
+    for (const element of list.children) {
+      const key = tag(element)
+      if (key !== 'usercomment' && !(like ? ['like','likeuser'] : ['comment','commentuser']).includes(key)) continue
+      const fields = new Map<string,string>()
+      for (const child of element.children) fields.set(tag(child), child.textContent?.trim() || '')
+      const read = (...names: string[]) => names.map(n => fields.get(n)).find(Boolean) || ''
+      const username = read('username','fromusername')
+      const nickname = read('nickname','fromnickname') || username
+      const id = read('cmtid','commentid','id')
+      if (like) {
+        if (!nickname || (username && likes.has(username))) continue
+        if (username) likes.add(username)
+      } else if (id && id !== '0') {
+        if (comments.has(id)) continue
+        comments.set(id, nickname)
+      }
+      const ref = read('refcommentid','replycommentid','refid')
+      result.push({
+        kind: like ? 'like' : 'comment', username, nickname, id,
+        time: snsSeconds(read('createtime',like ? 'liketime' : 'commenttime','timestamp')),
+        content: like ? '' : read('content'),
+        refCommentId: ref === '0' ? '' : ref, refNickname: read('refnickname','replynickname')
+      })
+    }
+  }
+  for (const item of result) {
+    if (item.refCommentId && !item.refNickname) item.refNickname = comments.get(item.refCommentId) || ''
+  }
+  return result
+}
+
+export function parseReactionXml(xml: string) {
+  if (!xml || Buffer.byteLength(xml) > 8 * 1024 * 1024 || /<!DOCTYPE|<!ENTITY/i.test(xml)) return []
+  return reactionsFromDocument(new DOMParser().parseFromString(xml, 'text/xml') as unknown as Document)
+}
+
+export function parseSnapshotRecord(row: Record<string, any>) {
   let content = row.content
   if (Buffer.isBuffer(content) || content instanceof Uint8Array) {
     let bytes = Buffer.from(content)
@@ -35,15 +98,25 @@ export function parseSnapshotSns(row: Record<string, any>) {
       token: source?.getAttribute('token') || undefined, thumbToken: thumb?.getAttribute('token') || undefined, key: source?.getAttribute('key') || undefined, thumbKey: thumb?.getAttribute('key') || undefined, encIdx: source?.getAttribute('enc_idx') || undefined, thumbEncIdx: thumb?.getAttribute('enc_idx') || undefined,
       livePhoto: live ? { url: url(text(live, 'url')), thumb: url(text(live, 'thumb')), key: live.querySelector('url')?.getAttribute('key') || undefined } : undefined }
   })
-  const comments = [...doc.querySelectorAll('commentList > comment, CommentList > Comment')].map((c: any) => ({ id: text(c, 'commentId, commentID, id'), nickname: text(c, 'nickname, nickName') || text(c, 'username'), content: text(c, 'content'), refCommentId: text(c, 'refCommentId, replyCommentId') }))
+  const reactions = reactionsFromDocument(doc as unknown as Document)
+  const comments = reactions.filter(r => r.kind === 'comment').map(r => ({
+    id: r.id, nickname: r.nickname, content: r.content, refCommentId: r.refCommentId,
+    ...(r.refNickname ? {refNickname: r.refNickname} : {})
+  }))
   const location = object.querySelector('location')
   const direct = (key:string) => [...object.children].find(n=>n.nodeName.toLowerCase()===key)?.textContent?.trim()
   const rawTime = Number(direct('createtime') || direct('create_time')) || Number(row.create_time)
   const createTime = rawTime >= 1e12 ? Math.floor(rawTime / 1000) : rawTime
   const id = direct('id') || String(row.tid)
-  return { id, tid: String(row.tid), username: String(row.user_name || text(object, 'username')), nickname: text(object, 'nickname'), createTime: Number.isSafeInteger(createTime) && createTime >= 0 ? createTime : 0,
+  const post = { id, tid: String(row.tid), username: String(row.user_name || direct('username') || '').trim(), nickname: direct('nickname') || '', createTime: Number.isSafeInteger(createTime) && createTime >= 0 ? createTime : 0,
     contentDesc: text(object, 'contentDesc, ContentDesc, contentdesc'), type: Number(text(object, 'ContentObject > contentStyle, contentObject > contentStyle, contentobject > contentstyle')) || 1, media,
-    likes: [...doc.querySelectorAll('likeList > like, LikeList > Like')].map((like: any) => text(like, 'nickname, nickName') || text(like, 'username')).filter(Boolean), comments,
+    likes: reactions.filter(r => r.kind === 'like').map(r => r.nickname), comments,
     location: location ? { latitude: Number(location.getAttribute('latitude')) || undefined, longitude: Number(location.getAttribute('longitude')) || undefined, city: location.getAttribute('city') || undefined, poiName: location.getAttribute('poiName') || undefined, poiAddress: location.getAttribute('poiAddress') || undefined } : undefined,
     linkTitle: text(object, 'ContentObject > title') || undefined, linkUrl: url(text(object, 'ContentObject > contentUrl')) || undefined, rawXml: content }
+  // Structured identities stay in the database worker, outside the regular feed and exports.
+  return { post, reactions }
+}
+
+export function parseSnapshotSns(row: Record<string, any>) {
+  return parseSnapshotRecord(row).post
 }

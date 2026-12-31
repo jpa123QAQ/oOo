@@ -29,3 +29,29 @@ const snsPost=(id,time,extra={})=>({id,username:'friend',nickname:'合成好友'
 test('live SNS merging updates interactions, deduplicates and sorts exact unsigned IDs',()=>{const {reconcileSnsPosts}=loadSnsUtil(),old=snsPost('18446744073709551614',100),fresh=[snsPost('18446744073709551615',100),snsPost(old.id,100,{likes:['合成赞']})],result=reconcileSnsPosts([old],fresh,{includeNew:true,complete:true,minimumTime:100});assert.equal(result.length,2);assert.equal(result[0].id,'18446744073709551615');assert.deepEqual(result[1].likes,['合成赞']);assert.equal(reconcileSnsPosts(result,fresh,{includeNew:true,complete:true,minimumTime:100}),result)});
 test('reading below the top defers new SNS entries while existing comments still update',()=>{const {reconcileSnsPosts}=loadSnsUtil(),old=snsPost('8',100),result=reconcileSnsPosts([old],[snsPost('9',101),snsPost('8',100,{comments:[{id:'1',content:'合成更新'}]})],{includeNew:false,complete:true,minimumTime:100});assert.equal(result.length,1);assert.equal(result[0].id,'8');assert.equal(result[0].comments[0].content,'合成更新')});
 test('SNS deletion reconciliation respects the authoritative time window and filtered coverage',()=>{const {reconcileSnsPosts}=loadSnsUtil(),posts=[snsPost('9',102),snsPost('8',101),snsPost('7',90)];assert.deepEqual(reconcileSnsPosts(posts,[posts[0]],{includeNew:true,complete:true,minimumTime:100}).map(p=>p.id),['9','7']);assert.deepEqual(reconcileSnsPosts(posts,[],{includeNew:false,complete:false,minimumTime:100,coverageTime:101}).map(p=>p.id),['8','7'])});
+
+test('a friend interacting with an old post refreshes both sides without fetching any newer posts', {timeout:20000}, () => isolated(async(core,account)=>{
+  const request={selected:'friend',watched:['friend','accountId_self']}
+  const prior=await core.getFriendActivity(request)
+  const authorPosts=await core.getSnsTimeline(1,0,['accountId_self'])
+  const post=authorPosts.timeline[0]
+  assert.ok(post)
+  const writer=db(account,'sns/sns.db')
+  const apply=interactions=>writer.exec(`UPDATE SnsTimeLine SET content='<TimelineObject><id>${post.id}</id><createTime>${post.createTime}</createTime><contentDesc>合成测试原帖</contentDesc>${interactions}</TimelineObject>' WHERE tid=${post.tid}`)
+  try {
+    writer.exec('PRAGMA journal_mode=WAL')
+    apply('<LikeUserList><LikeUser><username>friend</username><nickname>测试朋友</nickname></LikeUser></LikeUserList><commentList><comment><username>friend</username><nickname>测试朋友</nickname><content><![CDATA[天气真好]]></content><createTime>1800000000</createTime></comment></commentList>')
+    const next=await core.getFriendActivity(request)
+    assert.notDeepEqual(next.stamps,prior.stamps)
+    const mine=await core.getFriendActivity({...request,selected:'accountId_self'})
+    const onPost=r=>r.items.filter(i=>i.postId===post.id)
+    assert.deepEqual(onPost(next).map(i=>i.kind),['comment','like'])
+    assert.equal(onPost(next)[0].comment,'天气真好')
+    assert.equal(onPost(next)[1].time,0)
+    assert.equal(onPost(mine).filter(i=>i.kind==='commented'||i.kind==='liked').length,2)
+    apply('')
+    const removed=await core.getFriendActivity(request)
+    assert.equal(onPost(removed).length,0)
+    assert.notDeepEqual(removed.stamps,next.stamps)
+  } finally {writer.close()}
+}))

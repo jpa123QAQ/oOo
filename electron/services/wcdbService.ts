@@ -1,3 +1,4 @@
+import type { FriendActivityQuery, FriendActivityResult } from '../../shared/snsActivity'
 import { Worker } from 'worker_threads'
 import { join, resolve } from 'path'
 import { existsSync } from 'fs'
@@ -725,7 +726,7 @@ export class WcdbService {
     return this.callWorker('getMessageById', { sessionId, localId })
   }
 
-  async searchMessages(keyword: string, sessionId?: string, limit?: number, offset?: number, beginTimestamp?: number, endTimestamp?: number): Promise<{ success: boolean; messages?: any[]; error?: string }> {
+  async searchMessages(keyword: string, sessionId?: string, limit?: number, offset?: number, beginTimestamp?: number, endTimestamp?: number): Promise<{ success: boolean; emptySessionIds?: string[]; messages?: any[]; error?: string }> {
     return this.callWorker('searchMessages', { keyword, sessionId, limit, offset, beginTimestamp, endTimestamp })
   }
 
@@ -793,6 +794,10 @@ export class WcdbService {
    */
   async getSnsAnnualStats(beginTimestamp: number, endTimestamp: number): Promise<{ success: boolean; data?: any; error?: string }> {
     return this.callWorker('getSnsAnnualStats', { beginTimestamp, endTimestamp })
+  }
+
+  async getFriendActivity(query: FriendActivityQuery): Promise<FriendActivityResult> {
+    return this.callWorker('getFriendActivity', query)
   }
 
   async getSnsUsernames(): Promise<{ success: boolean; usernames?: string[]; error?: string }> {

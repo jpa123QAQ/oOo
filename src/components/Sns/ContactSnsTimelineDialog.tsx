@@ -27,6 +27,7 @@ interface ContactSnsRankCacheEntry {
 interface ContactSnsTimelineDialogProps {
   target: ContactSnsTimelineTarget | null
   onClose: () => void
+  onActivity?: (person: ContactSnsTimelineTarget) => void
   initialTotalPosts?: number | null
   initialTotalPostsLoading?: boolean
   isProtected?: boolean
@@ -94,6 +95,7 @@ const buildContactSnsRankings = (posts: SnsPost[]): { likes: ContactSnsRankItem[
 export function ContactSnsTimelineDialog({
   target,
   onClose,
+  onActivity,
   initialTotalPosts = null,
   initialTotalPostsLoading = false,
   isProtected = false,
@@ -522,6 +524,8 @@ export function ContactSnsTimelineDialog({
             </div>
           </div>
           <div className="contact-sns-dialog-header-actions">
+            {onActivity && <button type="button" className="contact-sns-dialog-rank-btn"
+              onClick={()=>onActivity(target)}>查看互动</button>}
             <div className="contact-sns-dialog-rank-switch">
               <button
                 type="button"

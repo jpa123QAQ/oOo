@@ -12914,7 +12914,7 @@ class ChatService {
     }
   }
 
-  async searchMessages(keyword: string, sessionId?: string, limit?: number, offset?: number, beginTimestamp?: number, endTimestamp?: number): Promise<{ success: boolean; messages?: Message[]; error?: string }> {
+  async searchMessages(keyword: string, sessionId?: string, limit?: number, offset?: number, beginTimestamp?: number, endTimestamp?: number): Promise<{ success: boolean; emptySessionIds?: string[]; messages?: Message[]; error?: string }> {
     try {
       const connectResult = await this.ensureConnected()
       if (!connectResult.success) return { success: false, error: connectResult.error || '数据库未连接' }
@@ -12930,8 +12930,8 @@ class ChatService {
       for (let index = 0; index < rows.length; index += parseChunkSize) {
         const chunk = rows.slice(index, index + parseChunkSize)
         const parsedChunk = await Promise.all(chunk.map(async (row) => {
-          let message = await this.parseMessage(row, { source: 'search', sessionId })
-          const resolvedSessionId = String(sessionId || row._session_id || '').trim()
+          const resolvedSessionId = String(sessionId || row._session_id || row.session_id || '').trim()
+          let message = await this.parseMessage(row, { source: 'search', sessionId:resolvedSessionId || undefined })
           const needsDetailHydration = isGroupSearch &&
             Boolean(sessionId) &&
             message.localId > 0 &&
@@ -12958,7 +12958,9 @@ class ChatService {
         messages.push(...parsedChunk)
       }
 
-      return { success: true, messages }
+      return !sessionId && Array.isArray(result.emptySessionIds)
+        ? {success:true, messages, emptySessionIds:result.emptySessionIds}
+        : { success:true, messages }
     } catch (e) {
       console.error('ChatService: searchMessages 失败:', e)
       return { success: false, error: String(e) }

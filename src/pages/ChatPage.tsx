@@ -11,9 +11,10 @@ import { useBatchTranscribeStore, type BatchVoiceTaskType } from '../stores/batc
 import { useBatchImageDecryptStore } from '../stores/batchImageDecryptStore'
 import type { ChatRecordItem, ChatSession, Message } from '../types/models'
 import type { GroupSummaryRecord, GroupSummaryRecordSummary } from '../types/electron'
-import { buildSessionIndex, filterSessionRows, OFFICIAL_ACCOUNTS_VIRTUAL_ID } from '../utils/sessionSearch'
+import { buildSessionIndex, filterSessionRows, sessionExcerpt, OFFICIAL_ACCOUNTS_VIRTUAL_ID } from '../utils/sessionSearch'
 import { mergeSessionStatus } from '../utils/liveSessions'
-import { compareChatSessions } from '../../shared/chatSessionOrder'
+import { compareChatSessions, sessionActivityTime } from '../../shared/chatSessionOrder'
+import { formatSessionTime, subscribeSessionTime } from '../utils/sessionTime'
 import { renderTextWithEmoji } from '../utils/renderTextWithEmoji'
 import { displayNameOrFallback, pickDisplayName } from '../utils/displayName'
 import { chatVideoKeys } from '../utils/chatVideoKeys'
@@ -96,12 +97,6 @@ interface QuotedMessageJumpTarget {
 type GlobalMsgSearchPhase = 'idle' | 'seed' | 'backfill' | 'done'
 type GlobalMsgSearchResult = Message & { sessionId: string }
 type GroupSummaryRangeMode = 1 | 2 | 4 | 8 | 12 | 24
-
-interface GlobalMsgPrefixCacheEntry {
-  keyword: string
-  matchedSessionIds: Set<string>
-  completed: boolean
-}
 
 const GLOBAL_MSG_PER_SESSION_LIMIT = 10
 const GLOBAL_MSG_SEED_LIMIT = 120
@@ -1432,80 +1427,18 @@ type LoadMessagesFn = (
 import { avatarLoadQueue } from '../utils/AvatarLoadQueue'
 import { Avatar } from '../components/Avatar'
 
-// 头像组件 - 支持骨架屏加载和懒加载（优化：限制并发，使用 memo 避免不必要的重渲染）
-// 高亮搜索关键词组件
-const HighlightText = React.memo(({ text, keyword }: { text: string; keyword: string }) => {
-  if (!keyword) return <>{text}</>
-
-  const lowerText = text.toLowerCase()
-  const lowerKeyword = keyword.toLowerCase()
-  const matchIndex = lowerText.indexOf(lowerKeyword)
-
-  if (matchIndex === -1) return <>{text}</>
-
-  // 如果匹配位置在后面且文本过长，截断前面部分
-  const maxLength = 50
-  let displayText = text
-
-  if (text.length > maxLength && matchIndex > 20) {
-    const start = Math.max(0, matchIndex - 15)
-    displayText = '...' + text.slice(start)
-  }
-
-  const parts = displayText.split(new RegExp(`(${keyword})`, 'gi'))
-  return (
-    <>
-      {parts.map((part, i) =>
-        part.toLowerCase() === lowerKeyword ?
-          <span key={i} className="highlight">{part}</span> : part
-      )}
-    </>
-  )
+const HighlightText = React.memo(({ text, keyword, compact = false }: { text:string; keyword:string; compact?:boolean }) => {
+  const { prefix, suffix, parts } = sessionExcerpt(text,keyword,compact)
+  return <>{prefix}{parts.map((part, i) => i % 2
+    ? <span key={i} className="highlight">{part}</span> : part)}{suffix}</>
 })
 
-const HighlightTextNoTruncate = React.memo(({ text, keyword }: { text: string; keyword: string }) => {
-  if (!keyword) return <>{text}</>
-
-  const lowerText = text.toLowerCase()
-  const lowerKeyword = keyword.toLowerCase()
-  const matchIndex = lowerText.indexOf(lowerKeyword)
-
-  if (matchIndex === -1) return <>{text}</>
-
-  const escapedKeyword = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const matchEnd = matchIndex + keyword.length
-  const maxDisplayLength = 25
-
-  // 如果匹配位置不在开头，或文本过长，则居中显示
-  if (matchIndex > 5 || text.length > maxDisplayLength) {
-    const start = Math.max(0, matchIndex - 8)
-    const end = Math.min(text.length, matchEnd + 15)
-    const prefix = start > 0 ? '...' : ''
-    const suffix = end < text.length ? '...' : ''
-    const middleText = text.slice(start, end)
-
-    const parts = middleText.split(new RegExp(`(${escapedKeyword})`, 'gi'))
-    return (
-      <>
-        {prefix}
-        {parts.map((part, i) =>
-          part.toLowerCase() === lowerKeyword ?
-            <span key={i} className="highlight">{part}</span> : part
-        )}
-        {suffix}
-      </>
-    )
-  }
-
-  const parts = text.split(new RegExp(`(${escapedKeyword})`, 'gi'))
-  return (
-    <>
-      {parts.map((part, i) =>
-        part.toLowerCase() === lowerKeyword ?
-          <span key={i} className="highlight">{part}</span> : part
-      )}
-    </>
-  )
+// An elapsed minute only repaints this label, not the message list or composer.
+const SessionTimestamp = React.memo(function SessionTimestamp({ seconds }: { seconds:number }) {
+  const subscribe = useCallback((update:()=>void) => subscribeSessionTime(seconds,update),[seconds])
+  const value = React.useSyncExternalStore(subscribe, () => formatSessionTime(seconds))
+  const title = useMemo(() => seconds > 0 ? new Date(seconds * 1000).toLocaleString('zh-CN') : undefined,[seconds])
+  return <span className="session-time" title={title}>{value}</span>
 })
 
 // 会话项组件（使用 memo 优化，避免不必要的重渲染）
@@ -1513,19 +1446,14 @@ const SessionItem = React.memo(function SessionItem({
   session,
   isActive,
   onSelect,
-  formatTime,
   searchKeyword
 }: {
   session: ChatSession
   isActive: boolean
   onSelect: (session: ChatSession) => void
-  formatTime: (timestamp: number) => string
   searchKeyword?: string
 }) {
-  const timeText = useMemo(() =>
-    formatTime(session.lastTimestamp || session.sortTimestamp),
-    [formatTime, session.lastTimestamp, session.sortTimestamp]
-  )
+  const timeText = <SessionTimestamp seconds={sessionActivityTime(session)} />
 
   const isFoldEntry = session.username.toLowerCase().includes('placeholder_foldgroup')
   const isBizEntry = session.username === OFFICIAL_ACCOUNTS_VIRTUAL_ID
@@ -1553,10 +1481,13 @@ const SessionItem = React.memo(function SessionItem({
         <div className="session-info">
           <div className="session-top">
             <span className="session-name">折叠的聊天</span>
-            <span className="session-time">{timeText}</span>
+            {timeText}
           </div>
           <div className="session-bottom">
             <span className="session-summary">{session.summary || '暂无消息'}</span>
+            {session.unreadCount > 0 && <div className="session-badges">
+              <span className="unread-badge muted">{session.unreadCount > 99 ? '99+' : session.unreadCount}</span>
+            </div>}
           </div>
         </div>
       </div>
@@ -1577,7 +1508,7 @@ const SessionItem = React.memo(function SessionItem({
         <div className="session-info">
           <div className="session-top">
             <span className="session-name">订阅号/服务号</span>
-            <span className="session-time">{timeText}</span>
+            {timeText}
           </div>
           <div className="session-bottom">
             <span className="session-summary">{session.summary || '查看公众号历史消息'}</span>
@@ -1597,9 +1528,9 @@ const SessionItem = React.memo(function SessionItem({
   // 根据匹配字段显示不同的 summary
   const summaryContent = useMemo(() => {
     if (session.matchedField === 'accountId') {
-      return <span className="session-summary">accountId：<HighlightTextNoTruncate text={session.username} keyword={searchKeyword || ''} /></span>
+      return <span className="session-summary">账号 ID：<HighlightText compact text={session.username} keyword={searchKeyword || ''} /></span>
     } else if (session.matchedField === 'alias' && session.alias) {
-      return <span className="session-summary">账号号：<HighlightTextNoTruncate text={session.alias} keyword={searchKeyword || ''} /></span>
+      return <span className="session-summary">微信号：<HighlightText compact text={session.alias} keyword={searchKeyword || ''} /></span>
     }
     return <span className="session-summary">{session.summary || '暂无消息'}</span>
   }, [session.matchedField, session.username, session.alias, session.summary, searchKeyword])
@@ -1629,7 +1560,7 @@ const SessionItem = React.memo(function SessionItem({
               )
             })()}
           </span>
-          <span className="session-time">{timeText}</span>
+          {timeText}
         </div>
         <div className="session-bottom">
           {summaryContent}
@@ -1660,6 +1591,7 @@ const SessionItem = React.memo(function SessionItem({
     prevProps.session.isPinned === nextProps.session.isPinned &&
     prevProps.session.isMuted === nextProps.session.isMuted &&
     prevProps.isActive === nextProps.isActive &&
+    prevProps.onSelect === nextProps.onSelect &&
     prevProps.searchKeyword === nextProps.searchKeyword
   )
 })
@@ -1944,7 +1876,41 @@ function ChatPage(props: ChatPageProps) {
   const quotedMessageTipTimerRef = useRef<number | null>(null)
   const loadMessagesRef = useRef<LoadMessagesFn | null>(null)
   const pendingGlobalMsgSearchReplayRef = useRef<string | null>(null)
-  const globalMsgPrefixCacheRef = useRef<GlobalMsgPrefixCacheEntry | null>(null)
+
+  const inSessionSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const inSessionSearchGenRef = useRef(0)
+  const globalMsgSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const globalMsgSearchGenRef = useRef(0)
+
+  const handleCloseGlobalMsgSearch = useCallback(() => {
+    globalMsgSearchGenRef.current += 1
+    if (globalMsgSearchTimerRef.current) clearTimeout(globalMsgSearchTimerRef.current)
+    globalMsgSearchTimerRef.current = null
+    pendingGlobalMsgSearchReplayRef.current = null
+    setShowGlobalMsgSearch(false)
+    setGlobalMsgQuery('')
+    setGlobalMsgResults([])
+    setGlobalMsgSearchError(null)
+    setGlobalMsgSearching(false)
+    setGlobalMsgSearchPhase('idle')
+    setGlobalMsgIsBackfilling(false)
+    setGlobalMsgAuthoritativeSessionCount(0)
+  }, [])
+
+  const cancelInSessionSearchTasks = useCallback(() => {
+    inSessionSearchGenRef.current += 1
+    if (inSessionSearchTimerRef.current) {
+      clearTimeout(inSessionSearchTimerRef.current)
+      inSessionSearchTimerRef.current = null
+    }
+    setInSessionSearching(false)
+    setInSessionEnriching(false)
+  }, [])
+
+  const clearSessionSearch = useCallback(() => {
+    setSearchKeyword('')
+    handleCloseGlobalMsgSearch()
+  }, [handleCloseGlobalMsgSearch,setSearchKeyword])
 
   // 自定义删除确认对话框
   const [deleteConfirm, setDeleteConfirm] = useState<{
@@ -3688,7 +3654,13 @@ function ChatPage(props: ChatPageProps) {
     setFallbackAvatarUrl(null)
     setShowScrollToBottom(false)
     suppressScrollToBottomButton(260)
-    setSearchKeyword('')
+    clearSessionSearch()
+    cancelInSessionSearchTasks()
+    pendingInSessionSearchRef.current = null
+    setShowInSessionSearch(false)
+    setInSessionQuery('')
+    setInSessionResults([])
+    setInSessionSearchError(null)
     setConnectionError(null)
     setConnected(false)
     setConnecting(false)
@@ -3713,7 +3685,8 @@ function ChatPage(props: ChatPageProps) {
     setHasMoreLater,
     setHasMoreMessages,
     setMessages,
-    setSearchKeyword,
+    clearSessionSearch,
+    cancelInSessionSearchTasks,
     setSessionDetail,
     setShowDetailPanel,
     setShowGroupMembersPanel,
@@ -4764,16 +4737,6 @@ function ChatPage(props: ChatPageProps) {
     })
   }, [currentSessionId, loadMessages])
 
-  const cancelInSessionSearchTasks = useCallback(() => {
-    inSessionSearchGenRef.current += 1
-    if (inSessionSearchTimerRef.current) {
-      clearTimeout(inSessionSearchTimerRef.current)
-      inSessionSearchTimerRef.current = null
-    }
-    setInSessionSearching(false)
-    setInSessionEnriching(false)
-  }, [])
-
   const cancelInSessionSearchJump = useCallback(() => {
     inSessionResultJumpRequestSeqRef.current += 1
     pendingExactResultJumpRef.current = null
@@ -5129,6 +5092,7 @@ function ChatPage(props: ChatPageProps) {
     if (switchRequestSeq && switchRequestSeq !== sessionSwitchRequestSeqRef.current) return
     if (currentSessionRef.current !== normalizedSessionId) return
 
+    const gen = ++inSessionSearchGenRef.current
     const immediateResults = hydrateInSessionSearchResults(payload.results || [], normalizedSessionId)
     setShowInSessionSearch(true)
     setInSessionQuery(payload.keyword)
@@ -5145,13 +5109,13 @@ function ChatPage(props: ChatPageProps) {
     setInSessionEnriching(true)
     void enrichMessagesWithSenderProfiles(immediateResults, normalizedSessionId).then((enrichedResults) => {
       if (switchRequestSeq && switchRequestSeq !== sessionSwitchRequestSeqRef.current) return
-      if (currentSessionRef.current !== normalizedSessionId) return
+      if (gen !== inSessionSearchGenRef.current || currentSessionRef.current !== normalizedSessionId) return
       setInSessionResults(enrichedResults)
     }).catch(() => {
       // ignore sender enrichment errors and keep current search results usable
     }).finally(() => {
       if (switchRequestSeq && switchRequestSeq !== sessionSwitchRequestSeqRef.current) return
-      if (currentSessionRef.current !== normalizedSessionId) return
+      if (gen !== inSessionSearchGenRef.current || currentSessionRef.current !== normalizedSessionId) return
       setInSessionEnriching(false)
     })
   }, [enrichMessagesWithSenderProfiles, handleJumpDateSelect, hydrateInSessionSearchResults])
@@ -5229,7 +5193,19 @@ function ChatPage(props: ChatPageProps) {
   // 选择会话
   const selectSessionById = useCallback((sessionId: string, options: { force?: boolean; preservePendingAnchor?: boolean } = {}) => {
     const normalizedSessionId = String(sessionId || '').trim()
-    if (!normalizedSessionId || (!options.force && normalizedSessionId === currentSessionId)) return
+    if (!normalizedSessionId) return
+    if (!options.force && normalizedSessionId === currentSessionId) {
+      // Opening a hit for the current conversation needs no navigation. If
+      // its first page is still loading, the normal completion handler owns it.
+      const hit = pendingInSessionSearchRef.current
+      if (hit?.sessionId === normalizedSessionId && pendingSessionLoadRef.current !== normalizedSessionId) {
+        pendingInSessionSearchRef.current = null
+        cancelInSessionSearchTasks()
+        cancelInSessionSearchJump()
+        void applyPendingInSessionSearch(normalizedSessionId,hit,sessionSwitchRequestSeqRef.current)
+      }
+      return
+    }
     const switchRequestSeq = sessionSwitchRequestSeqRef.current + 1
     sessionSwitchRequestSeqRef.current = switchRequestSeq
     messageWindowGenerationRef.current += 1
@@ -5357,12 +5333,14 @@ function ChatPage(props: ChatPageProps) {
     // 点击折叠群入口，切换到折叠群视图
     if (session.username.toLowerCase().includes('placeholder_foldgroup')) {
       clearMessageActionContext()
+      clearSessionSearch()
       setFoldedView(true)
       return
     }
     // 点击公众号入口，切换到公众号视图
     if (session.username === OFFICIAL_ACCOUNTS_VIRTUAL_ID) {
       clearMessageActionContext()
+      clearSessionSearch()
       setBizView(true)
       setSelectedBizAccount(null) // 切入时默认不选中任何公众号
       return
@@ -5370,19 +5348,18 @@ function ChatPage(props: ChatPageProps) {
     selectSessionById(session.username)
   }
 
+  // Memoized rows must see the current selection state even if their metadata
+  // did not change while the user was switching between conversations.
+  const selectRef = useRef(handleSelectSession)
+  React.useLayoutEffect(() => { selectRef.current = handleSelectSession })
+  const selectCurrentSession = useCallback((session:ChatSession) => selectRef.current(session), [])
+
   // 搜索过滤
   const handleSearch = (keyword: string) => {
     setSearchKeyword(keyword)
   }
 
-  // 关闭搜索框
-  const handleCloseSearch = () => {
-    setSearchKeyword('')
-  }
-
   // 会话内搜索
-  const inSessionSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const inSessionSearchGenRef = useRef(0)
   const handleInSessionSearch = useCallback(async (keyword: string) => {
     setInSessionQuery(keyword)
     if (inSessionSearchTimerRef.current) clearTimeout(inSessionSearchTimerRef.current)
@@ -5396,6 +5373,9 @@ function ChatPage(props: ChatPageProps) {
       return
     }
     setInSessionSearchError(null)
+    setInSessionResults([])
+    setInSessionEnriching(false)
+    setInSessionSearching(true)
     const gen = inSessionSearchGenRef.current
     const sid = currentSessionId
     inSessionSearchTimerRef.current = setTimeout(async () => {
@@ -5448,8 +5428,6 @@ function ChatPage(props: ChatPageProps) {
   }, [cancelInSessionSearchJump, cancelInSessionSearchTasks])
 
   // 全局消息搜索
-  const globalMsgSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const globalMsgSearchGenRef = useRef(0)
   const ensureGlobalMsgSearchNotStale = useCallback((gen: number) => {
     if (gen !== globalMsgSearchGenRef.current) {
       throw new Error(GLOBAL_MSG_SEARCH_CANCELED_ERROR)
@@ -5555,13 +5533,12 @@ function ChatPage(props: ChatPageProps) {
 
   const handleGlobalMsgSearch = useCallback(async (keyword: string) => {
     const normalizedKeyword = keyword.trim()
-    setGlobalMsgQuery(keyword)
+    setGlobalMsgQuery(normalizedKeyword)
     if (globalMsgSearchTimerRef.current) clearTimeout(globalMsgSearchTimerRef.current)
     globalMsgSearchTimerRef.current = null
     globalMsgSearchGenRef.current += 1
     if (!normalizedKeyword) {
       pendingGlobalMsgSearchReplayRef.current = null
-      globalMsgPrefixCacheRef.current = null
       setGlobalMsgResults([])
       setGlobalMsgSearchError(null)
       setShowGlobalMsgSearch(false)
@@ -5572,13 +5549,14 @@ function ChatPage(props: ChatPageProps) {
       return
     }
     setShowGlobalMsgSearch(true)
+    setGlobalMsgResults([])
+    setGlobalMsgSearching(true)
     setGlobalMsgSearchError(null)
     setGlobalMsgSearchPhase('seed')
     setGlobalMsgIsBackfilling(false)
     setGlobalMsgAuthoritativeSessionCount(0)
 
-    const sessionList = Array.isArray(sessionsRef.current) ? sessionsRef.current.filter((session) => String(session.username || '').trim()) : []
-    if (!isConnectedRef.current || sessionList.length === 0) {
+    if (!isConnectedRef.current || !sessionsRef.current?.length) {
       pendingGlobalMsgSearchReplayRef.current = normalizedKeyword
       setGlobalMsgResults([])
       setGlobalMsgSearchError(null)
@@ -5593,6 +5571,14 @@ function ChatPage(props: ChatPageProps) {
     const gen = globalMsgSearchGenRef.current
     globalMsgSearchTimerRef.current = setTimeout(async () => {
       if (gen !== globalMsgSearchGenRef.current) return
+      globalMsgSearchTimerRef.current = null
+      const sessionList = sessionsRef.current.filter(session => String(session.username || '').trim())
+      if (!isConnectedRef.current || !sessionList.length) {
+        pendingGlobalMsgSearchReplayRef.current = normalizedKeyword
+        setGlobalMsgSearching(false)
+        setGlobalMsgSearchPhase('idle')
+        return
+      }
       setGlobalMsgSearching(true)
       setGlobalMsgSearchPhase('seed')
       setGlobalMsgIsBackfilling(false)
@@ -5622,28 +5608,12 @@ function ChatPage(props: ChatPageProps) {
           setGlobalMsgResults(composeGlobalMsgSearchResults(seedMap, authoritativeMap))
         }
 
-        const previousPrefixCache = globalMsgPrefixCacheRef.current
-        const previousKeyword = String(previousPrefixCache?.keyword || '').trim()
-        const canUsePrefixCache = Boolean(
-          previousPrefixCache &&
-          previousPrefixCache.completed &&
-          previousKeyword &&
-          normalizedKeyword.startsWith(previousKeyword)
-        )
-        let targetSessionList = canUsePrefixCache
-          ? sessionList.filter((session) => previousPrefixCache?.matchedSessionIds.has(session.username))
-          : sessionList
-        if (canUsePrefixCache && previousPrefixCache) {
-          let foundOutsidePrefix = false
-          for (const sessionId of seedMap.keys()) {
-            if (!previousPrefixCache.matchedSessionIds.has(sessionId)) {
-              foundOutsidePrefix = true
-              break
-            }
-          }
-          if (foundOutsidePrefix) {
-            targetSessionList = sessionList
-          }
+        let targetSessionList = sessionList
+        // Local snapshots have already searched all known tables. A miss in
+        // the truncated seed is not proof of absence: skip only confirmed misses.
+        if (Array.isArray(seedResponse.emptySessionIds)) {
+          const empty = new Set(seedResponse.emptySessionIds)
+          targetSessionList = sessionList.filter(s => !empty.has(s.username) || seedMap.has(s.username))
         }
 
         for (let index = 0; index < targetSessionList.length; index += GLOBAL_MSG_BACKFILL_CONCURRENCY) {
@@ -5680,16 +5650,6 @@ function ChatPage(props: ChatPageProps) {
         setGlobalMsgSearchPhase('done')
         setGlobalMsgIsBackfilling(false)
 
-        const matchedSessionIds = new Set<string>()
-        for (const row of finalResults) {
-          matchedSessionIds.add(row.sessionId)
-        }
-        globalMsgPrefixCacheRef.current = {
-          keyword: normalizedKeyword,
-          matchedSessionIds,
-          completed: true
-        }
-
         if (shouldRunGlobalMsgShadowCompareSample()) {
           void (async () => {
             try {
@@ -5710,28 +5670,11 @@ function ChatPage(props: ChatPageProps) {
         setGlobalMsgSearchPhase('done')
         setGlobalMsgIsBackfilling(false)
         setGlobalMsgAuthoritativeSessionCount(0)
-        globalMsgPrefixCacheRef.current = null
       } finally {
         if (gen === globalMsgSearchGenRef.current) setGlobalMsgSearching(false)
       }
     }, 500)
   }, [compareGlobalMsgSearchShadow, ensureGlobalMsgSearchNotStale, runLegacyGlobalMsgSearch])
-
-  const handleCloseGlobalMsgSearch = useCallback(() => {
-    globalMsgSearchGenRef.current += 1
-    if (globalMsgSearchTimerRef.current) clearTimeout(globalMsgSearchTimerRef.current)
-    globalMsgSearchTimerRef.current = null
-    pendingGlobalMsgSearchReplayRef.current = null
-    globalMsgPrefixCacheRef.current = null
-    setShowGlobalMsgSearch(false)
-    setGlobalMsgQuery('')
-    setGlobalMsgResults([])
-    setGlobalMsgSearchError(null)
-    setGlobalMsgSearching(false)
-    setGlobalMsgSearchPhase('idle')
-    setGlobalMsgIsBackfilling(false)
-    setGlobalMsgAuthoritativeSessionCount(0)
-  }, [])
 
   const handleMessageRangeChanged = useCallback((range: { startIndex: number; endIndex: number }) => {
     visibleMessageRangeRef.current = range
@@ -6644,7 +6587,6 @@ function ChatPage(props: ChatPageProps) {
         clearTimeout(globalMsgSearchTimerRef.current)
         globalMsgSearchTimerRef.current = null
       }
-      globalMsgPrefixCacheRef.current = null
     }
   }, [])
 
@@ -6784,32 +6726,6 @@ function ChatPage(props: ChatPageProps) {
   const shouldShowSessionsSkeleton = isLoadingSessions && !hasSessionRecords
   const isSessionListSyncing = (isLoadingSessions || isRefreshingSessions) && hasSessionRecords
 
-
-  // 格式化会话时间（相对时间）- 使用 useMemo 缓存，避免每次渲染都计算
-  const formatSessionTime = useCallback((timestamp: number): string => {
-    if (!Number.isFinite(timestamp) || timestamp <= 0) return ''
-
-    const now = Date.now()
-    const msgTime = timestamp * 1000
-    const diff = now - msgTime
-
-    const minutes = Math.floor(diff / 60000)
-    const hours = Math.floor(diff / 3600000)
-
-    if (minutes < 1) return '刚刚'
-    if (minutes < 60) return `${minutes}分钟前`
-    if (hours < 24) return `${hours}小时前`
-
-    // 超过24小时显示日期
-    const date = new Date(msgTime)
-    const nowDate = new Date()
-
-    if (date.getFullYear() === nowDate.getFullYear()) {
-      return `${date.getMonth() + 1}/${date.getDate()}`
-    }
-
-    return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`
-  }, [])
 
   // 获取当前会话信息（从通讯录跳转时可能不在 sessions 列表中，构造 fallback）
   const currentSession = (() => {
@@ -8478,6 +8394,47 @@ function ChatPage(props: ChatPageProps) {
     aiMessageInsightContextCount
   ])
 
+  const renderGlobalHit = (_index:number, [sessionId,matches]:[string,Message[]]) => {
+    const session = sessionLookupMap.get(sessionId)
+    const first = matches[0]
+    const name = displayNameOrFallback(sessionId,session?.displayName)
+    const hitTime = sessionActivityTime({lastTimestamp:first.createTime})
+    const selectHit = () => {
+      if (!session) return
+      pendingInSessionSearchRef.current = {
+        sessionId, keyword:globalMsgQuery, firstMsgTime:hitTime, results:matches
+      }
+      handleSelectSession(session)
+    }
+    return (
+      <div key={sessionId} className="session-item" role="button"
+        tabIndex={session ? 0 : -1} aria-disabled={!session}
+        onKeyDown={event=>{
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            if (!event.repeat && !event.nativeEvent.isComposing) selectHit()
+          }
+        }}
+        onClick={selectHit}>
+        <Avatar src={session?.avatarUrl} name={name} size={38}/>
+        <div className="session-content">
+          <div className="session-top">
+            <span className="session-name">{name}</span>
+            <SessionTimestamp seconds={hitTime}/>
+          </div>
+          <div className="session-bottom">
+            <div className="session-preview">
+              <HighlightText compact text={first.parsedContent || first.content || ''} keyword={globalMsgQuery}/>
+            </div>
+            {matches.length > 1 && <span className="search-count" title="当前列出的匹配消息，单个会话最多预览 10 条">
+              {matches.length === GLOBAL_MSG_PER_SESSION_LIMIT ? '≥' : ''}{matches.length}
+            </span>}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={`chat-page ${isResizing ? 'resizing' : ''} ${standaloneSessionWindow ? 'standalone session-only' : ''}`}>
       {/* 自定义删除确认对话框 */}
@@ -8559,13 +8516,21 @@ function ChatPage(props: ChatPageProps) {
       >
         <div className={`session-header session-header-viewport ${foldedView || bizView ? 'folded' : ''}`}>
           {/* 普通 header */}
-          <div className="session-header-panel main-header">
+          <div className="session-header-panel main-header" inert={foldedView || bizView}>
             <div className="search-row">
               <div className="search-box expanded">
                 <Search size={14} />
                 <input
                   ref={searchInputRef}
                   type="text"
+                  aria-label="搜索联系人和聊天记录"
+                  onKeyDown={e=>{
+                    if (e.key==='Escape' && !e.nativeEvent.isComposing && searchKeyword) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      clearSessionSearch()
+                    }
+                  }}
                   placeholder="搜索"
                   value={searchKeyword}
                   onChange={(e) => {
@@ -8574,7 +8539,7 @@ function ChatPage(props: ChatPageProps) {
                   }}
                 />
                 {searchKeyword && (
-                  <button className="close-search" onClick={() => { handleCloseSearch(); handleCloseGlobalMsgSearch() }}>
+                  <button type="button" className="close-search" aria-label="清空搜索" onClick={() => { clearSessionSearch(); searchInputRef.current?.focus() }}>
                     <X size={12} />
                   </button>
                 )}
@@ -8638,7 +8603,7 @@ function ChatPage(props: ChatPageProps) {
             </div>
           </div>
           {/* 折叠群 header */}
-          <div className="session-header-panel folded-header">
+          <div className="session-header-panel folded-header" inert={!foldedView && !bizView}>
             <div className="folded-view-header">
               <button className="icon-btn back-btn" aria-label="返回会话列表" title="返回会话列表" onClick={() => {
                 setFoldedView(false)
@@ -8670,7 +8635,7 @@ function ChatPage(props: ChatPageProps) {
 
         {/* 全局消息搜索结果 */}
         {globalMsgQuery && (
-          <div className="global-msg-search-results">
+          <div className="global-msg-search-results" key={globalMsgQuery}>
             {globalMsgSearchError ? (
               <div className="no-results">
                 <AlertCircle size={32} />
@@ -8680,7 +8645,7 @@ function ChatPage(props: ChatPageProps) {
             ) : globalMsgResults.length > 0 ? (
               <>
                 <div className="search-section-header">
-                  聊天记录：
+                  聊天记录
                   {globalMsgSearching && (
                     <span className="search-phase-hint">
                       {globalMsgIsBackfilling
@@ -8689,49 +8654,14 @@ function ChatPage(props: ChatPageProps) {
                     </span>
                   )}
                   {!globalMsgSearching && globalMsgSearchPhase === 'done' && (
-                    <span className="search-phase-hint done">已完成</span>
+                    <span className="search-phase-hint done">{groupedGlobalMsgResults.length} 个会话</span>
                   )}
                 </div>
                 <div className="search-results-list">
-                  {groupedGlobalMsgResults.map(([sessionId, messages]) => {
-                    const session = sessionLookupMap.get(sessionId)
-                    const firstMsg = messages[0]
-                    const count = messages.length
-                    return (
-                      <div
-                        key={sessionId}
-                        className="session-item"
-                        onClick={() => {
-                          if (session) {
-                            pendingInSessionSearchRef.current = {
-                              sessionId,
-                              keyword: globalMsgQuery,
-                              firstMsgTime: firstMsg.createTime || 0,
-                              results: messages
-                            }
-                            handleSelectSession(session)
-                          }
-                        }}
-                      >
-                        <Avatar
-                          src={session?.avatarUrl}
-                          name={displayNameOrFallback(sessionId, session?.displayName)}
-                          size={48}
-                        />
-                        <div className="session-content">
-                          <div className="session-top">
-                            <span className="session-name">{displayNameOrFallback(sessionId, session?.displayName)}</span>
-                          </div>
-                          <div className="session-preview">
-                            <HighlightTextNoTruncate text={firstMsg.parsedContent || firstMsg.content || ''} keyword={globalMsgQuery} />
-                          </div>
-                          {count > 1 && (
-                            <div className="search-count">共 {count} 条相关聊天记录</div>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
+                  {groupedGlobalMsgResults.length > 8 ?
+                    <Virtuoso className="global-hit-scroll" style={{height:'min(36vh, 294px)'}} data={groupedGlobalMsgResults}
+                      computeItemKey={(_,entry)=>entry[0]} itemContent={renderGlobalHit} overscan={140}/> :
+                    groupedGlobalMsgResults.map((entry,index)=>renderGlobalHit(index,entry))}
                 </div>
               </>
             ) : globalMsgSearching ? (
@@ -8764,11 +8694,11 @@ function ChatPage(props: ChatPageProps) {
         ) : (
           <div className={`session-list-viewport ${foldedView || bizView ? 'folded' : ''}`}>
             {/* 普通会话列表 */}
-            <div className="session-list-panel main-panel">
+            <div className="session-list-panel main-panel" inert={foldedView || bizView}>
               {Array.isArray(filteredSessions) && filteredSessions.length > 0 ? (
                 <>
-                  {searchKeyword && (
-                    <div className="search-section-header">联系人：</div>
+                  {searchKeyword.trim() && (
+                    <div className="search-section-header">联系人<span className="search-phase-hint done">{filteredSessions.length} 个匹配</span></div>
                   )}
                   <Virtuoso
                     className="session-list virtual-session-list"
@@ -8782,24 +8712,25 @@ function ChatPage(props: ChatPageProps) {
                       key={session.username}
                       session={session}
                       isActive={currentSessionId === session.username || (bizView && session.username === OFFICIAL_ACCOUNTS_VIRTUAL_ID)}
-                      onSelect={handleSelectSession}
-                      formatTime={formatSessionTime}
+                      onSelect={selectCurrentSession}
                       searchKeyword={searchKeyword}
                     />
                     )}
                   />
                 </>
               ) : (
-                <div className="empty-sessions">
+                <div className="empty-sessions" hidden={!!globalMsgQuery && (globalMsgSearching || !!globalMsgResults.length)}>
                   <MessageSquare />
-                  <p>暂无会话</p>
-                  <p className="hint">检查你的数据库配置</p>
+                  {searchKeyword.trim() ? <p>没有匹配的联系人</p> : <>
+                    <p>暂无会话</p>
+                    <p className="hint">检查你的数据库配置</p>
+                  </>}
                 </div>
               )}
             </div>
 
             {/* 折叠群列表 */}
-            <div className="session-list-panel folded-panel">
+            <div className="session-list-panel folded-panel" inert={!foldedView && !bizView}>
               {foldedView && (
                   foldedSessions.length > 0 ? (
                       <Virtuoso
@@ -8814,8 +8745,7 @@ function ChatPage(props: ChatPageProps) {
                                 key={session.username}
                                 session={session}
                                 isActive={currentSessionId === session.username || (bizView && session.username === OFFICIAL_ACCOUNTS_VIRTUAL_ID)}
-                                onSelect={handleSelectSession}
-                                formatTime={formatSessionTime}
+                                onSelect={selectCurrentSession}
                                 searchKeyword={searchKeyword}
                             />
                         )}
@@ -8969,7 +8899,7 @@ function ChatPage(props: ChatPageProps) {
                     className="search-input"
                   />
                   {inSessionSearching && <Loader2 size={16} className="spin" />}
-                  <button className="close-btn" onClick={handleToggleInSessionSearch}>
+                  <button type="button" className="close-btn" aria-label="关闭会话搜索" onClick={handleToggleInSessionSearch}>
                     <X size={16} />
                   </button>
                 </div>

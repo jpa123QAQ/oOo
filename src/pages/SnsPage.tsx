@@ -4,6 +4,7 @@ import { RefreshCw, Search, X, Download, FolderOpen, FileCode, FileJson, FileTex
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import './SnsPage.scss'
 import { SnsPost } from '../types/sns'
+import { FriendActivity, type ActivityTarget } from '../components/Sns/FriendActivity'
 import { SnsPostItem } from '../components/Sns/SnsPostItem'
 import { SnsFilterPanel } from '../components/Sns/SnsFilterPanel'
 import { ContactSnsTimelineDialog } from '../components/Sns/ContactSnsTimelineDialog'
@@ -211,6 +212,9 @@ export default function SnsPage() {
 
     // UI states
     const [debugPost, setDebugPost] = useState<SnsPost | null>(null)
+    const [activityTarget, setActivityTarget] = useState<ActivityTarget>(null)
+    const [activityEpoch, setActivityEpoch] = useState(0)
+    const [activityPulse, setActivityPulse] = useState(0)
     const [authorTimelineTarget, setAuthorTimelineTarget] = useState<ContactSnsTimelineTarget | null>(null)
     const [showJumpPopover, setShowJumpPopover] = useState(false)
     const [jumpPopoverDate, setJumpPopoverDate] = useState<Date>(jumpTargetDate || new Date())
@@ -1886,6 +1890,7 @@ export default function SnsPage() {
     }, [loadOverviewStats, persistSnsPageCache])
 
     const handleRefreshTimeline = useCallback(() => {
+        setActivityPulse(n=>n+1)
         setRefreshSpin(true)
         stopContactsCountHydration(true)
 
@@ -1913,7 +1918,7 @@ export default function SnsPage() {
     }, [loadContacts, loadOverviewStats, loadPosts, sortContactsForRanking, stopContactsCountHydration])
 
     useEffect(()=>{
-        let disposed=false,busy=false,queued=false,forceRequested=true,epoch=0,lastRevision=''
+        let disposed=false,busy=false,queued=false,forceRequested=true,epoch=0,lastRevision='',lastActivityCheck=0
         let debounce:ReturnType<typeof setTimeout>|undefined
         const filterKey=()=>JSON.stringify([cacheScopeKeyRef.current,selectedContactUsernamesRef.current,searchKeywordRef.current,searchCommentsRef.current,jumpTargetDateRef.current?.getTime()])
         const sync=async()=>{
@@ -1931,6 +1936,11 @@ export default function SnsPage() {
                 if(disposed||requestEpoch!==epoch||key!==filterKey()||!probe.success)return
                 const revision=String((probe as {revision?:string}).revision||'')
                 if(!force&&revision&&revision===lastRevision)return
+                // Reuse the feed's revision probe, including changes on old posts outside its filters.
+                if(force || revision || Date.now()-lastActivityCheck>=30000){
+                    lastActivityCheck=Date.now()
+                    setActivityPulse(n=>n+1)
+                }
                 const current=postsRef.current,minimumTime=current.length?Math.min(...current.map(post=>post.createTime)):0
                 const keyword=searchKeywordRef.current,comments=searchCommentsRef.current
                 const end=jumpTargetDateRef.current?Math.floor(jumpTargetDateRef.current.getTime()/1000)+86399:undefined
@@ -2027,6 +2037,8 @@ export default function SnsPage() {
         const handleChange = () => {
             cacheScopeKeyRef.current = ''
             snsUserPostCountsCacheScopeKeyRef.current = ''
+            setActivityTarget(null)
+            setActivityEpoch(n=>n+1)
             // accountId changed, reset everything
             stopContactsCountHydration(true)
             setContacts([])
@@ -2128,7 +2140,11 @@ export default function SnsPage() {
                 <div className="sns-feed-container">
                     <div className="feed-header">
                         <div className="feed-header-main">
-                            <h2>朋友圈</h2>
+                            <div className="sns-title-actions">
+                                <h2>朋友圈</h2>
+                                <FriendActivity key={activityEpoch} contacts={contacts} loading={contactsLoading}
+                                    target={activityTarget} onTarget={setActivityTarget} pulse={activityPulse}/>
+                            </div>
                             <div className={`feed-stats-line ${overviewStatsStatus}`}>
                                 <span className="feed-overview-total">
                                     {overviewStatsStatus === 'loading'
@@ -2352,6 +2368,7 @@ export default function SnsPage() {
             <ContactSnsTimelineDialog
                 target={authorTimelineTarget}
                 onClose={closeAuthorTimeline}
+                onActivity={person=>{ closeAuthorTimeline(); setActivityTarget(person) }}
                 initialTotalPosts={authorTimelineTarget?.username === resolvedCurrentUserContact?.username
                     ? myTimelineCount
                     : currentTimelineTargetContact?.postCountStatus === 'ready'

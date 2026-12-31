@@ -645,6 +645,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   sns: {
     getTimeline: (limit: number, offset: number, usernames?: string[], keyword?: string, startTime?: number, endTime?: number) =>
       ipcRenderer.invoke('sns:getTimeline', limit, offset, usernames, keyword, startTime, endTime),
+    getFriendActivity: (query: import('../shared/snsActivity').FriendActivityQuery) =>
+      ipcRenderer.invoke('sns:getFriendActivity', query),
     getSnsUsernames: () => ipcRenderer.invoke('sns:getSnsUsernames'),
     getUserPostCounts: (options?: { preferCache?: boolean; forceRefresh?: boolean }) => ipcRenderer.invoke('sns:getUserPostCounts', options),
     getExportStatsFast: () => ipcRenderer.invoke('sns:getExportStatsFast'),

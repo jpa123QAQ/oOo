@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, statSync, readFileSync } from 'fs'
 import { appendFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import * as fzstd from 'fzstd'
+import type { FriendActivityQuery } from '../../shared/snsActivity'
 import { expandHomePath } from '../utils/pathUtils'
 
 //数据服务初始化错误信息，用于帮助用户诊断问题
@@ -4735,6 +4736,13 @@ export class WcdbCore {
     } catch (e) {
       return { success: false, error: String(e) }
     }
+  }
+
+  async getFriendActivity(query: FriendActivityQuery) {
+    // Only the optional native timeline needs this adapter. Avoid loading its
+    // XML parser in clients that use the native service for unrelated queries.
+    const { readNativeActivity } = await import('./snsActivity')
+    return readNativeActivity(query, (limit, offset) => this.getSnsTimeline(limit, offset))
   }
 
   async getSnsTimeline(limit: number, offset: number, usernames?: string[], keyword?: string, startTime?: number, endTime?: number): Promise<{ success: boolean; timeline?: any[]; error?: string }> {

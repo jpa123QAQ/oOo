@@ -11,7 +11,9 @@ import { createOpenDatabaseSnapshot, verifyOpenDatabaseKey } from './openDatabas
 import { loadDatabaseKeyring, type DatabaseKeyring } from './databaseKeyring'
 import { ProtectionDatabase } from './protectionDatabase'
 import { installRevokeRules, revokeRuleNames, materializeRecalledMessages } from './revokeProtection'
-import { parseSnapshotSns } from './snapshotSns'
+import { parseSnapshotRecord } from './snapshotSns'
+import { createActivityIndex } from './snsActivity'
+import type { FriendActivityQuery } from '../../shared/snsActivity'
 import { snapshotMediaIdentifiers } from './snapshotMessageContent'
 import { SnapshotDualStats } from './snapshotDualStats'
 import { SnapshotFootprint, type FootprintOptions } from './snapshotFootprint'
@@ -39,7 +41,7 @@ function integer(value: number, minimum = 0, maximum = Number.MAX_SAFE_INTEGER):
 export class OpenWcdbCore {
   private userDataPath = ''
   private resourcesPath = ''
-  private snsCache?: { fingerprint: string; posts: ReturnType<typeof parseSnapshotSns>[]; skipped: number }
+  private snsCache?: { activity?: ReturnType<typeof createActivityIndex>; fingerprint: string; records: ReturnType<typeof parseSnapshotRecord>[]; posts: ReturnType<typeof parseSnapshotRecord>['post'][]; skipped: number }
   private groupCache?: { fingerprint: string; groups: Map<string, SnapshotGroup> }
   private exportDirectory?: string
   constructor(private readonly exportSnapshot = false) {}
@@ -795,26 +797,59 @@ export class OpenWcdbCore {
   async getMessageCounts(sessions: string[]) { const counts: Record<string, number> = {}; for (const session of sessions) counts[session] = (await this.getMessageCount(session)).count; return { success: true, counts } }
   async getSessionMessageCounts(sessions: string[]) { return this.getMessageCounts(sessions) }
 
-  private snsPosts() {
+  private snsPosts(): NonNullable<OpenWcdbCore['snsCache']> {
     const entry = this.pick('sns'), fingerprint = this.fingerprint(entry)
     if (this.snsCache?.fingerprint === fingerprint) return this.snsCache
     entry.db?.close(); entry.db = undefined
     const table = this.tableFor(entry, ['SnsTimeLine'])
     const timeColumn=this.query(entry,`PRAGMA table_info(${quote(table)})`).map(c=>String(c.name)).find(n=>/^create_?time$/i.test(n))
     const rows = this.query(entry, `SELECT tid,user_name,content${timeColumn?', '+quote(timeColumn)+' AS create_time':''} FROM ${quote(table)}`)
-    const posts: ReturnType<typeof parseSnapshotSns>[] = []; let skipped = 0
-    for (const row of rows) { try { posts.push(parseSnapshotSns(row)) } catch { skipped++ } }
-    if (rows.length && !posts.length) throw Error('已读取到朋友圈记录，但内容格式尚未成功解析')
-    posts.sort((a, b) => b.createTime - a.createTime || (a.tid < b.tid ? 1 : a.tid > b.tid ? -1 : 0))
-    return this.snsCache = { fingerprint, posts, skipped }
+    const records: ReturnType<typeof parseSnapshotRecord>[] = []; let skipped = 0
+    for (const row of rows) { try { records.push(parseSnapshotRecord(row)) } catch { skipped++ } }
+    if (rows.length && !records.length) throw Error('已读取到朋友圈记录，但内容格式尚未成功解析')
+    records.sort(({post:a}, {post:b}) => b.createTime - a.createTime || (a.tid < b.tid ? 1 : a.tid > b.tid ? -1 : 0))
+    const posts = records.map(r => r.post)
+    return this.snsCache = { fingerprint, posts, records, skipped }
+  }
+  async getFriendActivity(query: FriendActivityQuery) {
+    const snapshot = this.snsPosts()
+    snapshot.activity ??= createActivityIndex(snapshot.records, snapshot.skipped)
+    return snapshot.activity(query)
   }
   async getSnsTimeline(limit = 20, offset = 0, usernames?: string[], keyword?: string, startTime = 0, endTime = 0) {
     integer(limit, 1, 5000); integer(offset); integer(startTime); integer(endTime)
     if (usernames && (!Array.isArray(usernames) || usernames.length > 5000 || usernames.some(u => typeof u !== 'string'))) throw Error('朋友圈账号筛选无效')
     if (keyword !== undefined && (typeof keyword !== 'string' || keyword.length > 4096)) throw Error('朋友圈关键词无效')
     const snapshot = this.snsPosts(), users = usernames?.length ? new Set(usernames) : null
-    const posts = snapshot.posts.filter(p => (!users || users.has(p.username)) && (!keyword || p.contentDesc.includes(keyword)) && (!startTime || p.createTime >= startTime) && (!endTime || p.createTime <= endTime))
-    return { success: true, timeline: posts.slice(offset, offset + limit), hasMore: offset + limit < posts.length, skippedInvalid: snapshot.skipped, revision: hash(snapshot.fingerprint).slice(0,24) }
+    // The snapshot is sorted newest first. Locate both inclusive bounds even
+    // when multiple posts have the same second, then stop after one extra hit.
+    const {posts} = snapshot
+    const firstAtOrBefore = (seconds:number) => {
+      let lo=0, hi=posts.length
+      while (lo < hi) {
+        const mid = lo + Math.floor((hi-lo)/2)
+        if (posts[mid].createTime > seconds) lo=mid+1
+        else hi=mid
+      }
+      return lo
+    }
+    const begin = endTime ? firstAtOrBefore(endTime) : 0
+    const end = startTime ? firstAtOrBefore(startTime-1) : posts.length
+    const meta = { success:true, skippedInvalid:snapshot.skipped, revision:hash(snapshot.fingerprint).slice(0,24) }
+    if (!users && !keyword) {
+      const from = begin+offset, to = Math.min(from+limit,end)
+      return { ...meta, timeline:posts.slice(from,to), hasMore:to<end }
+    }
+    const timeline: typeof posts = []
+    let skip = offset
+    for (let i=begin;i<end;i++) {
+      const p=posts[i]
+      if ((users && !users.has(p.username)) || (keyword && !p.contentDesc.includes(keyword))) continue
+      if (skip) { skip--; continue }
+      if (timeline.length === limit) return {...meta,timeline,hasMore:true}
+      timeline.push(p)
+    }
+    return {...meta,timeline,hasMore:false}
   }
   async getSnsUsernames() { return { success: true, usernames: [...new Set(this.snsPosts().posts.map(p => p.username))].sort() } }
   async getSnsExportStats(myAccountId?: string) { const posts = this.snsPosts().posts; return { success: true, data: { totalPosts: posts.length, totalFriends: new Set(posts.map(p => p.username)).size, myPosts: myAccountId ? posts.filter(p => p.username === myAccountId).length : null } } }
@@ -977,18 +1012,36 @@ export class OpenWcdbCore {
   }
   async searchMessages(keyword: string, session: string | null, limit = 100, offset = 0, begin = 0, end = 0) {
     integer(limit, 1, 5000); integer(offset); integer(begin); integer(end)
-    const sessions = session ? [session] : (await this.getSessions()).sessions.map(row => String(row.username || row.user_name || '')).filter(Boolean)
+    const sessions = session ? [session] : [...new Set((await this.getSessions()).sessions
+      .map(row => String(row.username || row.user_name || '')).filter(Boolean))]
     const messages: Row[] = []
+    const emptySessionIds: string[] = []
     const catalog = sessions.length ? this.messageCatalog() : new Map()
-    for (const id of sessions) for (const table of this.messageTables(id, catalog)) {
-      const clauses = ['instr(CAST(message_content AS TEXT),?)>0'], values: any[] = [keyword]
-      if (begin) { clauses.push('create_time>=?'); values.push(begin) }
-      if (end) { clauses.push('create_time<=?'); values.push(end) }
-      values.push(limit + offset)
-      messages.push(...this.query(table.entry, `SELECT * FROM ${quote(table.name)} WHERE ${clauses.join(' AND ')} ORDER BY create_time DESC,local_id DESC LIMIT ?`, values).map(row => ({ ...this.messageRow(row, table), session_id: id })))
+    const maxRows = limit + offset
+    const clauses = ['instr(CAST(message_content AS TEXT),?)>0'], values: any[] = [keyword]
+    if (begin) { clauses.push('create_time>=?'); values.push(begin) }
+    if (end) { clauses.push('create_time<=?'); values.push(end) }
+    values.push(maxRows)
+    const newestFirst = (a:Row,b:Row) => this.compare(b,a)
+    for (const id of sessions) {
+      let matched = false
+      for (const table of this.messageTables(id, catalog)) {
+        const rows = this.query(table.entry, `SELECT * FROM ${quote(table.name)} WHERE ${clauses.join(' AND ')} ORDER BY create_time DESC,local_id DESC LIMIT ?`, values)
+        if (!rows.length) continue
+        matched = true
+        for (const row of rows) messages.push({...this.messageRow(row, table), session_id:id})
+        // Keep only the top prefix instead of retaining all search hits from
+        // every shard. Nothing below it can re-enter the requested window.
+        if (messages.length > maxRows * 2) {
+          messages.sort(newestFirst)
+          messages.length = maxRows
+        }
+      }
+      if (!matched && !session) emptySessionIds.push(id)
     }
-    messages.sort((a, b) => this.compare(b, a))
-    return { success: true, messages: messages.slice(offset, offset + limit) }
+    messages.sort(newestFirst)
+    const page = messages.slice(offset,maxRows)
+    return session ? {success:true,messages:page} : {success:true,messages:page,emptySessionIds}
   }
   async getContactsCompact(usernames: string[] = []) {
     const entry = this.pick('contact'), table = this.tableFor(entry, ['contact'])
