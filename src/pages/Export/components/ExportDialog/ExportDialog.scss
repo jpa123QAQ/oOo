@@ -390,7 +390,7 @@
 
               &.active {
                 background: var(--primary);
-                color: #fff;
+                color: var(--on-primary);
                 box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 28%, transparent);
               }
             }

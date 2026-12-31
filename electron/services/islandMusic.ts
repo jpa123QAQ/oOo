@@ -27,6 +27,7 @@ function sanitize(input: unknown): IslandSong | null {
 export function stopIslandMusic() {
   if (retry) clearTimeout(retry)
   retry = undefined
+  failures = 0
   const running = helper
   helper = undefined
   if (running) {
@@ -41,7 +42,6 @@ export function syncIslandMusic() {
   const config = ConfigService.getInstance().getNotificationSettings()
   if (config.notificationStyle !== 'island' || config.notificationIslandPinned === false ||
       config.notificationIslandMusic === false) {
-    failures = 0
     stopIslandMusic()
     return
   }
@@ -51,6 +51,8 @@ export function syncIslandMusic() {
   const child = spawn(path, [], {windowsHide:true, shell:false, stdio:'pipe'}) as
     ChildProcessWithoutNullStreams & { once(event: 'error' | 'close', listener: () => void): unknown }
   helper = child
+  const started = Date.now()
+  let received = false
   let buffered = ''
   child.stdout.setEncoding('utf8')
   child.stderr.resume()
@@ -58,7 +60,10 @@ export function syncIslandMusic() {
   const receive = (line:string) => {
     if (child !== helper || line.length > 70000) return
     try {
-      const track = sanitize(JSON.parse(line))
+      const frame = JSON.parse(line)
+      const track = sanitize(frame)
+      if (frame !== null && !track) return
+      received = true
       updateIslandSong(track)
     } catch { /* Ignore an incomplete frame, never log media content. */ }
   }
@@ -75,6 +80,7 @@ export function syncIslandMusic() {
     if (child !== helper) return
     helper = undefined
     updateIslandSong(null)
+    if (received && Date.now() - started >= 60_000) failures = 0
     if (++failures <= 2) {
       retry = setTimeout(() => { retry = undefined; syncIslandMusic() }, 5000 * failures)
       retry.unref()

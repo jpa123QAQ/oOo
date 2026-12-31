@@ -251,7 +251,7 @@
   .nav-item.completed & {
     background: var(--primary);
     border-color: var(--primary);
-    color: white;
+    color: var(--on-primary);
   }
 }
 
@@ -753,7 +753,7 @@
 
 .btn-primary {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   box-shadow: 0 4px 12px rgba(var(--primary-rgb, 139, 115, 85), 0.3);
 
   &:hover:not(:disabled) {

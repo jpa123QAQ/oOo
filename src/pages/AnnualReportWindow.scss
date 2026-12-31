@@ -419,6 +419,8 @@
 
   &.exporting-scenes .top-controls,
   &.exporting-scenes .pagination,
+  &.exporting-scenes .btn-wrap button,
+  &.exporting-scenes .extract-btn,
   &.exporting-scenes .swipe-hint {
     opacity: 0 !important;
     visibility: hidden !important;
@@ -898,8 +900,22 @@
     mix-blend-mode: difference;
   }
 
-  .dot-nav {
+  button.dot-nav {
+    position: relative;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    min-height: 0;
     width: 3px;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -6px -12px;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--c-text-bright);
+      outline-offset: 5px;
+    }
     height: 12px;
     background: rgba(var(--c-gold-rgb), 0.22);
     transition: all 0.4s var(--ease-out);
@@ -907,11 +923,11 @@
     border-radius: 3px;
   }
 
-  .dot-nav:hover {
+  button.dot-nav:hover {
     background: rgba(var(--c-gold-rgb), 0.56);
   }
 
-  .dot-nav.active {
+  button.dot-nav.active {
     background: var(--c-gold-strong);
     height: 32px;
     box-shadow: 0 0 10px rgba(var(--c-gold-rgb), 0.52);

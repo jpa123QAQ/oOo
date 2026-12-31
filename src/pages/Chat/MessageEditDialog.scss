@@ -1,0 +1,208 @@
+.modal-overlay.message-compose-overlay {
+  padding: 14px;
+  background: rgb(5 10 21 / 43%);
+  z-index: 2600;
+}
+
+.message-compose-overlay .edit-message-modal {
+  --editor-edge: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  --editor-tint: color-mix(in srgb, var(--primary) 11%, transparent);
+  --editor-wash: color-mix(in srgb, var(--text-primary) 4%, var(--card-bg));
+  --editor-gap: clamp(16px, 3vw, 22px);
+  -webkit-app-region: no-drag;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(500px, 100%);
+  min-width: 0;
+  max-height: min(90vh, 780px);
+  border-radius: var(--curve-window);
+  border: 1px solid var(--editor-edge);
+  background: linear-gradient(var(--card-bg),var(--card-bg)), var(--bg-secondary-solid,var(--bg-primary));
+  box-shadow: 0 28px 92px #0308163b, 0 6px 24px #0308161f;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 14px;
+  outline: 0;
+  &, * { box-sizing: border-box; }
+
+  .modal-header, .modal-actions, .message-edit-label, h3, button {
+    display: flex;
+    align-items: center;
+  }
+  .modal-header, .modal-actions {
+    flex-shrink: 0;
+    padding-inline: var(--editor-gap);
+    gap: 10px;
+  }
+  .modal-header {
+    padding-block: 18px 15px;
+    justify-content: space-between;
+    > div { min-width: 0; }
+    h3 {
+      font-size: 17px;
+      font-weight: 630;
+      color: var(--text-primary);
+      margin: 0;
+      gap: 9px;
+      line-height: 1.4;
+      svg { color: var(--primary); }
+    }
+    p {
+      color: var(--text-secondary);
+      font-size: 12px;
+      margin: 5px 0 0 26px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+  button {
+    cursor: pointer;
+    font-family: inherit;
+    justify-content: center;
+    gap: 6px;
+    &:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    &:disabled { cursor: not-allowed; opacity: .55; }
+  }
+  .close-btn, .message-time-reset {
+    background: transparent;
+    border: 0;
+    color: var(--text-secondary);
+    &:hover:not(:disabled) { color: var(--text-primary); background: var(--editor-wash); }
+  }
+  .close-btn {
+    flex: none;
+    height: 30px;
+    width: 30px;
+    margin-right: -5px;
+    border-radius: 50%;
+    padding: 0;
+  }
+  .message-edit-body, .insert-message-form, .edit-xml-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 0;
+  }
+  .message-edit-body, .insert-message-form {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 2px var(--editor-gap) 6px;
+  }
+  .message-edit-copy, .message-edit-time, .edit-xml-field, .insert-message-field {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 7px;
+    flex: none;
+  }
+  .message-edit-label, .insert-message-field > :is(label,span) {
+    font-size: 12.5px;
+    font-weight: 550;
+    line-height: 20px;
+    color: var(--text-secondary);
+    justify-content: space-between;
+    gap: 10px;
+    > span { overflow-wrap: anywhere; }
+  }
+  .message-time-reset {
+    border-radius: var(--curve-small);
+    height: 20px;
+    padding: 0 5px;
+    font-size: 12px;
+    color: var(--primary);
+  }
+  .edit-message-textarea, .edit-xml-field > input, .insert-message-field > input {
+    background: var(--editor-wash);
+    border: 1px solid var(--editor-edge);
+    color: var(--text-primary);
+    outline: none;
+    border-radius: var(--curve-small);
+    font: inherit;
+    width: 100%;
+    min-width: 0;
+    padding: 0 12px;
+    height: 38px;
+    &:hover:not(:disabled,:read-only) { border-color: color-mix(in srgb, var(--primary) 36%, var(--editor-edge)); }
+    &:focus {
+      background: color-mix(in srgb, var(--primary) 4%, var(--card-bg));
+      box-shadow: 0 0 0 3px var(--editor-tint);
+      border-color: color-mix(in srgb, var(--primary) 56%, transparent);
+    }
+    &::placeholder { color: var(--text-secondary); }
+  }
+  .edit-message-textarea {
+    padding: 11px 13px;
+    border-radius: var(--curve-control);
+    line-height: 1.7;
+    height: auto;
+    min-height: 104px;
+    resize: none;
+    user-select: text;
+    &[data-source=true] { font: 13px/1.65 Consolas, monospace; }
+  }
+  .edit-xml-list { min-height: auto; }
+  .modal-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    padding-block: 14px 19px;
+    button {
+      font-size: 13px;
+      font-weight: 550;
+      border: 0;
+      border-radius: var(--curve-small);
+      height: 36px;
+      min-width: 76px;
+      padding: 0 17px;
+      box-shadow: none;
+      transform: none;
+      &:hover:not(:disabled) { box-shadow: none; transform: none; }
+    }
+    .message-mode {
+      margin-right: auto;
+      color: var(--text-secondary);
+      background: transparent;
+      padding: 0 6px;
+      &:hover:not(:disabled) { color: var(--text-primary); background: var(--editor-wash); }
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--on-primary, var(--bg-primary));
+      &:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 92%, var(--text-primary)); }
+    }
+    .btn-secondary {
+      background: var(--editor-wash);
+      color: var(--text-primary);
+      &:hover:not(:disabled) { background: color-mix(in srgb, var(--text-primary) 9%, var(--card-bg)); }
+    }
+  }
+  &.insert-message-modal { width: min(564px, 100%); }
+  .insert-message-field-row {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: minmax(0,.72fr) minmax(0,1.28fr);
+    @media (max-width: 600px) { grid-template-columns: 1fr; }
+  }
+  small, .insert-message-sender-note { color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
+  small { flex: none; font-weight: 400; }
+  .insert-message-sender-note { border-radius: var(--curve-small); padding: 9px 12px; background: var(--editor-wash); }
+  .insert-message-error, .message-edit-warning {
+    display: flex;
+    gap: 7px;
+    color: var(--danger);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    svg { flex-shrink: 0; }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .modal-actions button, .close-btn, .edit-message-textarea, .edit-xml-field > input, .insert-message-field > input {
+      transition: border-color .16s, background-color .16s, box-shadow .16s, color .16s;
+    }
+  }
+  @media (max-width:410px) {
+    .modal-actions { gap: 6px; }
+    .modal-actions button { min-width: 56px; padding: 0 8px; }
+  }
+}

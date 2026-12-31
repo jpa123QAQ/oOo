@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import LocalDateField from '../../../../components/LocalDateField'
 import { X } from 'lucide-react'
 import type { ExportAutomationTask } from '../../../../types/exportAutomation'
 import type { ExportTaskPayload } from '../../types'
@@ -202,7 +203,7 @@ export const AutomationTaskForm: React.FC<AutomationTaskFormProps> = ({
       <div className="automation-form-modal" onClick={e => e.stopPropagation()}>
         <div className="form-header">
           <h3>{initialTask ? '编辑自动化任务' : '创建自动化任务'}</h3>
-          <button className="close-icon-btn" onClick={onCancel}>
+          <button className="close-icon-btn" aria-label="关闭自动化任务" onClick={onCancel}>
             <X size={18} />
           </button>
         </div>
@@ -261,11 +262,7 @@ export const AutomationTaskForm: React.FC<AutomationTaskFormProps> = ({
             </div>
             {firstTriggerEnabled && (
               <div className="form-row">
-                <input 
-                  type="datetime-local" 
-                  value={firstTriggerValue} 
-                  onChange={e => setFirstTriggerValue(e.target.value)} 
-                />
+                <LocalDateField label="首次触发时间" precision="minute" value={firstTriggerValue} onChange={setFirstTriggerValue}/>
               </div>
             )}
           </div>
@@ -284,7 +281,7 @@ export const AutomationTaskForm: React.FC<AutomationTaskFormProps> = ({
                     fontSize: '13px',
                     cursor: 'pointer',
                     border: rangeMode === opt.mode ? '1px solid var(--primary)' : '1px solid color-mix(in srgb, var(--border-color) 60%, transparent)',
-                    background: rangeMode === opt.mode ? 'color-mix(in srgb, var(--primary) 10%, transparent)' : 'var(--bg-surface, #fff)',
+                    background: rangeMode === opt.mode ? 'color-mix(in srgb, var(--primary) 10%, transparent)' : 'var(--bg-surface, var(--card-bg))',
                     color: rangeMode === opt.mode ? 'var(--primary)' : 'var(--text-primary)',
                     fontWeight: rangeMode === opt.mode ? 500 : 400
                   }}
@@ -328,11 +325,7 @@ export const AutomationTaskForm: React.FC<AutomationTaskFormProps> = ({
             </div>
             {stopAtEnabled && (
               <div className="form-row">
-                <input 
-                  type="datetime-local" 
-                  value={stopAtValue} 
-                  onChange={e => setStopAtValue(e.target.value)} 
-                />
+                <LocalDateField label="自动停止时间" precision="minute" value={stopAtValue} onChange={setStopAtValue}/>
               </div>
             )}
             <div className="form-row">

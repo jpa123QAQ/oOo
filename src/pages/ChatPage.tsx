@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Search, MessageSquare, AlertCircle, Loader2, RefreshCw, X, ChevronDown, ChevronLeft, ChevronRight, Info, Calendar, Database, Hash, Play, Pause, Image as ImageIcon, Mic, CheckCircle, Copy, Check, CheckSquare, ArrowDownUp, MoreHorizontal, Download, BarChart3, Trash2, BellOff, Users, FolderClosed, UserCheck, Crown, Aperture, Newspaper, Star, Sparkles, Code2, Pin } from 'lucide-react'
+import { SquarePlus, Search, MessageSquare, AlertCircle, Loader2, RefreshCw, X, ChevronDown, ChevronLeft, ChevronRight, Info, Calendar, Database, Hash, Play, Pause, Image as ImageIcon, Mic, CheckCircle, Copy, Check, CheckSquare, ArrowDownUp, MoreHorizontal, Download, BarChart3, Trash2, BellOff, Users, FolderClosed, UserCheck, Crown, Aperture, Newspaper, Star, Sparkles, Code2, Pin } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
@@ -25,6 +25,8 @@ import ErrorReferenceLink from '../components/ErrorReferenceLink'
 import { userErrorMessage } from '../utils/errorReference'
 import { LivePhotoIcon } from '../components/LivePhotoIcon'
 import { AnimatedStreamingText } from '../components/AnimatedStreamingText'
+import LocalDateField from '../components/LocalDateField'
+import MessageEditDialog from './Chat/MessageEditDialog'
 import JumpToDatePopover from '../components/JumpToDatePopover'
 import { ContactSnsTimelineDialog } from '../components/Sns/ContactSnsTimelineDialog'
 import { type ContactSnsTimelineTarget, isSingleContactSession } from '../components/Sns/contactSnsTimeline'
@@ -5957,7 +5959,7 @@ function ChatPage(props: ChatPageProps) {
       return
     }
     if (!Number.isSafeInteger(status)) {
-      setInsertMessageError('status 必须是安全整数')
+      setInsertMessageError('请输入有效的整数状态值')
       return
     }
 
@@ -9100,7 +9102,7 @@ function ChatPage(props: ChatPageProps) {
                 </div>
               </div>
 
-              <WeChatComposer key={currentSession.username} session={currentSession.username} name={currentSession.displayName || currentSession.username} />
+              <WeChatComposer key={chatCacheScope} session={currentSession.username} name={currentSession.displayName || currentSession.username} />
               </div>
 
               {/* 群成员面板 */}
@@ -10141,7 +10143,7 @@ function ChatPage(props: ChatPageProps) {
       {/* 新增纯文本消息弹窗 */}
       {showInsertMessageModal && createPortal(
         <div
-          className="modal-overlay"
+          className="modal-overlay message-compose-overlay"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !isInsertingTextMessage) {
               setShowInsertMessageModal(false)
@@ -10186,7 +10188,7 @@ function ChatPage(props: ChatPageProps) {
           >
             <div className="modal-header">
               <div>
-                <h3 id="insert-message-title">新增纯文本消息</h3>
+                <h3 id="insert-message-title"><SquarePlus size={17}/>新增纯文本消息</h3>
                 <p id="insert-message-session">
                   {displayNameOrFallback(currentSessionId || '', currentSession?.displayName)}
                 </p>
@@ -10219,7 +10221,7 @@ function ChatPage(props: ChatPageProps) {
 
               <div className="insert-message-field-row">
                 <label className="insert-message-field">
-                  <span>status</span>
+                  <span>消息状态</span>
                   <input
                     type="number"
                     step="1"
@@ -10228,23 +10230,18 @@ function ChatPage(props: ChatPageProps) {
                     onChange={(event) => setInsertMessageStatus(event.target.value)}
                     disabled={isInsertingTextMessage}
                   />
-                  <small>按输入的整数原值写入，普通本人文本通常为 2。</small>
+                  <small>本人发送的普通文本通常为 2。</small>
                 </label>
-                <label className="insert-message-field">
-                  <span>消息时间（可选）</span>
-                  <input
-                    type="datetime-local"
-                    step="1"
-                    value={insertMessageTime}
-                    onChange={(event) => setInsertMessageTime(event.target.value)}
-                    disabled={isInsertingTextMessage}
-                  />
+                <div className="insert-message-field">
+                  <label htmlFor="message-inserted-at">消息时间（可选）</label>
+                  <LocalDateField label="消息时间" id="message-inserted-at" precision="second"
+                    value={insertMessageTime} onChange={setInsertMessageTime} disabled={isInsertingTextMessage}/>
                   <small>留空时使用提交瞬间的当前时间。</small>
-                </label>
+                </div>
               </div>
 
               <div id="insert-message-sender-note" className="insert-message-sender-note">
-                发送者固定解析为当前登录账号，不接受内部 rowid。
+                这条消息将以当前账号的身份写入本地记录。
               </div>
               {insertMessageError && (
                 <div className="insert-message-error" role="alert" aria-live="assertive">
@@ -10277,97 +10274,22 @@ function ChatPage(props: ChatPageProps) {
         document.body
       )}
 
-      {/* 修改消息弹窗 */}
-      {editingMessage && createPortal(
-        <div className="modal-overlay">
-          <div className="modal-content edit-message-modal">
-            <div className="modal-header">
-              <h3 style={{ margin: 0 }}>{editingMessage.message.localType === 1 ? '修改消息' : '编辑消息'}</h3>
-              <button disabled={savingEdit} className="close-btn" onClick={() => setEditingMessage(null)}>
-                <X size={16} />
-              </button>
-            </div>
-
-            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
-              <label style={{ padding: '12px 20px', color: 'var(--text-secondary)', display: 'flex', gap: 12, alignItems: 'center' }}>
-                消息时间 <input readOnly={savingEdit} type="datetime-local" step="1" value={editingTime} onChange={event => setEditingTime(event.target.value)} />
-              </label>
-              {editMode === 'raw' ? (
-                <textarea
-                  readOnly={savingEdit} className="edit-message-textarea"
-                  style={{ fontFamily: 'inherit', width: '100%', boxSizing: 'border-box' }}
-                  value={editingMessage.content}
-                  onChange={(e) => setEditingMessage({ ...editingMessage, content: e.target.value })}
-                  rows={editingMessage.message.localType === 1 ? 8 : 15}
-                />
-              ) : (
-                <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                  {tempFields.map((field, idx) => (
-                    <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                          {field.tagName ? field.tagName : '节点'}: <span style={{ color: 'var(--primary)' }}>{field.key}</span>
-                        </span>
-                        <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', opacity: 0.6 }}>
-                          {field.type === 'attr' ? '属性' : '文本内容'}
-                        </span>
-                      </div>
-                      <input
-                        readOnly={savingEdit} type="text"
-                        value={field.value}
-                        onChange={(e) => {
-                          const newFields = [...tempFields]
-                          newFields[idx].value = e.target.value
-                          setTempFields(newFields)
-                        }}
-                        style={{
-                          background: 'var(--bg-tertiary)',
-                          border: '1px solid var(--border-color)',
-                          borderRadius: '6px',
-                          padding: '10px 12px',
-                          color: 'var(--text-primary)',
-                          fontSize: '13px',
-                          outline: 'none',
-                          width: '100%',
-                          boxSizing: 'border-box'
-                        }}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="modal-actions" style={{ justifyContent: 'space-between' }}>
-              <div>
-                {editingMessage.message.localType !== 1 && tempFields.length > 0 && (
-                  <button
-                    disabled={savingEdit}
-                    onClick={() => setEditMode(editMode === 'raw' ? 'fields' : 'raw')}
-                    style={{
-                      padding: '6px 12px',
-                      fontSize: '12px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border-color)',
-                      background: editMode === 'fields' ? 'var(--primary)' : 'transparent',
-                      color: editMode === 'fields' ? '#fff' : 'var(--text-secondary)',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s',
-                    }}
-                  >
-                    {editMode === 'raw' ? '可视化编辑' : '源码编辑'}
-                  </button>
-                )}
-              </div>
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <button disabled={savingEdit} className="btn-secondary" onClick={() => setEditingMessage(null)}>取消</button>
-                <button disabled={savingEdit} className="btn-primary" onClick={handleSaveEdit}>{savingEdit ? '保存中…' : '保存'}</button>
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+      {editingMessage && <MessageEditDialog
+        key={editingMessage.message.localId}
+        textMessage={editingMessage.message.localType === 1}
+        content={editingMessage.content}
+        onContent={content => setEditingMessage({ ...editingMessage, content })}
+        time={editingTime}
+        onTime={setEditingTime}
+        mode={editMode}
+        fields={tempFields}
+        onField={(index, value) => setTempFields(previous =>
+          previous.map((field, i) => i === index ? { ...field, value } : field))}
+        switchMode={() => setEditMode(mode => mode === 'raw' ? 'fields' : 'raw')}
+        saving={savingEdit}
+        onClose={() => setEditingMessage(null)}
+        onSave={handleSaveEdit}
+      />}
 
       {/* 底部多选操作栏 */}
       {isSelectionMode && (

@@ -134,7 +134,7 @@
 .jump-date-popover .month-cell.active,
 .jump-date-popover .year-cell.active {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .jump-date-popover .day-cell {
@@ -178,7 +178,7 @@
 
 .jump-date-popover .day-cell.selected {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .jump-date-popover .day-cell.no-message {

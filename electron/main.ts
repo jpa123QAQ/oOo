@@ -1,5 +1,5 @@
 import './preload-env'
-import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, Tray, Menu, nativeImage, shell, type WebContents } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, powerMonitor, Tray, Menu, nativeImage, shell, type WebContents } from 'electron'
 import { Worker } from 'worker_threads'
 import { fork, type ChildProcess, type ForkOptions } from 'child_process'
 import { createHash, randomUUID } from 'crypto'
@@ -26,6 +26,7 @@ import { snsService, isVideoUrl } from './services/snsService'
 import { windowsHelloService } from './services/windowsHelloService'
 import { exportCardDiagnosticsService } from './services/exportCardDiagnosticsService'
 
+import { exportReportImages, captureReportFrame } from './services/reportImages'
 import { syncIslandMusic, stopIslandMusic } from './services/islandMusic'
 import { destroyNotificationWindow, registerNotificationHandlers, showNotification, setNotificationNavigateHandler, syncNotificationMaterial, updateIslandExport } from './windows/notificationWindow'
 import { httpService } from './services/httpService'
@@ -2215,6 +2216,11 @@ function registerIpcHandlers() {
   registerNotificationHandlers()
   ensureNotificationNavigateHandlerRegistered()
   syncIslandMusic()
+  if (process.platform === 'win32') powerMonitor.on('resume', () => {
+    if (isAppQuitting) return
+    stopIslandMusic()
+    syncIslandMusic()
+  })
   bizService.registerHandlers()
   // 配置相关
   ipcMain.handle('config:get', async (_, key: string) => {
@@ -5442,31 +5448,8 @@ function registerIpcHandlers() {
 
   ipcMain.handle('annualReport:exportImages', async (_, payload: { baseDir: string; folderName: string; images: Array<{ name: string; dataUrl: string }> }) => {
     try {
-      const { baseDir, folderName, images } = payload
-      if (!baseDir || !folderName || !Array.isArray(images) || images.length === 0) {
-        return { success: false, error: '导出参数无效' }
-      }
-
-      let targetDir = join(baseDir, folderName)
-      if (existsSync(targetDir)) {
-        let idx = 2
-        while (existsSync(`${targetDir}_${idx}`)) idx++
-        targetDir = `${targetDir}_${idx}`
-      }
-
-      await mkdir(targetDir, { recursive: true })
-
-      for (const img of images) {
-        const dataUrl = img.dataUrl || ''
-        const commaIndex = dataUrl.indexOf(',')
-        if (commaIndex <= 0) continue
-        const base64 = dataUrl.slice(commaIndex + 1)
-        const buffer = Buffer.from(base64, 'base64')
-        const filePath = join(targetDir, img.name)
-        await writeFile(filePath, buffer)
-      }
-
-      return { success: true, dir: targetDir }
+      const dir = await exportReportImages(payload)
+      return { success: true, dir }
     } catch (e) {
       return { success: false, error: String(e) }
     }
@@ -5479,7 +5462,7 @@ function registerIpcHandlers() {
         return { success: false, error: '窗口不可用' }
       }
 
-      const image = await win.webContents.capturePage()
+      const image = await captureReportFrame(win)
       return {
         success: true,
         dataUrl: image.toDataURL(),

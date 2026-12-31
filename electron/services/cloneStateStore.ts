@@ -38,23 +38,25 @@ function statePath(key: string) {
 }
 
 async function readState(file: string): Promise<CloneState> {
+  let raw: Buffer
   try {
-    const parsed = stored.safeParse(JSON.parse(safeStorage.decryptString(await readFile(file))))
-    if (parsed.success) return parsed.data
-  } catch {
-    // An absent or unreadable cache can be recreated from the conversation.
+    raw = await readFile(file)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, turns: [] }
+    throw error
   }
-  return { version: 1, turns: [] }
+  // Never treat an inaccessible or incompatible archive as a new conversation.
+  return stored.parse(JSON.parse(safeStorage.decryptString(raw)))
 }
 
-export async function loadCloneState(key: string): Promise<CloneState> {
+export async function loadCloneState(key: string): Promise<CloneState & { warning?: string }> {
   await writes.get(key)
   try {
     if (canEncrypt()) return await readState(statePath(key))
+    return { version: 1, turns: [], warning: '本机安全存储不可用，本次模拟不会保存。' }
   } catch {
-    // Temporary encryption failures leave the live conversation usable.
+    return { version: 1, turns: [], warning: '暂时无法读取模拟记录，已保留原文件。请稍后重新读取。' }
   }
-  return { version: 1, turns: [] }
 }
 
 export function updateCloneState(key: string, change: Change, isCurrent: () => boolean): Promise<boolean> {
@@ -64,8 +66,8 @@ export function updateCloneState(key: string, change: Change, isCurrent: () => b
       const file = statePath(key)
       const state = await readState(file)
       if (!isCurrent()) return false
-      if ('analysis' in change) state.analysis = change.analysis
-      else if ('append' in change) state.turns.push(...change.append)
+      if ('analysis' in change) state.analysis = analysis.parse(change.analysis)
+      else if ('append' in change) state.turns.push(...z.array(turn).parse(change.append))
       else state.turns = []
       await atomicFile(file, safeStorage.encryptString(JSON.stringify(state)))
       return true

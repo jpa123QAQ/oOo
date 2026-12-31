@@ -21,6 +21,7 @@ export type CloneProfile = CloneStyle & {
   aiConfigured: boolean
   approval: string
   prepared: boolean
+  storageWarning?: string
 }
 export type CloneProgress = {
   approval: string

@@ -115,7 +115,7 @@ module.exports = async ({ app, profile }) => {
   })
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
   const until = async (check, label) => {
-    const deadline = Date.now() + 35_000
+    const deadline = Date.now() + (process.argv.includes('--rebuild-report-export-test') ? 90_000 : 35_000)
     while (Date.now() < deadline) {
       const result = await check()
       if (result) return result
@@ -139,6 +139,122 @@ module.exports = async ({ app, profile }) => {
       fs.writeFileSync(path.join(profile, name), (await win.webContents.capturePage()).toPNG())
     }
     await until(() => js("location.hash === '#/home' && Boolean(document.querySelector('.studio-connection.online'))"), 'connected home')
+    if (process.argv.includes('--rebuild-editor-test')) {
+      const q = selector => 'document.querySelector(' + JSON.stringify(selector) + ')'
+      const present = selector => until(() => js('!!' + q(selector)), selector)
+      const click = selector => js(q(selector) + '.click()')
+      const fill = (selector, value) => js("(() => {const el=" + q(selector) +
+        "; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el," +
+        JSON.stringify(value) + "); el.dispatchEvent(new Event('input',{bubbles:true}))})()")
+      await js("void(window.alert = m => {window.__editorError = m})")
+      await js("window.electronAPI.config.set('theme','dark')")
+      await until(() => js("document.documentElement.dataset.theme==='dark'"), 'dark theme')
+      await js("location.hash='/chat'")
+      const peer = "[...document.querySelectorAll('.session-item')].find(x=>x.innerText.includes('演示备注'))"
+      await until(() => js('Boolean(' + peer + ')'), 'demo session')
+      await js(peer + '.click()')
+      const bubble = '.message-bubble'
+      await present(bubble)
+      await pause(660)
+      const openEditor = async () => {
+        await js(q(bubble) + ".dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:500,clientY:350,button:2}))")
+        const menu = "[...document.querySelectorAll('.context-menu .menu-item')].find(x=>x.textContent.includes('编辑文字'))"
+        await until(() => js('Boolean(' + menu + ')'), 'message menu')
+        await js(menu + '.click()')
+        await present('#message-edited-at')
+        await present('textarea.edit-message-textarea')
+      }
+      const cancel = async () => {
+        await click('.edit-message-modal .btn-secondary')
+        await until(() => js("!document.querySelector('.edit-message-modal')"), 'closed editor')
+      }
+      const checkPanel = async name => {
+        await click('.edit-message-modal .ld-trigger')
+        await present('.local-date-panel')
+        await capture(name)
+        assert.ok(await js("(() => {let r=document.querySelector('.local-date-panel').getBoundingClientRect();return r.top>=0 && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight})()"))
+        await click('.local-date-panel .ld-apply')
+        await until(() => js("!document.querySelector('.local-date-panel')"), 'close calendar')
+      }
+      await openEditor()
+      const values = "['#message-edited-at','textarea.edit-message-textarea'].map(s=>document.querySelector(s).value)"
+      const before = await js(values)
+      assert.ok(before.every(Boolean))
+      await capture('editor-dark.png')
+      assert.notEqual(await js("getComputedStyle(document.querySelector('#message-edited-at')).backgroundColor"), 'rgb(255, 255, 255)')
+      await checkPanel('calendar-dark.png')
+      await fill('#message-edited-at','2026-12-31T12:51:23')
+      await present('.message-time-reset')
+      await fill('textarea.edit-message-textarea','仅在隔离测试中修改')
+      await cancel()
+      await openEditor()
+      assert.deepEqual(await js(values), before)
+      report.checks.push('消息时间与正文取消后保持原值')
+      await fill('#message-edited-at','2026-12-31T12:51:23')
+      await fill('textarea.edit-message-textarea','明天见，记得带上相机。')
+      await capture('editor-filled.png')
+      await click('.edit-message-modal .btn-primary')
+      await until(() => js("!document.querySelector('.edit-message-modal') || !!window.__editorError"), 'save')
+      assert.equal(await js('window.__editorError || null'), null)
+      await until(() => js("[...document.querySelectorAll('.message-bubble')].some(x=>x.textContent.includes('明天见，记得带上相机。'))"), 'changed message visible')
+      report.checks.push('保存合成消息和新时间')
+      await click('.insert-text-message-btn')
+      await present('#message-inserted-at')
+      await capture('insert-dark.png')
+      await checkPanel('insert-calendar.png')
+      await cancel()
+      report.checks.push('新增消息使用相同日历并可取消')
+      assert.equal(requests.length,0)
+      report.passed = true
+      return
+    }
+    if (process.argv.includes('--rebuild-report-export-test')) {
+      const {ipcMain: ipc, nativeImage} = require('electron')
+      const dir = path.join(profile, 'report-output')
+      fs.mkdirSync(dir)
+      ipc.removeHandler('dialog:openDirectory')
+      let picks = 0
+      ipc.handle('dialog:openDirectory', () => {picks++;return {canceled:false,filePaths:[dir]}})
+      await js("void (window.alert=m=>{window.__reportError=m})")
+      for (const [route,kind,count] of [['/annual-report/view?year=0','年度',11],['/dual-report/view?username=friend&year=0','双人',9]]) {
+        report.stage=kind
+        await js("location.hash="+JSON.stringify(route))
+        await until(()=>js("!!document.querySelector('.annual-report-window[data-scene] button.num-display, .dual-report-window[data-scene] .extract-btn')"),'report scene')
+        const trigger="document.querySelector('.annual-report-window button.btn.num-display, .dual-report-window .extract-btn')"
+        assert.equal(await js("document.querySelectorAll('button.dot-nav').length"),count)
+        if (kind==='双人') {
+          await until(()=>js("document.querySelector('.dual-report-window .p0-particle-canvas')?.clientWidth===innerWidth"),'full cover')
+        }
+        await js(trigger+".click();"+trigger+".click()")
+        await until(()=>js("document.querySelector('.exporting-scenes')?.dataset.scene==='1'"),'export active')
+        assert.equal(await js("getComputedStyle(" + trigger + ").visibility"),'hidden')
+        await js("document.querySelectorAll('.dot-nav')[3]?.click();window.dispatchEvent(new WheelEvent('wheel',{deltaY:99}))")
+        await pause(200)
+        assert.equal(await js("document.querySelector('.exporting-scenes')?.dataset.scene"),'1')
+        await until(()=>js("!document.querySelector('.exporting-scenes')"),'export finished')
+        assert.equal(await js("window.__reportError||null"),null)
+        const folder=path.join(dir,'历史以来'+kind+'报告_分页面')
+        const files=fs.readdirSync(folder).sort()
+        assert.equal(files.length,count)
+        const different=new Set()
+        files.forEach((file,i)=>{
+          assert.equal(file.slice(0,3),'P'+String(i).padStart(2,'0'))
+          const buf=fs.readFileSync(path.join(folder,file))
+          const frame=nativeImage.createFromBuffer(buf)
+          assert.ok(!frame.isEmpty() && frame.getSize().width>600)
+          different.add(createHash('sha256').update(buf).digest('hex'))
+        })
+        assert.equal(different.size,count)
+        assert.equal(await js("document.querySelector('.annual-report-window').dataset.scene"),'0')
+        report.checks.push(kind+'报告逐页导出、锁定切换、校验并恢复现场 '+count+' 页')
+        await js("location.hash='/home'")
+        await until(()=>js("!!document.querySelector('.studio-connection.online')"),'back to home')
+      }
+      assert.equal(picks,2)
+      assert.equal(requests.length,0)
+      report.passed=true
+      return
+    }
     const previous = restart ? JSON.parse(fs.readFileSync(path.join(profile, 'conversation-tools-result.json'), 'utf8')) : null
     await new Promise((resolve, reject) => server.once('error', reject).listen(previous?.loopbackPort ?? 0, '127.0.0.1', resolve))
     report.loopbackPort = server.address().port
@@ -419,6 +535,31 @@ module.exports = async ({ app, profile }) => {
     write(profile, 'contact/contact.db', "UPDATE contact SET flag=flag&~2048 WHERE username='friend';")
     await until(() => js("document.querySelector('.session-item')?.dataset.sessionId !== 'friend' && !document.querySelector('.session-item[data-session-id=friend] .session-pin')"), 'live pin refresh')
     report.checks.push('pinned and regular sessions sort by activity and refresh live; file cards use the current theme and fit narrow windows')
+    report.stage = 'per-session draft continuity'
+    const { ipcMain } = require('electron')
+    let attempted = 0
+    for (const name of ['connect','send','status','disconnect']) {
+      const channel = 'wechatSender:' + name
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, () => {
+        if (name === 'send') attempted++
+        return {success:false,reason:'conversation-mismatch'}
+      })
+    }
+    const value = "document.querySelector('.wechat-composer textarea')?.value"
+    const title = "document.querySelector('.composer-target')?.title"
+    await until(() => js(value + " === ''"), 'empty synthetic composer')
+    const initialTitle = await js(title)
+    assert.ok(initialTitle)
+    const typeDraft = text => js("(() => {const t=document.querySelector('.wechat-composer textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,"+JSON.stringify(text)+"); t.dispatchEvent(new Event('input',{bubbles:true}))})()")
+    await typeDraft('合成草稿 A')
+    await js("document.querySelector('.session-item:not([data-session-id=friend])').click()")
+    await until(() => js(title + " && " + title + " !== " + JSON.stringify(initialTitle) + " && " + value + " === ''"), 'isolated second draft')
+    await typeDraft('合成草稿 B')
+    await js(friend + ".click()")
+    await until(() => js(title + " === " + JSON.stringify(initialTitle) + " && " + value + " === '合成草稿 A'"), 'restored first draft')
+    assert.equal(attempted,0)
+    report.checks.push('switching chats isolates and restores unsent text without sending')
     report.stage = 'default design and keyboard-accessible shortcuts'
     win.setSize(1320, 900)
     await js("Promise.all([window.electronAPI.config.set('interfaceStyle','default'),window.electronAPI.config.set('theme','light')])")

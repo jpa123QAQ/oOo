@@ -378,3 +378,28 @@ body {
     cursor: not-allowed;
   }
 }
+
+
+// Match foreground to the solid accent. Custom designs supply their own ink.
+html[data-mode=light]:is([data-interface-style=internal-beyond],[data-interface-style=orbital]):not([data-custom-style]) {
+  --on-primary: #fff;
+}
+html[data-interface-style=default]:not([data-custom-style]) {
+  &[data-mode=dark],
+  &[data-mode=light]:is([data-accent-theme=blossom-dream],[data-accent-theme=kiwi-green],[data-accent-theme=teal-water]) {
+    --on-primary: #0c1016;
+  }
+  &[data-mode=light][data-accent-theme=cloud-dancer] { --on-primary: #030405; }
+}
+
+// Native parts inherit the active app mode, even if Windows uses the other one.
+:root[data-mode] :where(input, textarea, select) {
+  color-scheme: light;
+  accent-color: var(--primary);
+}
+:root[data-mode=dark] :where(input, textarea, select) { color-scheme: dark; }
+:root[data-mode] :where(select:not([multiple])) option {
+  background-color: var(--card-bg, var(--bg-secondary));
+  color: var(--text-primary);
+}
+

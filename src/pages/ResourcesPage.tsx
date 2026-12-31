@@ -1,5 +1,6 @@
 import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MutableRefObject } from 'react'
-import { Calendar, Image as ImageIcon, Info, Loader2, PlayCircle, RefreshCw, Trash2, UserRound } from 'lucide-react'
+import LocalDateField from '../components/LocalDateField'
+import { Image as ImageIcon, Info, Loader2, PlayCircle, RefreshCw, Trash2, UserRound } from 'lucide-react'
 import { VirtuosoGrid } from 'react-virtuoso'
 import { finishBackgroundTask, registerBackgroundTask, updateBackgroundTask } from '../services/backgroundTaskMonitor'
 import {
@@ -2711,25 +2712,9 @@ function ResourcesPage() {
                 ))}
               </select>
             </label>
-            <label className="filter-field filter-date">
-              <Calendar size={14} />
-              <input
-                className="date-input"
-                type="date"
-                value={dateStart}
-                onChange={(event) => setDateStart(event.target.value)}
-              />
-            </label>
+            <LocalDateField className="filter-date" label="开始日期" value={dateStart} onChange={setDateStart}/>
             <span className="sep">至</span>
-            <label className="filter-field filter-date">
-              <Calendar size={14} />
-              <input
-                className="date-input"
-                type="date"
-                value={dateEnd}
-                onChange={(event) => setDateEnd(event.target.value)}
-              />
-            </label>
+            <LocalDateField className="filter-date" label="结束日期" value={dateEnd} onChange={setDateEnd}/>
             <button type="button" className="ghost reset-btn" onClick={() => { setDateStart(''); setDateEnd('') }}>重置时间</button>
           </div>
         </div>

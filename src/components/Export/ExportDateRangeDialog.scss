@@ -446,7 +446,7 @@
   &.range-end {
     border-color: var(--primary);
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
     font-weight: 600;
     opacity: 1;
   }
@@ -477,7 +477,7 @@
   &.primary {
     border-color: var(--primary);
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
 
     &:hover {
       background: var(--primary-hover);

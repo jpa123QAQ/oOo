@@ -170,7 +170,7 @@
 
                 &.active {
                     background: var(--primary);
-                    color: #fff;
+                    color: var(--on-primary);
                 }
             }
         }
@@ -197,7 +197,7 @@
 
                 &.active {
                     background: var(--primary);
-                    color: #fff;
+                    color: var(--on-primary);
                 }
             }
         }
@@ -273,7 +273,7 @@
 
             &.selected {
                 background: var(--primary);
-                color: #fff;
+                color: var(--on-primary);
                 font-weight: 600;
             }
 

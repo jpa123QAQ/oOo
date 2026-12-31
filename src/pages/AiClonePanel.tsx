@@ -79,6 +79,8 @@ export default function AiClonePanel({ session, name, avatar, account }: { sessi
     let cancelled = false
     busy.current = false
     setProfile(undefined)
+    setTurns([])
+    setSelfAvatar(undefined)
     setLoadError('')
     setError('')
     setFailedTrigger(undefined)
@@ -93,6 +95,7 @@ export default function AiClonePanel({ session, name, avatar, account }: { sessi
       if (result.success && result.profile) {
         const restored = result.turns ?? []
         setProfile(result.profile)
+        setSaveNotice(result.profile.storageWarning || '')
         setTurns(restored)
         autoRound.current = restored.length ? restored.filter(turn => turn.role === 'self').length : -1
       }
@@ -150,7 +153,8 @@ export default function AiClonePanel({ session, name, avatar, account }: { sessi
         if (messageCount) setProfile(previous => previous?.approval === approval ? {
           ...previous, messageCount, prepared: result.prepared === true
         } : previous)
-        setSaveNotice(result.saved ? '' : '本次模拟消息暂时未能保存到本机。')
+        setSaveNotice(!result.saved ? '本次模拟消息暂时未能保存到本机。' :
+          result.prepared ? '' : '对话已保存，风格笔记未保存，下次可能需要重新整理。')
         setTurns(previous => [...previous, ...input, { role: 'simulation', text: reply }])
         if (trigger === 'reply') setDraft('')
       } else {

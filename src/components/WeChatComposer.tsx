@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ImagePlus, Link2, Loader2, Paperclip, Send, X } from 'lucide-react'
 import type { WeChatSenderMode, WeChatSenderReason } from '../types/electron'
 import { useShowWeChatComposer } from '../services/useShowWeChatComposer'
@@ -14,9 +14,54 @@ function canvasWarning(text: string) {
   return ''
 }
 
-function SessionComposer({ session, name, onSubmitted }: { session: string; name: string; onSubmitted?: () => void }) {
+type ComposerProps = { session: string; name: string; onSubmitted?: () => void }
+type LocalDraft = { text: string; phase: 'editing' | 'submitting' | 'uncertain' }
+const blank: LocalDraft = { text:'', phase:'editing' }
+
+// Owned by one chat page and its account, never persisted. Do not transfer
+// attachments, confirmation decisions, tokens or pending navigation between chats.
+function createDraftBook() {
+  const entries = new Map<string,LocalDraft>()
+  const listeners = new Set<() => void>()
+  const notify = () => listeners.forEach(fn => fn())
+  const read = (session:string) => entries.get(session) ?? blank
+  const put = (session:string, draft:LocalDraft) => {
+    if (!draft.text && draft.phase==='editing') entries.delete(session)
+    else entries.set(session,draft)
+    notify()
+  }
+  return {
+    read,
+    subscribe(fn:()=>void) { listeners.add(fn); return () => { listeners.delete(fn) } },
+    clear() { entries.clear(); notify() },
+    edit(session:string,text:string) {
+      const old=read(session)
+      if(old.phase!=='submitting') put(session,{...old,text})
+    },
+    acknowledge(session:string) {
+      const old=read(session)
+      if(old.phase==='uncertain') put(session,{...old,phase:'editing'})
+    },
+    begin(session:string, attachment:boolean) {
+      const ticket: LocalDraft = {text:read(session).text,phase:'submitting'}
+      put(session,ticket)
+      return (result:{success:boolean; uncertain?:boolean})=>{
+        // A late result may be for a closed view or an account already cleared.
+        if(read(session)!==ticket)return
+        put(session,{
+          text:result.success && !attachment ? '' : ticket.text,
+          phase:result.uncertain ? 'uncertain' : 'editing'
+        })
+      }
+    }
+  }
+}
+
+function SessionComposer({ session, name, onSubmitted, drafts }: ComposerProps & { drafts: ReturnType<typeof createDraftBook> }) {
   const visible = useShowWeChatComposer()
-  const [text, setText] = useState('')
+  const {text,phase} = useSyncExternalStore(drafts.subscribe,()=>drafts.read(session))
+  const submitting = phase === 'submitting'
+  const uncertain = phase !== 'editing'
   const [connection, setConnection] = useState<Connection>()
   const [recovering, setRecovering] = useState(false)
   const [reason, setReason] = useState<WeChatSenderReason>()
@@ -24,7 +69,6 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
   const [file, setFile] = useState<{id: string; name: string; size: number; kind: 'image' | 'file'}>()
   const [notice, setNotice] = useState('')
   const [error, setError] = useState(false)
-  const [uncertain, setUncertain] = useState(false)
   const [matchingDraft,setMatchingDraft]=useState(false)
   const [pasteHelp, setPasteHelp] = useState(false)
   useEffect(() => { setPasteHelp(false) }, [file])
@@ -166,13 +210,12 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
       if (!connectionKeys.has(key)) return
       generation.current++
       inFlight.current = false
-      setText('')
+      drafts.clear()
       setFile(undefined)
       setConnection(undefined)
       setRecovering(false)
       setReason(undefined)
       setBusy(undefined)
-      setUncertain(false)
       setMatchingDraft(false)
       setError(false)
       setNotice('账号已切换，请连接当前微信会话。')
@@ -184,14 +227,14 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
       unsubscribe()
       void window.electronAPI.wechatSender.disconnect(true).catch(() => {})
     }
-  }, [session])
+  }, [session,drafts])
 
   const connectOrSend = async (send: boolean, withCtrl = false, confirmDraft = false) => {
     if (send && matchingDraft !== confirmDraft) {
       if (matchingDraft) setNotice('请核实微信里已有的草稿，再点击「发送已有草稿」。')
       return
     }
-    if (!visible || inFlight.current || (send && (uncertain || (!file && (!text.trim() || bytes > 10000))))) return
+    if (!visible || inFlight.current || drafts.read(session).phase==='submitting' || (send && (uncertain || (!file && (!text.trim() || bytes > 10000))))) return
     if (send && !file && connection?.canvas && !recovering && canvasWarning(text)) return
     if (send && file && pasteHelp && !withCtrl) {
       setNotice('微信没有接收上次粘贴。请先核对草稿为空，再按住 Ctrl 点击发送，保持至附件预览出现。')
@@ -204,7 +247,7 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
     setMatchingDraft(false)
     setBusy(send ? 'send' : 'connect')
     setError(false)
-    let sentRequest = false
+    let finish: ReturnType<typeof drafts.begin> | undefined
     try {
       // Connections may outlive their native window. Bind again on the user's
       // action, before handing over any text. Never retry a submission.
@@ -218,7 +261,7 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
         ? { token: connected.token, mode: connected.mode ?? 'direct', canvas: connected.canvas } : undefined
       setConnection(active)
       setReason(connected.reason)
-      if (active?.mode === 'direct') setUncertain(false)
+      if (active?.mode === 'direct') drafts.acknowledge(session)
       setNotice(connected.message || connected.error || '暂时无法连接微信。')
       setError(!active)
       if (!send || active?.mode !== 'direct') return
@@ -228,9 +271,10 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
         return
       }
       setNotice(file && withCtrl ? '请保持按住 Ctrl，等待微信加载附件…' : '正在后台提交给微信…')
-      sentRequest = true
+      finish = drafts.begin(session,Boolean(file))
       const result = await window.electronAPI.wechatSender.send({ session, token: active.token, requestId: crypto.randomUUID(),
         ...(file ? {attachmentId: file.id} : {text, ...(confirmDraft?{confirmDraft:true}:{})}) })
+      finish(result)
       if (!isCurrent()) return
       setReason(result.reason)
       setNotice(result.message || result.error || '未能提交消息。')
@@ -238,7 +282,6 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
       if (result.success) {
         if (result.mode) setConnection({ ...active, mode: result.mode })
         if (file) setFile(undefined)
-        else setText('')
         window.dispatchEvent(new Event('wechat-message-submitted'))
         try { onSubmitted?.() } catch (error) { console.error('微信消息已提交，刷新回调失败', error) }
       } else {
@@ -247,7 +290,6 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
           setError(false)
           return
         }
-        setUncertain(result.uncertain === true)
         if (file && !result.uncertain && !result.disconnected && result.mode === 'direct' &&
             result.reason === 'controls-unavailable' && result.error?.includes('未接受后台粘贴')) {
           setPasteHelp(true)
@@ -268,14 +310,14 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
         } else if (result.reason) setConnection(undefined)
       }
     } catch {
+      finish?.({success:false, uncertain:true})
       if (!isCurrent()) return
       setConnection(undefined)
       setRecovering(false)
       setReason(undefined)
       setError(true)
-      setUncertain(sentRequest)
-      if (file && sentRequest) setFile(undefined)
-      setNotice(sentRequest ? '提交结果待核对，请勿重复发送。' : '暂时无法连接微信，草稿已保留。')
+      if (file && finish) setFile(undefined)
+      setNotice(finish ? '提交结果待核对，请勿重复发送。' : '暂时无法连接微信，草稿已保留。')
     } finally {
       if (isCurrent()) {
         inFlight.current = false
@@ -289,7 +331,7 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
   const ready = !recovering && connection?.mode === 'direct'
   const mismatch = !ready && !uncertain && reason === 'conversation-mismatch'
   const inputWarning = !file && !uncertain && !busy && ready && connection?.canvas ? canvasWarning(text) : ''
-  const status = uncertain ? '发送结果待核对'
+  const status = submitting ? '正在提交' : uncertain ? '发送结果待核对'
     : matchingDraft ? '核对已有草稿'
     : busy === 'send' ? '正在提交'
     : busy === 'connect' ? '正在核对收件人'
@@ -305,9 +347,9 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
       <div className="composer-top">
         <span className={`composer-status ${ready ? 'connected' : ''}`}><i />{status}</span>
         <span className="composer-target" title={name}>发给 {name}</span>
-        <button type="button" className="composer-connect" disabled={Boolean(busy)} onClick={() => void connectOrSend(false)}>
+        <button type="button" className="composer-connect" disabled={Boolean(busy) || submitting} onClick={() => void connectOrSend(false)}>
           {busy === 'connect' ? <Loader2 size={13} className="spin" /> : <Link2 size={13} />}
-          {uncertain ? '核对后重新连接' : mismatch ? '重新核对' : reason === 'composer-not-exposed' ? '重新检测' : connection ? '重新连接' : '连接微信'}
+          {submitting ? '等待结果' : uncertain ? '核对后重新连接' : mismatch ? '重新核对' : reason === 'composer-not-exposed' ? '重新检测' : connection ? '重新连接' : '连接微信'}
         </button>
       </div>
       {file ? <div className="composer-file" ref={attachmentRef} tabIndex={0} role="group" aria-label={pasteHelp?'已选附件，按住 Ctrl 加回车发送，Esc 移除':'已选附件，回车发送，Esc 移除'}
@@ -323,11 +365,11 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
         <span title={file.name}>{file.name}</span>
         <small>{file.size < 1024 ? file.size + ' B' : file.size >= 1048576 ? (file.size / 1048576).toFixed(2) + ' MB' : (file.size / 1024).toFixed(1) + ' KB'}</small>
         <button type="button" aria-label="移除附件" disabled={Boolean(busy)} onClick={() => {setFile(undefined); if (!uncertain) setNotice('')}}><X size={15}/></button>
-      </div> : <textarea aria-label="发送到微信的文字" value={text} readOnly={busy === 'send'}
+      </div> : <textarea aria-label="发送到微信的文字" value={text} readOnly={busy === 'send' || submitting}
         placeholder={mismatch ? '文字将保留在这里，核对收件人后可发送' : '输入文字，Enter 发送'} maxLength={10000} onChange={event => {
           if(matchingDraft){setMatchingDraft(false);setNotice('内容已修改，发送前会重新核对微信草稿。')}
           if (inputWarning && !canvasWarning(event.target.value)) { setNotice(''); setError(false) }
-          setText(event.target.value)
+          drafts.edit(session,event.target.value)
         }}
         onKeyDown={event => {
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
@@ -335,7 +377,7 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
           if (!event.repeat && text.trim()) void connectOrSend(true)
         }} />}
       <div className="composer-bottom">
-        <p role="status" className={inputWarning || (error && !mismatch) ? 'error' : ''}>{!file && bytes > 10000 ? '文字超过 10000 字节，请缩短消息。' : inputWarning || notice || (connection?.canvas ? '单行文字，最多 160 字。发送前会重新核对收件人。' : '连接或发送时会自动查找并核对微信会话。')}</p>
+        <p role="status" className={inputWarning || (error && !mismatch) ? 'error' : ''}>{!file && bytes > 10000 ? '文字超过 10000 字节，请缩短消息。' : inputWarning || notice || (submitting ? '正在等待微信返回提交结果，请勿重复发送。' : uncertain ? '发送结果待核对，请先在微信确认。' : connection?.canvas ? '单行文字，最多 160 字。发送前会重新核对收件人。' : '连接或发送时会自动查找并核对微信会话。')}</p>
         <div className="composer-actions">
           <button type="button" aria-label="选择图片" title="选择图片" className="composer-secondary" disabled={uncertain || Boolean(busy)} onClick={() => void pick('image')}><ImagePlus size={16}/></button>
           <button type="button" aria-label="选择文件" title="选择文件" className="composer-secondary" disabled={uncertain || Boolean(busy)} onClick={() => void pick('file')}><Paperclip size={16}/></button>
@@ -348,6 +390,7 @@ function SessionComposer({ session, name, onSubmitted }: { session: string; name
   </section>
 }
 
-export default memo(function WeChatComposer(props: React.ComponentProps<typeof SessionComposer>) {
-  return <SessionComposer key={props.session} {...props}/>
+export default memo(function WeChatComposer(props: ComposerProps) {
+  const [drafts] = useState(createDraftBook)
+  return <SessionComposer key={props.session} drafts={drafts} {...props}/>
 })

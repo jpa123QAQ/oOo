@@ -21,6 +21,65 @@
     text-align: center;
   }
 
+  .dual-orbits {
+    pointer-events: none;
+    position: absolute;
+    width: min(53vw, 66vh);
+    aspect-ratio: 1;
+    opacity: 0;
+    transition: opacity .65s var(--ease-out);
+    i {
+      position: absolute;
+      inset: 0 20% 0 -20%;
+      border: 1px solid rgba(var(--c-gold-rgb), .26);
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 30% 65%, rgba(var(--c-gold-rgb), .07), transparent 64%);
+      &::after {
+        content: '';
+        position: absolute;
+        width: 5px; height: 5px;
+        border-radius: 50%;
+        background: var(--c-gold-strong);
+        box-shadow: 0 0 18px rgba(var(--c-gold-rgb), .6);
+        left: calc(20% - 2.5px); top: calc(10% - 2.5px);
+      }
+      + i {
+        inset: 0 -20% 0 20%;
+        transform: rotate(180deg);
+        border-color: rgba(239, 232, 217, .20);
+      }
+    }
+  }
+  .active .dual-orbits { opacity: 1; }
+  .s0-layout {
+    .hero-title {
+      font: 500 clamp(48px, min(7vw, 12vh), 108px)/1.25 'NotoSerifSCLocal', serif;
+      color: var(--c-text-bright);
+      letter-spacing: .045em;
+      margin: 0;
+    }
+    .dual-names {
+      max-width: 68vw;
+      color: var(--c-text-soft);
+      font-size: clamp(15px, 1.55vw, 24px);
+      font-weight: 450;
+      letter-spacing: .045em;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+      text-align: center;
+      margin-top: 3vh;
+      .amp {
+        margin-inline: 1em;
+        font-family: Georgia, serif;
+        color: var(--c-gold-strong);
+      }
+    }
+  }
+  .dual-insufficient {
+    font-size: clamp(16px,1.7vw,24px);
+    color: var(--c-text-soft);
+    margin: 4vh auto;
+  }
   /* 针对双人报告特有场景（S1-S8）的排版补充 */
   
   /* =========================================

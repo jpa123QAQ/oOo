@@ -215,7 +215,7 @@
 
     &.start {
       background: var(--primary);
-      color: #fff;
+      color: var(--on-primary);
       border-radius: 8px 0 0 8px;
 
       &.end {
@@ -225,7 +225,7 @@
 
     &.end {
       background: var(--primary);
-      color: #fff;
+      color: var(--on-primary);
       border-radius: 0 8px 8px 0;
     }
   }
@@ -297,7 +297,7 @@
 
         &.active {
           background: var(--primary);
-          color: #fff;
+          color: var(--on-primary);
         }
       }
     }

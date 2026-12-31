@@ -157,3 +157,22 @@ test('line controls skip instrumental markers and account for a prior timing cor
   assert.equal(adjacentLyric(sheet,2,1),null)
   assert.equal(adjacentLyric(sheet,0,-1),null)
 })
+
+test('a detached display releases the popup overlay and stale events cannot stop the next stream',async()=>{
+  let change,stops=0
+  const document={hidden:false,addEventListener(_,fn){change=fn},removeEventListener(){change=null}}
+  const {watchVisibleBackdrop}=load('pages/useNotificationStream',document)
+  const make=()=>Object.assign(new EventTarget(),{getTracks:()=>[{stop(){stops++}}]})
+  const a=make(),b=make(),queue=[a,b],updates=[]
+  const close=watchVisibleBackdrop(async()=>queue.shift(),v=>updates.push(v))
+  await Promise.resolve()
+  a.dispatchEvent(new Event('inactive'))
+  assert.deepEqual(updates,[a,null])
+  document.hidden=true;await change()
+  document.hidden=false;await change()
+  a.dispatchEvent(new Event('inactive'))
+  assert.deepEqual(updates,[a,null,b])
+  assert.equal(stops,1)
+  close();b.dispatchEvent(new Event('inactive'))
+  assert.equal(stops,2);assert.equal(updates.length,3)
+})

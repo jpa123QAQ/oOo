@@ -1,3 +1,4 @@
+import { useReportExport } from './useReportExport'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
@@ -88,6 +89,11 @@ const DecodeText = ({
     if (decodedRef.current) return
     decodedRef.current = true
 
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        document.querySelector('.annual-report-window.exporting-scenes')) {
+      setDisplay(strVal)
+      return
+    }
     const chars = '018X-/#*'
     let iter = 0
     const inv = setInterval(() => {
@@ -101,7 +107,7 @@ const DecodeText = ({
         clearInterval(inv)
         setDisplay(strVal)
       }
-      iter += 1 / 3
+      iter += Math.max(1 / 3, strVal.length / 26)
     }, 35)
 
     return () => clearInterval(inv)
@@ -132,8 +138,21 @@ function AnnualReportWindow() {
   const [s3LineVars, setS3LineVars] = useState<React.CSSProperties>({})
 
   // 提取长图逻辑变量
-  const [buttonText, setButtonText] = useState('EXTRACT RECORD')
-  const [isExtracting, setIsExtracting] = useState(false)
+  const { handleExtract, isExtracting, buttonText } = useReportExport(
+    containerRef, currentScene, setCurrentScene, reportData?.year, '年度', [
+      'THE_ARCHIVE',
+      'VOLUME',
+      'NOCTURNE',
+      'GRAVITY_CENTERS',
+      'TIME_WAVEFORM',
+      'MUTUAL_RESONANCE',
+      'SOCIAL_KINETICS',
+      'THE_SPARK',
+      'FADING_SIGNALS',
+      'LEXICON',
+      'EXTRACTION'
+    ]
+  )
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.split('?')[1] || '')
@@ -205,7 +224,7 @@ function AnnualReportWindow() {
 
   // Handle Scroll and touch events
   const goToScene = useCallback((index: number, direct=false) => {
-    if ((!direct&&isAnimating) || index === currentScene || index < 0 || index >= TOTAL_SCENES) return
+    if ((!direct&&isAnimating) || index === currentScene || index < 0 || index >= TOTAL_SCENES || isExtracting) return
 
     setIsAnimating(true)
     setCurrentScene(index)
@@ -214,7 +233,7 @@ function AnnualReportWindow() {
     sceneTimerRef.current=setTimeout(() => {
       setIsAnimating(false)
     }, 700)
-  }, [currentScene, isAnimating, TOTAL_SCENES])
+  }, [currentScene, isAnimating, TOTAL_SCENES, isExtracting])
 
   useEffect(() => {
     if (isLoading || error || !reportData) return
@@ -410,101 +429,6 @@ function AnnualReportWindow() {
     navigate('/home')
   }
 
-  const formatFileYearLabel = (year: number) => (year === 0 ? '历史以来' : String(year))
-
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-  const waitForNextPaint = () => new Promise<void>((resolve) => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => resolve())
-    })
-  })
-  const captureSceneDataUrl = async (): Promise<string> => {
-    const captureFn = window.electronAPI.annualReport.captureCurrentWindow
-    if (typeof captureFn !== 'function') {
-      throw new Error('当前版本未启用原生截图接口，请重启应用后重试')
-    }
-
-    const captureResult = await captureFn()
-    if (!captureResult.success || !captureResult.dataUrl) {
-      throw new Error(captureResult.error || '原生截图失败')
-    }
-    return captureResult.dataUrl
-  }
-
-  const handleExtract = async () => {
-    if (isExtracting || !reportData || !containerRef.current) return
-
-    const dirResult = await window.electronAPI.dialog.openDirectory({
-      title: '选择导出文件夹',
-      properties: ['openDirectory', 'createDirectory']
-    })
-    if (dirResult.canceled || !dirResult.filePaths?.[0]) return
-
-    const root = containerRef.current
-    const previousScene = currentScene
-    const sceneNames = [
-      'THE_ARCHIVE',
-      'VOLUME',
-      'NOCTURNE',
-      'GRAVITY_CENTERS',
-      'TIME_WAVEFORM',
-      'MUTUAL_RESONANCE',
-      'SOCIAL_KINETICS',
-      'THE_SPARK',
-      'FADING_SIGNALS',
-      'LEXICON',
-      'EXTRACTION'
-    ]
-
-    setIsExtracting(true)
-    setButtonText('EXTRACTING...')
-
-    try {
-      const images: Array<{ name: string; dataUrl: string }> = []
-      root.classList.add('exporting-scenes')
-      await waitForNextPaint()
-      await wait(120)
-      // 预检：强制验证主进程已注册原生截图 handler，确保导出链路不是旧逻辑。
-      await captureSceneDataUrl()
-
-      for (let i = 0; i < TOTAL_SCENES; i++) {
-        setCurrentScene(i)
-        setButtonText(`EXTRACTING ${i + 1}/${TOTAL_SCENES}`)
-        await waitForNextPaint()
-        await wait(1700)
-
-        images.push({
-          name: `P${String(i).padStart(2, '0')}_${sceneNames[i] || `SCENE_${i}`}.png`,
-          dataUrl: await captureSceneDataUrl()
-        })
-      }
-
-      const yearFilePrefix = formatFileYearLabel(reportData.year)
-      const exportResult = await window.electronAPI.annualReport.exportImages({
-        baseDir: dirResult.filePaths[0],
-        folderName: `${yearFilePrefix}年度报告_分页面`,
-        images
-      })
-
-      if (!exportResult.success) {
-        throw new Error(exportResult.error || '导出失败')
-      }
-
-      setButtonText('SAVED TO DEVICE')
-    } catch (e) {
-      alert(`导出失败: ${String(e)}`)
-      setButtonText('EXTRACT RECORD')
-    } finally {
-      root.classList.remove('exporting-scenes')
-      setCurrentScene(previousScene)
-      await wait(80)
-
-      setTimeout(() => {
-        setButtonText('EXTRACT RECORD')
-        setIsExtracting(false)
-      }, 2200)
-    }
-  }
 
   if (isLoading) {
     return (
@@ -580,15 +504,15 @@ function AnnualReportWindow() {
 
       <div id="memory-core"></div>
 
-      <div className="pagination">
+      <nav className="pagination" aria-label="报告章节">
         {Array.from({ length: TOTAL_SCENES }).map((_, i) => (
-          <div
-            key={i}
-            className={`dot-nav ${currentScene === i ? 'active' : ''}`}
-            onClick={() => goToScene(i,true)}
+          <button
+            type="button" key={i} className={'dot-nav' + (i === currentScene ? ' active' : '')}
+            aria-label={'第 ' + (i + 1) + ' 页'} aria-current={i === currentScene ? 'page' : undefined}
+            disabled={isExtracting} onClick={() => goToScene(i, true)}
           />
         ))}
-      </div>
+      </nav>
 
       <div className="swipe-hint">向下滑动以继续</div>
 

@@ -1,3 +1,4 @@
+import { useReportExport } from './useReportExport'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { X, Check } from 'lucide-react'
@@ -90,6 +91,11 @@ const DecodeText = ({ value, active }: { value: string | number; active: boolean
     if (decodedRef.current) return
     decodedRef.current = true
 
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        document.querySelector('.annual-report-window.exporting-scenes')) {
+      setDisplay(strVal)
+      return
+    }
     const chars = '018X-/#*'
     let iter = 0
     const inv = setInterval(() => {
@@ -103,7 +109,7 @@ const DecodeText = ({ value, active }: { value: string | number; active: boolean
         clearInterval(inv)
         setDisplay(strVal)
       }
-      iter += 1 / 3
+      iter += Math.max(1 / 3, strVal.length / 26)
     }, 35)
     return () => clearInterval(inv)
   }, [active, strVal])
@@ -127,8 +133,19 @@ function DualReportWindow() {
 
   const containerRef = useRef<HTMLDivElement | null>(null)
 
-  const [buttonText, setButtonText] = useState('EXTRACT RECORD')
-  const [isExtracting, setIsExtracting] = useState(false)
+  const { handleExtract, isExtracting, buttonText } = useReportExport(
+    containerRef, currentScene, setCurrentScene, reportData?.year, '双人', [
+      'THE_BINDING',
+      'FIRST_ENCOUNTER',
+      'SYNCHRONIZATION',
+      'MUTUAL_INITIATIVE',
+      'ECHOES',
+      'THE_SPARK',
+      'LEXICON',
+      'VOLUME',
+      'EXTRACTION'
+    ]
+  )
 
   const [myEmojiUrl, setMyEmojiUrl] = useState<string | null>(null)
   const [friendEmojiUrl, setFriendEmojiUrl] = useState<string | null>(null)
@@ -206,12 +223,12 @@ function DualReportWindow() {
     }
   }
 
-  const goToScene = useCallback((index: number) => {
-    if (isAnimating || index === currentScene || index < 0 || index >= TOTAL_SCENES) return
+  const goToScene = useCallback((index: number, direct = false) => {
+    if ((!direct && isAnimating) || index === currentScene || index < 0 || index >= TOTAL_SCENES || isExtracting) return
     setIsAnimating(true)
     setCurrentScene(index)
     setTimeout(() => { setIsAnimating(false) }, 1500)
-  }, [currentScene, isAnimating, TOTAL_SCENES])
+  }, [currentScene, isAnimating, TOTAL_SCENES, isExtracting])
 
   useEffect(() => {
     if (isLoading || error || !reportData) return
@@ -260,37 +277,43 @@ function DualReportWindow() {
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
 
-    canvas.width = canvas.offsetWidth * window.devicePixelRatio
-    canvas.height = canvas.offsetHeight * window.devicePixelRatio
-    ctx.scale(window.devicePixelRatio, window.devicePixelRatio)
-
-    let particles = Array.from({ length: 60 }).map(() => ({
-      x: Math.random() * canvas.offsetWidth,
-      y: Math.random() * canvas.offsetHeight,
-      r: Math.random() * 1.5 + 0.5,
-      dx: (Math.random() - 0.5) * 0.2,
-      dy: (Math.random() - 0.5) * 0.2,
-      alpha: Math.random() * 0.5 + 0.1
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const particles = Array.from({length: 72}, () => ({
+      x: Math.random(), y: Math.random(), radius: Math.random() * 1.1 + .4,
+      dx: (Math.random() - .5) * .008, dy: (Math.random() - .5) * .008,
+      alpha: Math.random() * .48 + .12
     }))
-
-    let rafId: number
-    const animate = () => {
-      ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight)
-      particles.forEach(p => {
-        p.x += p.dx
-        p.y += p.dy
-        if (p.x < 0 || p.x > canvas.offsetWidth) p.dx *= -1
-        if (p.y < 0 || p.y > canvas.offsetHeight) p.dy *= -1
+    let width = 0, height = 0, rafId = 0, last = 0
+    const paint = (time: number) => {
+      if (!still) rafId = requestAnimationFrame(paint)
+      if (last && time - last < 32) return
+      const delta = Math.min(.06, (time - last) / 1000)
+      last = time
+      ctx.clearRect(0, 0, width, height)
+      for (const p of particles) {
+        p.x = (p.x + p.dx * delta + 1) % 1
+        p.y = (p.y + p.dy * delta + 1) % 1
         ctx.beginPath()
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
-        ctx.fillStyle = `rgba(242, 170, 0, ${p.alpha})`
+        ctx.arc(p.x * width, p.y * height, p.radius, 0, Math.PI * 2)
+        ctx.fillStyle = 'rgba(243,215,165,' + p.alpha + ')'
         ctx.fill()
-      })
-      rafId = requestAnimationFrame(animate)
+      }
     }
-    animate()
-
-    return () => cancelAnimationFrame(rafId)
+    const resize = () => {
+      const scale = Math.min(2, window.devicePixelRatio)
+      width = canvas.clientWidth
+      height = canvas.clientHeight
+      canvas.width = Math.round(width * scale)
+      canvas.height = Math.round(height * scale)
+      ctx.setTransform(scale, 0, 0, scale, 0, 0)
+      cancelAnimationFrame(rafId)
+      last = 0
+      paint(performance.now())
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(canvas)
+    resize()
+    return () => { observer.disconnect(); cancelAnimationFrame(rafId) }
   }, [isLoading, error, reportData, currentScene])
 
   const getSceneClass = (index: number) => {
@@ -301,7 +324,6 @@ function DualReportWindow() {
 
   const handleClose = () => { navigate('/home') }
 
-  const formatFileYearLabel = (year: number) => (year === 0 ? '历史以来' : String(year))
   const formatMonthDayTime = (timestamp?: number) => {
     if (!timestamp || Number.isNaN(timestamp)) return ''
     const msTimestamp = timestamp > 1e12 ? timestamp : timestamp * 1000
@@ -313,85 +335,6 @@ function DualReportWindow() {
     const minute = String(date.getMinutes()).padStart(2, '0')
     return `${month}-${day} ${hour}:${minute}`
   }
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-  const waitForNextPaint = () => new Promise<void>((resolve) => {
-    requestAnimationFrame(() => { requestAnimationFrame(() => resolve()) })
-  })
-  
-  const captureSceneDataUrl = async (): Promise<string> => {
-    const captureFn = window.electronAPI.annualReport.captureCurrentWindow
-    if (typeof captureFn !== 'function') throw new Error('当前版本未启用原生截图接口')
-    const captureResult = await captureFn()
-    if (!captureResult.success || !captureResult.dataUrl) throw new Error(captureResult.error || '原生截图失败')
-    return captureResult.dataUrl
-  }
-
-  const handleExtract = async () => {
-    if (isExtracting || !reportData || !containerRef.current) return
-
-    const dirResult = await window.electronAPI.dialog.openDirectory({
-      title: '选择导出文件夹',
-      properties: ['openDirectory', 'createDirectory']
-    })
-    if (dirResult.canceled || !dirResult.filePaths?.[0]) return
-
-    const root = containerRef.current
-    const sceneNames = [
-      'THE_BINDING',
-      'FIRST_ENCOUNTER',
-      'SYNCHRONIZATION',
-      'MUTUAL_INITIATIVE',
-      'ECHOES',
-      'THE_SPARK',
-      'LEXICON',
-      'VOLUME',
-      'EXTRACTION'
-    ]
-
-    setIsExtracting(true)
-    setButtonText('EXTRACTING...')
-
-    try {
-      const images: Array<{ name: string; dataUrl: string }> = []
-      root.classList.add('exporting-scenes')
-      await waitForNextPaint()
-      await wait(120)
-      await captureSceneDataUrl()
-
-      for (let i = 0; i < TOTAL_SCENES; i++) {
-        setCurrentScene(i)
-        setButtonText(`EXTRACTING ${i + 1}/${TOTAL_SCENES}`)
-        await waitForNextPaint()
-        await wait(1700)
-
-        images.push({
-          name: `P${String(i).padStart(2, '0')}_${sceneNames[i] || 'SCENE'}.png`,
-          dataUrl: await captureSceneDataUrl()
-        })
-      }
-
-      const yearFilePrefix = formatFileYearLabel(reportData.year)
-      const exportResult = await window.electronAPI.annualReport.exportImages({
-        baseDir: dirResult.filePaths[0],
-        folderName: `${yearFilePrefix}双人报告_分页面`,
-        images
-      })
-
-      if (!exportResult.success) throw new Error(exportResult.error || '导出失败')
-
-      setButtonText('ARCHIVED')
-      setTimeout(() => setButtonText('EXTRACT RECORD'), 2000)
-    } catch (err: any) {
-      alert(err.message || '导出过程中出现错误')
-      setButtonText('EXTRACT FAILED')
-      setTimeout(() => setButtonText('EXTRACT RECORD'), 2000)
-    } finally {
-      setIsExtracting(false)
-      root.classList.remove('exporting-scenes')
-      setCurrentScene(8)
-    }
-  }
-
   if (isLoading) {
     return (
       <div className="annual-report-window dual-report-window loading dark-theme">
@@ -450,7 +393,8 @@ function DualReportWindow() {
   const avgResponseMins = reportData.response ? reportData.response.avg / 60 : 0
   const fastestResponseSecs = reportData.response ? reportData.response.fastest : 0
   // 主动性
-  const initRate = reportData.initiative ? (reportData.initiative.initiated / (reportData.initiative.initiated + reportData.initiative.received) * 100).toFixed(1) : 50
+  const rounds = reportData.initiative ? reportData.initiative.initiated + reportData.initiative.received : 0
+  const initRate = rounds > 0 && reportData.initiative ? reportData.initiative.initiated / rounds * 100 : 0
   
   // 当前词云数据
   const currentWordList = activeWordCloudTab === 'shared' ? reportData.topPhrases 
@@ -458,7 +402,7 @@ function DualReportWindow() {
       : reportData.friendExclusivePhrases
 
   return (
-    <div className={`annual-report-window dual-report-window dark-theme`} ref={containerRef}>
+    <div className={`annual-report-window dual-report-window dark-theme`} data-scene={currentScene} ref={containerRef}>
       <div className="top-controls">
         <button className="close-btn" onClick={handleClose} title="关闭 (Esc)"><X size={16} /></button>
       </div>
@@ -467,8 +411,8 @@ function DualReportWindow() {
       <div className="cinematic-bg-system">
         <div className="film-grain" />
         <div className="p0-bg-layer" style={{ opacity: currentScene === 0 ? 1 : 0.4 }}>
-          <canvas ref={p0CanvasRef} className="p0-canvas" />
-          <div className="p0-overlay-grad" />
+          <canvas ref={p0CanvasRef} className="p0-particle-canvas" />
+          <div className="p0-center-glow" />
         </div>
       </div>
 
@@ -477,6 +421,7 @@ function DualReportWindow() {
         {/* S0: THE BINDING */}
         <div className={getSceneClass(0)} id="scene-0">
           <div className="center-layout s0-layout">
+            <div className="dual-orbits" aria-hidden="true"><i/><i/></div>
             <div className="reveal-wrap">
               <div className="reveal-inner en-tag delay-1">oOo · DUAL RECORD</div>
             </div>
@@ -486,7 +431,7 @@ function DualReportWindow() {
               </h1>
             </div>
             <div className="reveal-wrap">
-              <div className="reveal-inner hero-desc dual-names delay-3" style={{ fontSize: '1.2rem', marginTop: '20px' }}>
+              <div className="reveal-inner hero-desc dual-names delay-3">
                 <DecodeText value={reportData.selfName || '你'} active={currentScene === 0} /> 
                 <span className="amp">&</span> 
                 <DecodeText value={reportData.friendName || reportData.friendUsername} active={currentScene === 0} />
@@ -525,6 +470,7 @@ function DualReportWindow() {
                        if (val > maxVal) { maxVal = val; maxDay = dayIdx; maxHour = hourIdx; }
                      });
                   });
+                  if (maxVal <= 0) return '暂无可统计的活跃时段'
                   const dayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
                   return <>在<span className="hl">{dayNames[maxDay]}</span>的<span className="hl">{String(maxHour).padStart(2, '0')}:00</span>，我们最为活跃</>
                 })() : '我们的时空，在这里高频交叠'}
@@ -546,16 +492,17 @@ function DualReportWindow() {
             <div className="reveal-wrap"><div className="reveal-inner en-tag delay-1">MUTUAL INITIATIVE</div></div>
             <div className="reveal-wrap"><h2 className="reveal-inner title delay-2">情感的天平</h2></div>
             
-            {reportData.initiative && (
+            {!rounds && <p className="reveal-inner dual-insufficient">还没有足够的对话轮次可供比较</p>}
+            {reportData.initiative && rounds > 0 && (
             <div className="reveal-wrap">
               <div className="reveal-inner initiative-container delay-3">
                 <div className="initiative-bar-wrapper">
                   <div className="initiative-side">
                     <div className="avatar-placeholder">
-                       {reportData.selfAvatarUrl ? <img src={reportData.selfAvatarUrl} /> : reportData.selfName.substring(0, 1) || 'Me'}
+                       {reportData.selfAvatarUrl ? <img src={reportData.selfAvatarUrl} /> : reportData.selfName?.substring(0, 1) || 'Me'}
                     </div>
                     <div className="count">{reportData.initiative.initiated}</div>
-                    <div className="percent">{initRate}%</div>
+                    <div className="percent">{initRate.toFixed(1)}%</div>
                   </div>
                   
                   <div className="initiative-progress">
@@ -565,10 +512,10 @@ function DualReportWindow() {
                   
                   <div className="initiative-side right">
                     <div className="avatar-placeholder">
-                      {reportData.friendAvatarUrl ? <img src={reportData.friendAvatarUrl} /> : reportData.friendName.substring(0, 1)}
+                      {reportData.friendAvatarUrl ? <img src={reportData.friendAvatarUrl} /> : reportData.friendName?.substring(0, 1) || '友'}
                     </div>
                     <div className="count">{reportData.initiative.received}</div>
-                    <div className="percent">{(100 - parseFloat(initRate as any)).toFixed(1)}%</div>
+                    <div className="percent">{(100 - initRate).toFixed(1)}%</div>
                   </div>
                 </div>
               </div>
@@ -583,6 +530,7 @@ function DualReportWindow() {
             <div className="reveal-wrap"><div className="reveal-inner en-tag delay-1">ECHOES</div></div>
             <div className="reveal-wrap"><h2 className="reveal-inner title delay-2">回应的速度</h2></div>
             
+            {!reportData.response?.count ? <p className="reveal-inner dual-insufficient">还没有足够的回复记录可供统计</p> : (
             <div className="reveal-wrap">
               <div className="reveal-inner response-wrapper delay-3">
                 <div className="response-circle">
@@ -597,7 +545,7 @@ function DualReportWindow() {
                   </div>
                 </div>
               </div>
-            </div>
+            </div>)}
           </div>
         </div>
 
@@ -701,15 +649,15 @@ function DualReportWindow() {
       </div>
       
       {/* 底部导航点 */}
-      <div className="scene-nav">
+      <nav className="pagination" aria-label="报告章节">
         {Array.from({ length: TOTAL_SCENES }).map((_, i) => (
-          <div 
-            key={i} 
-            className={`nav-dot ${i === currentScene ? 'active' : ''}`} 
-            onClick={() => goToScene(i)}
+          <button
+            type="button" key={i} className={'dot-nav' + (i === currentScene ? ' active' : '')}
+            aria-label={'第 ' + (i + 1) + ' 页'} aria-current={i === currentScene ? 'page' : undefined}
+            disabled={isExtracting} onClick={() => goToScene(i, true)}
           />
         ))}
-      </div>
+      </nav>
     </div>
   )
 }

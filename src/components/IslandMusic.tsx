@@ -38,6 +38,12 @@ export function useIslandMusic(song: IslandSong | null, expanded: boolean, memor
     }).catch(() => { /* Import can still be used in memory. */ })
   }, [id])
 
+  useEffect(() => {
+    if (!error) return
+    const dismiss = window.setTimeout(() => setError(''), 4500)
+    return () => window.clearTimeout(dismiss)
+  }, [error])
+
   const limit = synced ? song?.duration ?? 0 : sheet ? lyricLimit(sheet) : 0
   const manual = lyricClock(anchor, id, tick, limit)
   const running = synced ? Boolean(song?.playing) : manual.running

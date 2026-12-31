@@ -23,6 +23,8 @@ async function boot(){
  await page.addScriptTag({content:code})
 }
 await boot()
+await page.waitForSelector('.custom-editor')
+assert.equal(await page.locator('.personal-card').count(),0,'a placeholder must not appear in the style gallery')
 const click=name=>page.getByRole('button',{name,exact:true}).click()
 await click('打开设计室')
 await click('新建')
@@ -52,6 +54,30 @@ for(const id of ['ai-clone','chat','relationship-analysis']){
  await page.waitForFunction(()=>{const el=document.querySelector('main.content video, main.content img');return el&&(el.naturalWidth||el.videoWidth)>0})
 }
 console.log('PASS independent assignments, MP4, static files, reload, route switching',options.length)
+// Hold a real image decode, create a new slot, then finish the old import.
+// A stale closure used to replace the entire profile list with its old copy.
+await click('打开设计室')
+await page.locator('.module-walls summary').click()
+await page.evaluate(()=>{
+ const original=window.createImageBitmap.bind(window)
+ window.createImageBitmap=async(...args)=>{
+   const img=await original(...args)
+   return new Promise(done=>{window.releaseWallpaper=()=>done(img)})
+ }
+})
+await page.locator('.module-walls input').setInputFiles('../cinema32/shots/analysis34.png')
+await page.waitForFunction(()=>window.releaseWallpaper!==undefined)
+await click('新建')
+await page.getByLabel('方案名称').fill('新建方案')
+await page.evaluate(()=>window.releaseWallpaper())
+await page.waitForTimeout(700)
+assert.equal((await get())?.name,'新建方案')
+assert.equal(await page.getByLabel('我的方案').locator('option').count(),3)
+assert.ok(!(await get()).photo)
+await boot()
+await page.waitForSelector('.custom-editor')
+assert.equal((await get()).name,'新建方案')
+console.log('PASS unfinished image decode never replaces a newer slot')
 assert.deepEqual(errors,[])
 }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

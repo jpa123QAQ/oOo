@@ -164,7 +164,7 @@ export async function loadCloneProfile(owner: number, session: unknown, refresh:
       const [{ style, ...metadata }, state] = await Promise.all([reading.result, local])
       const profile: CloneProfile = {
         ...style, ...metadata, aiConfigured: model.available, approval: reading.approval,
-        prepared: reading.preparedSaved === true
+        prepared: reading.preparedSaved === true, storageWarning: state.warning
       }
       return { success: true, profile, turns: state.turns }
     } catch (error) {
@@ -213,7 +213,7 @@ export async function requestCloneReply(owner: number, session: unknown, history
   const progress = (step: Omit<CloneProgress, 'approval'>) => {
     if (reading.isCurrent() && !signal.aborted) report({ approval: reading.approval, ...step })
   }
-  const canSave = () => reading.isCurrent() && !signal.aborted
+  const canSave = () => !signal.aborted && reading.isCurrent() && reading.model.isCurrent()
   try {
     const stats = await reading.result
     if (!stats.messageCount) return { success: false, error: '所选私聊没有可读取的消息' }
@@ -241,6 +241,7 @@ export async function requestCloneReply(owner: number, session: unknown, history
         analysis: { modelKey: reading.model.cacheKey, result: reading.prepared }
       }, canSave)
     }
+    if (!canSave()) return { success: false, error: '模拟已取消，请重新确认当前模型和会话。' }
     progress({ phase: 'reply', messages: messageCount })
     const generate = () => insightService.generateCloneReply(reading.model, style, memory, turns, trigger, signal)
     let reply: string

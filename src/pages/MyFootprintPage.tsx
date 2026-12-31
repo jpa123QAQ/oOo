@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AlertCircle, AtSign, CheckCircle2, Download, Loader2, MessageCircle, RefreshCw, Search, Sparkles, Users } from 'lucide-react'
 import DateRangePicker from '../components/DateRangePicker'
@@ -330,7 +330,7 @@ function MyFootprintPage() {
   const [searchKeyword, setSearchKeyword] = useState('')
   const [timelineMode, setTimelineMode] = useState<TimelineMode>('all')
   const [data, setData] = useState<MyFootprintData>(EMPTY_DATA)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [exportModalStatus, setExportModalStatus] = useState<ExportModalStatus>('idle')
   const [exportModalTitle, setExportModalTitle] = useState('')
@@ -341,9 +341,10 @@ function MyFootprintPage() {
   const [footprintAiText, setFootprintAiText] = useState('')
   const dataRequestRef = useRef(0)
   const aiRequestRef = useRef(0)
-  const [accountEpoch, setAccountEpoch] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const refresh = () => setRevision(value => value + 1)
 
-  const currentRange = useMemo(() => buildRange(preset, customStartDate, customEndDate), [preset, customStartDate, customEndDate])
+  const currentRange = useMemo(() => buildRange(preset, customStartDate, customEndDate), [preset, customStartDate, customEndDate, revision])
   const timelineTimeMode = useMemo<TimelineTimeMode>(() => {
     const span = Math.max(0, currentRange.end - currentRange.begin)
     if (span > 365 * 24 * 60 * 60) return 'full_date_clock'
@@ -388,9 +389,9 @@ function MyFootprintPage() {
     } finally {
       if (request === dataRequestRef.current) setLoading(false)
     }
-  }, [currentRange.begin, currentRange.end, accountEpoch])
+  }, [currentRange.begin, currentRange.end, revision])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     void loadData()
     return () => { ++dataRequestRef.current; ++aiRequestRef.current }
   }, [loadData])
@@ -399,7 +400,7 @@ function MyFootprintPage() {
     const change = () => {
       ++dataRequestRef.current; ++aiRequestRef.current
       setData(EMPTY_DATA); setFootprintAiStatus('idle'); setFootprintAiText('')
-      setAccountEpoch(value => value + 1)
+      setRevision(value => value + 1)
     }
     window.addEventListener('accountId-changed', change)
     return () => window.removeEventListener('accountId-changed', change)
@@ -743,7 +744,7 @@ function MyFootprintPage() {
                 placeholder="搜索联系人/群聊/内容"
               />
             </div>
-            <button type="button" className="action-btn" onClick={() => void loadData()} disabled={loading}>
+            <button type="button" className="action-btn" onClick={refresh} disabled={loading}>
               <RefreshCw size={15} className={loading ? 'spin' : ''} />
               <span>刷新</span>
             </button>
@@ -780,7 +781,7 @@ function MyFootprintPage() {
         <section className="footprint-error" role="alert">
           <h3>读取我的足迹失败</h3>
           <p>{error}</p>
-          <button type="button" className="action-btn" onClick={() => void loadData()}>
+          <button type="button" className="action-btn" onClick={refresh}>
             <RefreshCw size={15} />
             <span>重试</span>
           </button>

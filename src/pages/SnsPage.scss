@@ -1191,7 +1191,7 @@
             .badge {
                 margin-left: auto;
                 background: var(--primary);
-                color: white;
+                color: var(--on-primary);
                 font-size: 10px;
                 padding: 2px 6px;
                 border-radius: 10px;
@@ -2537,7 +2537,7 @@
 
                 &.selected {
                     background: var(--primary);
-                    color: #fff;
+                    color: var(--on-primary);
                     font-weight: 600;
                 }
 
@@ -2607,7 +2607,7 @@
 
                     &.active {
                         background: var(--primary);
-                        color: #fff;
+                        color: var(--on-primary);
                     }
                 }
             }

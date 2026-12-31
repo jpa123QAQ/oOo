@@ -191,9 +191,19 @@ function previewVars(p:Profile,mode:Mode){
   return Object.fromEntries(Object.entries(designTokens(p,mode)).map(([k,v])=>['--'+k,v])) as React.CSSProperties
 }
 
+const starterStyle = defaults()
+function isEmptySlot(p:Profile){
+  if(p.name!==starterStyle.name || p.photo || p.cover || Object.keys(p.modules??{}).length)return false
+  if(p.font!==starterStyle.font || p.texture!==starterStyle.texture || p.flat || p.tail)return false
+  return keys(ranges).every(k=>p[k]===starterStyle[k]) &&
+    keys(palettes).every(m=>keys(colors).every(k=>p[m][k]===starterStyle[m][k]))
+}
+
 export function CustomStyleCards(){
   const {enabled,slot,profiles}=useDesign()
   const mode=useSyncExternalStore(watchMode,currentMode)
+  // An unused editing slot isn't a saved design. Keep every actual user slot.
+  if(!enabled && profiles.length===1 && isEmptySlot(profiles[0]))return null
   return <>{profiles.map((p,i)=>{
     const selected=enabled&&slot===i
     return <button key={i} role="radio" type="button" aria-checked={selected}
@@ -426,7 +436,18 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
   const [local,setLocal]=useState(false)
   const base=profiles[slot]
   const index=slot, p=local?resolve(base,id):base, c=p[mode]
-  const replace=(profile:Profile,defer=false)=>update({profiles:profiles.map((item,i)=>i===index?profile:item)},defer)
+  const mediaRequests=useRef(new Map<string,symbol>())
+  useLayoutEffect(()=>()=>mediaRequests.current.clear(),[slot])
+  const beginMedia=(target:string)=>{
+    const request=Symbol()
+    mediaRequests.current.set(target,request)
+    return ()=>mediaRequests.current.get(target)===request && useDesign.getState().slot===index
+  }
+  const replace=(profile:Profile,defer=false)=>{
+    const latest=useDesign.getState()
+    if(latest.slot!==index || latest.profiles[index]!==base)return
+    update({profiles:latest.profiles.map((item,i)=>i===index?profile:item)},defer)
+  }
   const resetModule=()=>{const modules={...base.modules};delete modules[id];replace({...base,modules})}
   const [error,setError]=useState('')
   const [deleting,setDeleting]=useState(false)
@@ -502,17 +523,31 @@ export default function CustomAppearance({onLive}:{onLive?:()=>void}={}){
     }catch{setError('请使用 oOo 导出的有效风格 JSON 文件。')}
   }
   const wallpaper=async(file:File,target:ModuleId|null=local?id:null)=>{
+    const current=beginMedia('wallpaper:'+(target??'global'))
     try{
-      const photo=await storeStill(await localPhoto(file))
-      if(useDesign.getState().profiles[index]!==base)return
-      replace(patchProfile(base,target,{texture:'photo',photo}));setError('');setNotice((target?info(target)[1]:'全局')+'壁纸已更新')
-    }catch{setError('无法读取壁纸，请使用 JPG、PNG、WebP，或 100 MB 内、可播放的 MP4 / GIF。')}
+      const data=await localPhoto(file)
+      if(!current())return
+      const photo=await storeStill(data)
+      if(!current())return
+      const latest=useDesign.getState().profiles
+      const profile=latest[index]
+      const layer=target?profile.modules?.[target]:profile
+      const prior=target?base.modules?.[target]:base
+      if(layer?.photo!==prior?.photo || layer?.texture!==prior?.texture)return
+      update({profiles:latest.map((item,i)=>i===index?patchProfile(item,target,{texture:'photo',photo}):item)})
+      setError('');setNotice((target?info(target)[1]:'全局')+'壁纸已更新')
+    }catch{if(current())setError('无法读取壁纸，请使用 JPG、PNG、WebP，或 100 MB 内、可播放的 MP4 / GIF。')}
   }
   const chooseCover=async(file:File)=>{
+    const current=beginMedia('cover')
     try{
       const cover=await localPhoto(file,true)
-      if(useDesign.getState().profiles[index]===base){replace({...base,cover});setError('')}
-    }catch{setError('请使用 JPG、PNG 或 WebP 图片作为封面。')}
+      if(!current())return
+      const latest=useDesign.getState().profiles
+      if(latest[index].cover!==base.cover)return
+      update({profiles:latest.map((item,i)=>i===index?{...item,cover}:item)})
+      setError('')
+    }catch{if(current())setError('请使用 JPG、PNG 或 WebP 图片作为封面。')}
   }
   const startLive=()=>{update({enabled:true});useDock.setState({visible:true});setWide(false);onLive?.()}
   const panel=<section className={'custom-editor'+(wide?' studio-wide':'')} aria-label="自定义风格">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import LocalDateField from '../components/LocalDateField'
 import { CalendarDays, Code, Copy, MessageSquare, RefreshCw, Search, Sparkles, X } from 'lucide-react'
 import { Avatar } from '../components/Avatar'
 import type {
@@ -445,8 +446,8 @@ export default function InsightInboxPage() {
           </div>
           {dateMode === 'custom' && (
             <div className="insight-custom-dates">
-              <input type="date" value={customStart} onChange={(event) => setCustomStart(event.target.value)} />
-              <input type="date" value={customEnd} onChange={(event) => setCustomEnd(event.target.value)} />
+              <LocalDateField label="开始日期" value={customStart} onChange={setCustomStart}/>
+              <LocalDateField label="结束日期" value={customEnd} onChange={setCustomEnd}/>
             </div>
           )}
         </div>

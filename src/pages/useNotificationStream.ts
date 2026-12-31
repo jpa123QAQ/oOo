@@ -36,15 +36,21 @@ export function watchVisibleBackdrop(
     let disposed = false
     let generation = 0
 
+    // A display change can end the stream while the popup remains visible.
+    // Release it once. The next visibility cycle can open the new source.
+    const release = () => {
+        if (!current) return
+        const stream = current
+        current = null
+        stream.removeEventListener?.('inactive', release)
+        stop(stream)
+        if (!disposed) update(null)
+    }
     const sync = async () => {
         if (disposed) return
         if (document.hidden) {
             generation++
-            if (current) {
-                stop(current)
-                current = null
-                update(null)
-            }
+            release()
             return
         }
         if (pending || current) return
@@ -52,11 +58,12 @@ export function watchVisibleBackdrop(
         const token = generation
         try {
             const stream = await open()
-            if (disposed || document.hidden || token !== generation) {
+            if (disposed || document.hidden || token !== generation || stream.active === false) {
                 stop(stream)
                 return
             }
             current = stream
+            stream.addEventListener?.("inactive", release)
             update(stream)
         } catch {
             // The toast remains usable with its CSS material.
@@ -70,7 +77,7 @@ export function watchVisibleBackdrop(
     return () => {
         disposed = true
         document.removeEventListener('visibilitychange', sync)
-        if (current) stop(current)
+        release()
     }
 }
 

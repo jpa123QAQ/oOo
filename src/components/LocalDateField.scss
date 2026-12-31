@@ -1,0 +1,185 @@
+.local-date-field, .local-date-panel {
+  --ld-edge: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  --ld-tint: color-mix(in srgb, var(--primary) 11%, transparent);
+  --ld-wash: color-mix(in srgb, var(--text-primary) 4%, var(--card-bg));
+  font-variant-numeric: tabular-nums;
+  -webkit-app-region: no-drag;
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: .5; }
+  button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+}
+
+// The field owns the border, hover and focus, including in legacy forms.
+html .local-date-field {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  align-items: center;
+  gap: 3px;
+  height: 38px;
+  border-radius: var(--curve-small, 10px);
+  padding: 0 4px 0 10px;
+  color: var(--text-primary);
+  border: 1px solid var(--ld-edge);
+  background: var(--ld-wash);
+  box-sizing: border-box;
+  transition: background-color .16s, border-color .16s, box-shadow .16s;
+  &:hover:not(:has(:disabled)) { border-color: color-mix(in srgb, var(--primary) 36%, var(--ld-edge)); }
+  &:focus-within, &:has([data-state=open]) {
+    background: color-mix(in srgb, var(--primary) 5%, var(--card-bg));
+    border-color: color-mix(in srgb, var(--primary) 66%, transparent);
+    box-shadow: 0 0 0 3px var(--ld-tint);
+  }
+  &:has(input:disabled) { opacity: .6; }
+  > input:is([type=date],[type=datetime-local]) {
+    flex: 1;
+    height: 100%;
+    width: 0;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    outline: 0;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    background: transparent;
+    color: var(--text-primary);
+    border: none;
+    border-radius: inherit;
+    box-shadow: none;
+    &::-webkit-datetime-edit { padding: 0; }
+    &::-webkit-datetime-edit-text { color: var(--text-secondary); }
+  }
+  .ld-placeholder {
+    position: absolute;
+    inset-inline: 11px 37px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+  > input:focus + .ld-placeholder, > input:invalid + .ld-placeholder { display: none; }
+  &:has(.ld-placeholder) > input:not(:focus):valid { opacity: 0; }
+  > button.ld-trigger {
+    width: 29px;
+    height: 29px;
+    flex: none;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    background: transparent;
+    color: var(--text-secondary);
+    border: none;
+    border-radius: min(8px, var(--curve-small,8px));
+    &:hover:not(:disabled), &[data-state=open] { background: var(--ld-tint); color: var(--primary); }
+  }
+}
+.local-date-field input, .local-date-panel input {
+  &::-webkit-calendar-picker-indicator { display: none; }
+  &::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+  &::-webkit-datetime-edit-year-field:focus, &::-webkit-datetime-edit-month-field:focus,
+  &::-webkit-datetime-edit-day-field:focus, &::-webkit-datetime-edit-hour-field:focus,
+  &::-webkit-datetime-edit-minute-field:focus, &::-webkit-datetime-edit-second-field:focus,
+  &::-webkit-datetime-edit-ampm-field:focus {
+    border-radius: 4px;
+    color: var(--text-primary);
+    background: color-mix(in srgb, var(--primary) 26%, transparent);
+  }
+}
+
+.local-date-panel {
+  z-index: 100100;
+  width: min(298px, calc(100vw - 20px));
+  max-height: var(--radix-popover-content-available-height, calc(100vh - 20px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  box-sizing: border-box;
+  border-radius: var(--curve-panel, 18px);
+  border: 1px solid var(--ld-edge);
+  background: linear-gradient(var(--card-bg),var(--card-bg)),var(--bg-secondary-solid,var(--bg-primary));
+  box-shadow: 0 14px 48px #040d2226, 0 3px 10px #040d2214;
+  padding: 12px;
+  font-size: 13px;
+  color: var(--text-primary);
+  outline: none;
+  button {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    height: 31px;
+    border-radius: var(--curve-small, 9px);
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    &:hover:not(:disabled) { background: var(--ld-tint); }
+  }
+  .ld-month, .ld-time, .ld-footer { display: flex; align-items: center; gap: 8px; }
+  .ld-month {
+    justify-content: space-between;
+    button { width: 31px; }
+    strong { font-size: 14px; font-weight: 600; }
+  }
+  .ld-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    margin-block: 4px 10px;
+    span { font-size: 11px; color: var(--text-secondary); text-align: center; line-height: 25px; }
+    @media (max-height: 620px) {
+      button { height: 27px; }
+      span { line-height: 20px; }
+    }
+    [aria-current=date] { background: var(--ld-tint); font-weight: 650; }
+    button[aria-pressed=true] {
+      background: var(--primary);
+      color: var(--on-primary);
+      font-weight: 650;
+      outline-offset: 1px;
+    }
+  }
+  .ld-time {
+    padding: 5px 9px;
+    border-radius: var(--curve-small,10px);
+    color: var(--text-secondary);
+    background: var(--ld-wash);
+    &:focus-within { box-shadow: inset 0 0 0 1px var(--primary); }
+    input {
+      font: inherit;
+      display: block;
+      font-variant-numeric: tabular-nums;
+      border: none;
+      padding: 0;
+      margin-left: auto;
+      height: 26px;
+      color: var(--text-primary);
+      outline: 0;
+      background: transparent;
+    }
+  }
+  .ld-footer {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--ld-edge);
+    button { color: var(--text-secondary); padding: 0 11px; }
+    button:hover:not(:disabled) { color: var(--text-primary); }
+    button:last-child { margin-left: auto; }
+    button.ld-apply, button.ld-apply:hover:not(:disabled) { background: var(--primary); color: var(--on-primary); padding-inline: 18px; }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    animation: ld-reveal .14s ease-out;
+    transform-origin: var(--radix-popover-content-transform-origin);
+  }
+}
+@keyframes ld-reveal { from { opacity: 0; transform: translateY(2px) scale(.99); } }
+@media (forced-colors:active) {
+  .local-date-panel, .local-date-field { border: 1px solid ButtonText; }
+  .local-date-panel [aria-pressed=true] { outline: 1px solid Highlight; }
+}

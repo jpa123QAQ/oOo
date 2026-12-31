@@ -364,3 +364,76 @@ test('worker loss reconnects read-only and never submits automatically',async()=
     assert.equal(t.elementProps('textarea').value,'等用户发送')
   }finally{await t.close()}
 })
+
+test('text drafts stay private to each chat, never auto-submit and clear on account change',async()=>{
+  const t=await fixture()
+  try {
+    for(let i=0;i<30;i++){
+      await t.render({session:'fake-'+i})
+      assert.equal(t.elementProps('textarea').value,'')
+      await t.text('独立草稿 '+i)
+    }
+    for(let i=29;i>=0;i--){
+      await t.render({session:'fake-'+i})
+      assert.equal(t.elementProps('textarea').value,'独立草稿 '+i)
+    }
+    await t.changeAccount()
+    for(const i of [0,12,29]) {
+      await t.render({session:'fake-'+i})
+      assert.equal(t.elementProps('textarea').value,'')
+    }
+    assert.equal(t.calls.filter(x=>x[0]==='send').length,0)
+    assert.deepEqual(t.copied,[])
+  } finally { await t.close() }
+})
+test('switching away and back does not allow a second submit while the original is pending or uncertain', async()=>{
+  let finish
+  const t=await fixture({result:new Promise(resolve=>{finish=resolve})})
+  try {
+    await t.text('未核实')
+    await t.key()
+    await t.render({session:'elsewhere'})
+    await t.text('另一条')
+    await t.render({session:'synthetic'})
+    assert.equal(t.elementProps('textarea').value,'未核实')
+    assert.equal(t.elementProps('.composer-send').disabled,true)
+    await t.key()
+    await act(async()=>finish({success:false,uncertain:true}))
+    assert.match(t.container.textContent,/待核对/)
+    await t.key()
+    assert.equal(t.calls.filter(x=>x[0]==='send').length,1)
+    await t.render({session:'elsewhere'})
+    assert.equal(t.elementProps('textarea').value,'另一条')
+  } finally { await t.close() }
+})
+test('late success only clears its own submitted text and never revives an old account',async()=>{
+  for(const changeAccount of [false,true]){
+    let finish
+    const t=await fixture({result:new Promise(resolve=>{finish=resolve})})
+    try{
+      await t.text('旧文本')
+      await t.key()
+      if(changeAccount)await t.changeAccount()
+      await t.render({session:'second'})
+      await t.text('新文本')
+      await act(async()=>finish({success:true}))
+      assert.equal(t.elementProps('textarea').value,'新文本')
+      await t.render({session:'synthetic'})
+      assert.equal(t.elementProps('textarea').value,'')
+      await t.render({session:'second'})
+      assert.equal(t.elementProps('textarea').value,'新文本')
+    }finally{await t.close()}
+  }
+})
+test('a switched-out draft never carries a picked file or its capability',async()=>{
+ const t=await fixture({pick:()=>({id:'id',name:'sample.txt',size:6})})
+ try {
+  await t.text('仅保留文字')
+  await t.click('[aria-label="选择文件"]')
+  await t.render({session:'another'})
+  await t.render({session:'synthetic'})
+  assert.equal(t.elementProps('textarea').value,'仅保留文字')
+  assert.equal(t.container.querySelector('.composer-file'),null)
+  assert.equal(t.calls.filter(x=>x[0]==='file').length,0)
+ }finally{await t.close()}
+})

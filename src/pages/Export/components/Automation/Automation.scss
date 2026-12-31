@@ -22,7 +22,7 @@
     height: 80vh;
     max-height: 780px;
     background: var(--bg-surface, var(--bg-primary));
-    border-radius: 16px;
+    border-radius: var(--curve-window, 16px);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -204,7 +204,7 @@
     cursor: pointer;
     border: none;
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
     transition: opacity 0.15s, box-shadow 0.15s;
 
     &:hover {
@@ -296,7 +296,7 @@
     max-width: 560px;
     max-height: 85vh;
     background: var(--bg-surface, var(--bg-primary));
-    border-radius: 16px;
+    border-radius: var(--curve-window, 16px);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -358,8 +358,7 @@
           }
 
           input[type="text"],
-          input[type="number"],
-          input[type="datetime-local"] {
+          input[type="number"] {
             flex: 1;
             min-width: 0;
             padding: 8px 12px;
@@ -411,6 +410,28 @@
               cursor: pointer;
               accent-color: var(--primary);
             }
+
+            input[type="checkbox"] {
+              appearance: none;
+              margin: 0;
+              width: 16px;
+              height: 16px;
+              border-radius: 5px;
+              display: grid;
+              place-content: center;
+              border: 1px solid color-mix(in srgb,var(--text-secondary) 62%,transparent);
+              &:checked { background: var(--primary); border-color: var(--primary); }
+              &:checked::after {
+                content: '';
+                width: 5px;
+                height: 9px;
+                border: solid var(--on-primary);
+                border-width: 0 2px 2px 0;
+                transform: translateY(-1px) rotate(45deg);
+              }
+              &:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+              @media (forced-colors: active) { appearance: auto; &:checked::after { content: none; } }
+            }
           }
         }
       }
@@ -427,6 +448,12 @@
     }
 
     .form-footer {
+      :is(.primary-btn, .secondary-btn) {
+        border-radius: var(--curve-small, 10px);
+        min-height: 36px;
+        min-width: 76px;
+        padding-inline: 17px;
+      }
       padding: 14px 24px;
       border-top: 1px solid color-mix(in srgb, var(--border-color) 50%, transparent);
       display: flex;

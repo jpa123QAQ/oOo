@@ -1156,7 +1156,7 @@
     border: none;
     border-radius: 10px;
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
     padding: 10px 16px;
     font-size: 13px;
     font-weight: 500;
@@ -1764,7 +1764,7 @@
     border: none;
     border-radius: 12px;
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
     padding: 12px 16px;
     font-size: 14px;
     font-weight: 600;
@@ -1944,7 +1944,7 @@
   border: none;
   border-radius: 12px;
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   padding: 10px 18px;
   font-size: 14px;
   font-weight: 600;
